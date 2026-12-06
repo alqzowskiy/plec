@@ -110,6 +110,10 @@ cargo build --release --package plura-mcp
 
 Issues и pull requests приветствуются. Начните с [CONTRIBUTING.md](CONTRIBUTING.md). О проблемах безопасности сообщайте приватно, как описано в [SECURITY.md](SECURITY.md).
 
+## Благодарности
+
+Логотипы агентов в онбординге взяты из набора [Simple Icons](https://simpleicons.org) (CC0). Это товарные знаки их владельцев, они показаны только чтобы обозначить, какие клиенты можно подключить.
+
 ## Лицензия
 
 MIT, см. [LICENSE](LICENSE).

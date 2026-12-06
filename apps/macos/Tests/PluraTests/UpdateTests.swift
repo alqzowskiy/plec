@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import PluraCore
 import Testing
@@ -138,6 +139,9 @@ struct UpdateTests {
         for page in OnboardingPage.allCases {
             #expect(!page.title.isEmpty)
             #expect(page.message.count > 40)
+        }
+        for brand in AgentBrand.allCases {
+            #expect(NSImage(named: brand.imageName) != nil, "\(brand.name)")
         }
     }
 }

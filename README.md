@@ -110,6 +110,10 @@ One rule is unusual: the code contains no comments. Names carry the meaning, and
 
 Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems privately as described in [SECURITY.md](SECURITY.md).
 
+## Acknowledgements
+
+The agent logos shown in the welcome tour come from [Simple Icons](https://simpleicons.org) (CC0). They are trademarks of their owners and appear only to show which clients can connect.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

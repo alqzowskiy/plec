@@ -10,7 +10,7 @@ struct SettingsView: View {
             Tab("Vault", systemImage: "folder") {
                 VaultSettingsView()
             }
-            Tab("Claude", systemImage: "cable.connector") {
+            Tab("Agents", systemImage: "cable.connector") {
                 ClaudeSettingsView()
             }
         }
@@ -186,7 +186,7 @@ struct ClaudeSettingsView: View {
                         .font(.callout)
                 }
             } footer: {
-                Text("Plura has no built-in AI. Connecting lets Claude read and edit this vault through the bundled MCP server. Restart Claude Desktop after connecting. Use Copy Configuration for any other MCP client.")
+                Text("Plura has no built-in AI. Connecting lets Claude read and edit this vault through the bundled MCP server. Restart Claude Desktop after connecting. For Codex, Gemini, Cursor and any other agent that speaks MCP, press Copy Configuration and paste the entry into its settings.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

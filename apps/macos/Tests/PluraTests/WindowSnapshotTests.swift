@@ -265,6 +265,11 @@ struct WindowSnapshotTests {
             size: CGSize(width: 600, height: 520),
             content: OnboardingView {}.environment(vault.model)
         )
+        await snapshotPanel(
+            "onboarding-agents",
+            size: CGSize(width: 600, height: 520),
+            content: OnboardingView(startingAt: .agents) {}.environment(vault.model)
+        )
         let release = ReleaseInfo(
             version: "0.2.0",
             notes: "",

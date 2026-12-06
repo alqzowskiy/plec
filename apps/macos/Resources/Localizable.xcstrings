@@ -81,6 +81,16 @@
         }
       }
     },
+    "Agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты"
+          }
+        }
+      }
+    },
     "Aliases": {
       "localizations": {
         "ru": {
@@ -277,16 +287,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Выбрать…"
-          }
-        }
-      }
-    },
-    "Claude": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude"
           }
         }
       }
@@ -891,12 +891,12 @@
         }
       }
     },
-    "Let Claude do the legwork": {
+    "Let agents do the legwork": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Рутину можно поручить Claude"
+            "value": "Рутину можно поручить агентам"
           }
         }
       }
@@ -1261,12 +1261,12 @@
         }
       }
     },
-    "Open Claude Settings…": {
+    "Open Agent Settings…": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Открыть настройки Claude…"
+            "value": "Открыть настройки агентов…"
           }
         }
       }
@@ -1441,22 +1441,22 @@
         }
       }
     },
-    "Plura has no AI inside. Connect Claude Desktop and ask it to import papers, fill in fields or arrange a board. Its changes appear here right away. Your own notes stay yours.": {
+    "Plura has no AI inside. Connect Claude, Codex, Gemini, Cursor or any other agent that speaks MCP and ask it to import papers, fill in fields or arrange a board. Its changes appear here right away. Your own notes stay yours.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В Plura нет встроенного AI. Подключите Claude Desktop и попросите его импортировать статьи, заполнить поля или разложить доску. Его изменения сразу появляются здесь, а ваши заметки остаются вашими."
+            "value": "В Plura нет встроенного AI. Подключите Claude, Codex, Gemini, Cursor или любого другого агента с поддержкой MCP и попросите его импортировать статьи, заполнить поля или разложить доску. Его изменения сразу появляются здесь, а ваши заметки остаются вашими."
           }
         }
       }
     },
-    "Plura has no built-in AI. Connecting lets Claude read and edit this vault through the bundled MCP server. Restart Claude Desktop after connecting. Use Copy Configuration for any other MCP client.": {
+    "Plura has no built-in AI. Connecting lets Claude read and edit this vault through the bundled MCP server. Restart Claude Desktop after connecting. For Codex, Gemini, Cursor and any other agent that speaks MCP, press Copy Configuration and paste the entry into its settings.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В Plura нет встроенного AI. После подключения Claude сможет читать и редактировать это хранилище через встроенный MCP-сервер. Перезапустите Claude Desktop после подключения. Для других MCP-клиентов скопируйте конфигурацию."
+            "value": "В Plura нет встроенного AI. После подключения Claude сможет читать и редактировать это хранилище через встроенный MCP-сервер. Перезапустите Claude Desktop после подключения. Для Codex, Gemini, Cursor и любого другого агента с поддержкой MCP нажмите «Скопировать конфигурацию» и вставьте запись в его настройки."
           }
         }
       }

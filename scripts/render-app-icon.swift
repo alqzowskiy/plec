@@ -3,8 +3,6 @@ import CoreGraphics
 import Foundation
 
 let canvas: CGFloat = 1024
-let tileRect = CGRect(x: 100, y: 100, width: 824, height: 824)
-let tileRadius: CGFloat = 186
 
 struct LogoShape {
     let points: [CGPoint]
@@ -99,50 +97,101 @@ func loadLogo(from file: URL) throws -> Logo {
     )
 }
 
-func drawLogo(_ logo: Logo, in context: CGContext) {
-    let tile = CGPath(
-        roundedRect: tileRect,
-        cornerWidth: tileRadius,
-        cornerHeight: tileRadius,
-        transform: nil
-    )
-    context.saveGState()
-    context.setShadow(
-        offset: CGSize(width: 0, height: -12),
-        blur: 30,
-        color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.35)
-    )
-    context.addPath(tile)
-    context.setFillColor(logo.background)
-    context.fillPath()
-    context.restoreGState()
+let markHeight: CGFloat = 780
+let faceTones: [(top: UInt32, bottom: UInt32)] = [
+    (0xFBFBFD, 0xE4E5EC),
+    (0xC3C5CF, 0xA4A6B2),
+    (0x7F818F, 0x5F616E),
+]
 
-    context.saveGState()
-    context.addPath(tile)
-    context.clip()
-    let scale = tileRect.width / logo.viewBox.width
-    for shape in logo.shapes {
-        context.beginPath()
+func tone(_ hex: UInt32, alpha: CGFloat = 1) -> CGColor {
+    CGColor(
+        srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+        green: CGFloat((hex >> 8) & 0xFF) / 255,
+        blue: CGFloat(hex & 0xFF) / 255,
+        alpha: alpha
+    )
+}
+
+func averageHeight(of shape: LogoShape) -> CGFloat {
+    let total: CGFloat = shape.points.reduce(0) { sum, point in sum + point.y }
+    return total / CGFloat(shape.points.count)
+}
+
+func placedFaces(of logo: Logo) -> [CGPath] {
+    let allPoints = logo.shapes.flatMap(\.points)
+    let minX = allPoints.map(\.x).min() ?? 0
+    let maxX = allPoints.map(\.x).max() ?? logo.viewBox.width
+    let minY = allPoints.map(\.y).min() ?? 0
+    let maxY = allPoints.map(\.y).max() ?? logo.viewBox.height
+    let scale = markHeight / max(maxY - minY, maxX - minX)
+    let offsetX = (canvas - (maxX - minX) * scale) / 2
+    let offsetY = (canvas - (maxY - minY) * scale) / 2
+    let facesFromTopToBottom = logo.shapes.sorted { first, second in
+        averageHeight(of: first) < averageHeight(of: second)
+    }
+    return facesFromTopToBottom.map { shape in
+        let path = CGMutablePath()
         for (index, point) in shape.points.enumerated() {
             let placed = CGPoint(
-                x: tileRect.minX + point.x * scale,
-                y: tileRect.maxY - point.y * scale
+                x: offsetX + (point.x - minX) * scale,
+                y: canvas - (offsetY + (point.y - minY) * scale)
             )
             if index == 0 {
-                context.move(to: placed)
+                path.move(to: placed)
             } else {
-                context.addLine(to: placed)
+                path.addLine(to: placed)
             }
         }
-        context.closePath()
-        context.setFillColor(shape.fill)
+        path.closeSubpath()
+        return path
+    }
+}
+
+func drawLogo(_ logo: Logo, in context: CGContext) {
+    let faces = placedFaces(of: logo)
+    context.saveGState()
+    context.setShadow(
+        offset: CGSize(width: 0, height: -14),
+        blur: 28,
+        color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.28)
+    )
+    context.beginTransparencyLayer(auxiliaryInfo: nil)
+    for face in faces {
+        context.addPath(face)
+        context.setFillColor(tone(0xA4A6B2))
         context.fillPath()
     }
-    context.addPath(tile)
-    context.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.10))
-    context.setLineWidth(4)
-    context.strokePath()
+    context.endTransparencyLayer()
     context.restoreGState()
+
+    for (index, face) in faces.enumerated() {
+        let tones = faceTones[min(index, faceTones.count - 1)]
+        let bounds = face.boundingBoxOfPath
+        context.saveGState()
+        context.addPath(face)
+        context.clip()
+        let shading = CGGradient(
+            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+            colors: [tone(tones.top), tone(tones.bottom)] as CFArray,
+            locations: [0, 1]
+        )!
+        context.drawLinearGradient(
+            shading,
+            start: CGPoint(x: bounds.midX, y: bounds.maxY),
+            end: CGPoint(x: bounds.midX, y: bounds.minY),
+            options: []
+        )
+        context.restoreGState()
+
+        context.saveGState()
+        context.addPath(face)
+        context.setStrokeColor(tone(0x1C1D24, alpha: 0.22))
+        context.setLineWidth(3)
+        context.setLineJoin(.round)
+        context.strokePath()
+        context.restoreGState()
+    }
 }
 
 func renderIcon(_ logo: Logo, pixels: Int) -> Data? {

@@ -6,7 +6,7 @@ enum OnboardingPage: Int, CaseIterable, Identifiable {
     case objects
     case links
     case boards
-    case claude
+    case agents
     case shortcuts
 
     var id: Int {
@@ -19,7 +19,7 @@ enum OnboardingPage: Int, CaseIterable, Identifiable {
         case .objects: String(localized: "Four kinds of notes")
         case .links: String(localized: "Link as you write")
         case .boards: String(localized: "Lay it out on a board")
-        case .claude: String(localized: "Let Claude do the legwork")
+        case .agents: String(localized: "Let agents do the legwork")
         case .shortcuts: String(localized: "Move fast")
         }
     }
@@ -34,8 +34,8 @@ enum OnboardingPage: Int, CaseIterable, Identifiable {
             String(localized: "Type two square brackets to link to any object. The other side shows the backlink on its own, and renaming never breaks a link.")
         case .boards:
             String(localized: "Drag objects from any list onto a board, group them into sections and connect them with arrows. Double-click empty space to add a note.")
-        case .claude:
-            String(localized: "Plura has no AI inside. Connect Claude Desktop and ask it to import papers, fill in fields or arrange a board. Its changes appear here right away. Your own notes stay yours.")
+        case .agents:
+            String(localized: "Plura has no AI inside. Connect Claude, Codex, Gemini, Cursor or any other agent that speaks MCP and ask it to import papers, fill in fields or arrange a board. Its changes appear here right away. Your own notes stay yours.")
         case .shortcuts:
             String(localized: "A few keys cover most of the work. Everything is also in the menu bar.")
         }
@@ -45,8 +45,13 @@ enum OnboardingPage: Int, CaseIterable, Identifiable {
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
-    @State private var page: OnboardingPage = .welcome
-    let onFinish: () -> Void
+    @State private var page: OnboardingPage
+    private let onFinish: () -> Void
+
+    init(startingAt page: OnboardingPage = .welcome, onFinish: @escaping () -> Void) {
+        _page = State(initialValue: page)
+        self.onFinish = onFinish
+    }
 
     private var isLastPage: Bool {
         page == OnboardingPage.allCases.last
@@ -67,8 +72,8 @@ struct OnboardingView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 440)
-                if page == .claude {
-                    Button("Open Claude Settings…") {
+                if page == .agents {
+                    Button("Open Agent Settings…") {
                         openSettings()
                     }
                     .padding(.top, 6)
@@ -160,15 +165,24 @@ struct OnboardingView: View {
             LinkIllustration()
         case .boards:
             BoardIllustration()
-        case .claude:
-            HStack(spacing: 18) {
-                IllustrationTile(symbol: "bubble.left.and.text.bubble.right", tint: .secondary)
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.title2)
-                    .foregroundStyle(.tertiary)
+        case .agents:
+            VStack(spacing: 16) {
+                HStack(spacing: 12) {
+                    ForEach(AgentBrand.allCases) { brand in
+                        AgentBrandTile(brand: brand)
+                    }
+                }
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .foregroundStyle(.tertiary)
+                    Text(verbatim: "MCP")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .tracking(0.6)
+                }
                 Image(nsImage: NSApplication.shared.applicationIconImage)
                     .resizable()
-                    .frame(width: 84, height: 84)
+                    .frame(width: 56, height: 56)
             }
         case .shortcuts:
             VStack(alignment: .leading, spacing: 12) {
@@ -181,20 +195,51 @@ struct OnboardingView: View {
     }
 }
 
-struct IllustrationTile: View {
-    let symbol: String
-    let tint: Color
+enum AgentBrand: String, CaseIterable, Identifiable {
+    case claude
+    case openai
+    case googlegemini
+    case cursor
+    case githubcopilot
+    case windsurf
+
+    var id: String {
+        rawValue
+    }
+
+    var imageName: String {
+        "Agents/\(rawValue)"
+    }
+
+    var name: String {
+        switch self {
+        case .claude: "Claude"
+        case .openai: "OpenAI Codex"
+        case .googlegemini: "Gemini"
+        case .cursor: "Cursor"
+        case .githubcopilot: "GitHub Copilot"
+        case .windsurf: "Windsurf"
+        }
+    }
+}
+
+struct AgentBrandTile: View {
+    let brand: AgentBrand
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 34, weight: .light))
-            .foregroundStyle(tint)
-            .frame(width: 84, height: 84)
-            .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        Image(brand.imageName)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 26, height: 26)
+            .foregroundStyle(.primary.opacity(0.82))
+            .frame(width: 54, height: 54)
+            .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
             )
+            .help(Text(verbatim: brand.name))
+            .accessibilityLabel(Text(verbatim: brand.name))
     }
 }
 
