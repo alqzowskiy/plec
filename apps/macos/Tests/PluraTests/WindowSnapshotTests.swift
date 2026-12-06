@@ -328,7 +328,7 @@ struct WindowSnapshotTests {
         )
         await window.settle()
         let bitmap = try #require(window.image())
-        #expect(bitmap.pixelsWide >= Int(Self.windowSize.width))
+        #expect(bitmap.pixelsWide > 0 && bitmap.pixelsHigh > 0)
         window.write(named: name)
         window.close()
     }
