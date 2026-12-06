@@ -461,6 +461,26 @@
         }
       }
     },
+    "Copy BibTeX": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать BibTeX"
+          }
+        }
+      }
+    },
+    "Copy Citation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать цитату"
+          }
+        }
+      }
+    },
     "Copy Configuration": {
       "localizations": {
         "ru": {
@@ -751,6 +771,16 @@
         }
       }
     },
+    "Export": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт"
+          }
+        }
+      }
+    },
     "Filed under this direction": {
       "localizations": {
         "ru": {
@@ -961,22 +991,12 @@
         }
       }
     },
-    "Import from arXiv": {
+    "Import Paper…": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Импорт с arXiv"
-          }
-        }
-      }
-    },
-    "Import from arXiv…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Импорт с arXiv…"
+            "value": "Импорт статьи…"
           }
         }
       }
@@ -1671,6 +1691,16 @@
         }
       }
     },
+    "Papers as BibTeX…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статьи как BibTeX…"
+          }
+        }
+      }
+    },
     "Part of": {
       "localizations": {
         "ru": {
@@ -1691,12 +1721,12 @@
         }
       }
     },
-    "Paste an arXiv link to import a paper with its authors and abstract, or add one by hand.": {
+    "Paste an arXiv link or a DOI to import a paper with its authors and abstract, or add one by hand.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вставьте ссылку на arXiv, чтобы импортировать статью с авторами и аннотацией, или добавьте её вручную."
+            "value": "Вставьте ссылку на arXiv или DOI, чтобы импортировать статью с авторами и аннотацией, или добавьте её вручную."
           }
         }
       }
@@ -2117,6 +2147,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Что-то пошло не так"
+          }
+        }
+      }
+    },
+    "Space as PDF…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространство как PDF…"
+          }
+        }
+      }
+    },
+    "Space as Web Page…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространство как веб-страницу…"
           }
         }
       }

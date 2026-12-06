@@ -106,8 +106,8 @@ struct ContentColumn: View {
             EmptyStateView(
                 symbol: ObjectType.paper.symbolName,
                 title: String(localized: "No papers yet"),
-                message: String(localized: "Paste an arXiv link to import a paper with its authors and abstract, or add one by hand."),
-                actionTitle: String(localized: "Import from arXiv…"),
+                message: String(localized: "Paste an arXiv link or a DOI to import a paper with its authors and abstract, or add one by hand."),
+                actionTitle: String(localized: "Import Paper…"),
                 action: { model.isArxivImportPresented = true },
                 secondaryTitle: String(localized: "New Paper"),
                 secondaryAction: { create(.paper) }

@@ -108,7 +108,7 @@ struct HomeScreen: View {
                         symbol: "point.3.connected.trianglepath.dotted",
                         title: String(localized: "Nothing to connect yet"),
                         message: String(localized: "Add a few objects and link them with [[double brackets]]. Their connections will show up here."),
-                        actionTitle: String(localized: "Import from arXiv…"),
+                        actionTitle: String(localized: "Import Paper…"),
                         action: { model.isArxivImportPresented = true },
                         secondaryTitle: ObjectType.concept.newItemTitle,
                         secondaryAction: {

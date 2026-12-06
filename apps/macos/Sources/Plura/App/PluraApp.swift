@@ -20,6 +20,7 @@ struct PluraApp: App {
         .defaultLaunchBehavior(AppEnvironment.isRunningTests ? .suppressed : .presented)
         .commands {
             PluraCommands(model: model, updates: updates)
+            MarkdownTableCommands()
         }
         Window("What’s New in Plura", id: WindowIdentifier.whatsNew) {
             WhatsNewView()
@@ -88,10 +89,28 @@ struct PluraCommands: Commands {
                 model.isNewSpacePresented = true
             }
             Divider()
-            Button("Import from arXiv…") {
+            Button("Import Paper…") {
                 model.isArxivImportPresented = true
             }
             .keyboardShortcut("a", modifiers: [.command, .shift])
+            Menu("Export") {
+                Button("Space as Web Page…") {
+                    Task {
+                        await SpaceExporter.chooseDestinationAndExport(.html, model: model)
+                    }
+                }
+                Button("Space as PDF…") {
+                    Task {
+                        await SpaceExporter.chooseDestinationAndExport(.pdf, model: model)
+                    }
+                }
+                Button("Papers as BibTeX…") {
+                    Task {
+                        await SpaceExporter.chooseDestinationAndExport(.bibtex, model: model)
+                    }
+                }
+            }
+            .disabled(model.client == nil)
             Divider()
             Button("Move to Trash") {
                 if let textView = NSApp.keyWindow?.firstResponder as? NSTextView {

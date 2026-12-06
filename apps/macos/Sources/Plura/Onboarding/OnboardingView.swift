@@ -188,7 +188,7 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 12) {
                 ShortcutRow(keys: ["⌘", "K"], title: String(localized: "Jump to anything"))
                 ShortcutRow(keys: ["⌘", "N"], title: String(localized: "New object"))
-                ShortcutRow(keys: ["⇧", "⌘", "A"], title: String(localized: "Import from arXiv"))
+                ShortcutRow(keys: ["⇧", "⌘", "A"], title: String(localized: "Import Paper"))
                 ShortcutRow(keys: ["⌘", "F"], title: String(localized: "Filter the list"))
             }
         }

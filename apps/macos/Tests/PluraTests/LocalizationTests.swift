@@ -17,7 +17,7 @@ struct LocalizationTests {
         let expectations = [
             "Papers": "Статьи",
             "Move to Trash": "В корзину",
-            "Import from arXiv…": "Импорт с arXiv…",
+            "Import Paper…": "Импорт статьи…",
             "Connect…": "Подключить…",
         ]
         for (key, translation) in expectations {

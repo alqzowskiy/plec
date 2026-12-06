@@ -172,6 +172,18 @@ struct ObjectDetailView: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString("[[\(detail.title)]]", forType: .string)
                     }
+                    if detail.objectType == .paper {
+                        Button("Copy Citation") {
+                            Task {
+                                await SpaceExporter.copyCitation(of: detail.id, model: model)
+                            }
+                        }
+                        Button("Copy BibTeX") {
+                            Task {
+                                await SpaceExporter.copyBibtex(of: detail.id, model: model)
+                            }
+                        }
+                    }
                     Divider()
                     Button("Move to Trash", role: .destructive) {
                         Task {
