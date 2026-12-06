@@ -34,6 +34,16 @@ struct ReaderSnapshotTests {
         return reader
     }
 
+    private func expectConcealedOnSecondScreen(_ snapshot: SnapshotWindow) {
+        let screens = NSScreen.screens
+        if screens.count > 1 {
+            #expect(screens[1].frame.contains(snapshot.window.frame), "window left the second display")
+        }
+        #expect(snapshot.window.alphaValue == 0)
+        let shown = NSApp.windows.filter { $0.isVisible && $0.level == .normal && $0.alphaValue > 0 }
+        #expect(shown.isEmpty, "visible windows: \(shown.map(\.title))")
+    }
+
     private func writeWithPages(_ window: SnapshotWindow, reader: ReaderModel, named name: String) throws {
         let bitmap = try #require(window.image())
         let frameView = try #require(window.window.contentView?.superview)
@@ -115,6 +125,7 @@ struct ReaderSnapshotTests {
         await reader.addToNote(first)
 
         await window.settle(.milliseconds(500))
+        expectConcealedOnSecondScreen(window)
         let bitmap = try #require(window.image())
         #expect(bitmap.pixelsWide >= Int(Self.windowSize.width))
         try writeWithPages(window, reader: reader, named: "reader-light")
@@ -156,6 +167,7 @@ struct ReaderSnapshotTests {
         #expect(reopened.matches.count >= 4)
         #expect(reopened.findStatus == ReaderStrings.Find.position((reopened.matchIndex ?? 0) + 1, of: reopened.matches.count))
         await dark.settle(.milliseconds(600))
+        expectConcealedOnSecondScreen(dark)
         try writeWithPages(dark, reader: reopened, named: "reader-dark")
         dark.close()
         reopened.stop()
@@ -208,6 +220,7 @@ struct ReaderSnapshotTests {
         for (name, reader, appearance) in states {
             let window = SnapshotWindow(size: size, appearance: appearance, content: ReaderView(reader: reader))
             await window.settle(.milliseconds(700))
+            expectConcealedOnSecondScreen(window)
             if reader.phase == .ready {
                 try writeWithPages(window, reader: reader, named: name)
             } else {
@@ -263,6 +276,7 @@ struct ReaderSnapshotTests {
             content: ReaderWindowRoot(target: here, defaults: defaults).environment(vault.model)
         )
         await window.settle()
+        expectConcealedOnSecondScreen(window)
         let shown = pdfViews(in: window.window.contentView)
         #expect(shown.count == 1)
         #expect(shown.first?.document?.pageCount == 3)
@@ -275,6 +289,7 @@ struct ReaderSnapshotTests {
             content: ReaderWindowRoot(target: elsewhere, defaults: defaults).environment(vault.model)
         )
         await other.settle(.milliseconds(500))
+        expectConcealedOnSecondScreen(other)
         #expect(pdfViews(in: other.window.contentView).isEmpty)
         other.write(named: "reader-other-space-light")
         other.close()
@@ -291,7 +306,7 @@ struct ReaderSnapshotTests {
         #expect(editor.attachmentURL() != nil)
         for (name, appearance) in [("reader-entry-light", NSAppearance.Name.aqua), ("reader-entry-dark", .darkAqua)] {
             let window = SnapshotWindow(
-                size: CGSize(width: 680, height: 520),
+                size: CGSize(width: 680, height: 640),
                 appearance: appearance,
                 content: PropertyListView(editor: editor)
                     .padding(28)
@@ -299,8 +314,42 @@ struct ReaderSnapshotTests {
                     .environment(AppModel())
             )
             await window.settle(.milliseconds(500))
+            expectConcealedOnSecondScreen(window)
             window.write(named: name)
             window.close()
         }
+    }
+
+    @Test
+    func highlightListReadsInBothAppearances() async throws {
+        let vault = try await preparedVault(writing: ReaderTestPDF.textDocumentData())
+        let defaults = try ReaderTestDefaults.make()
+        defer {
+            ReaderTestDefaults.forget(objectID: vault.paperID, in: defaults)
+            vault.remove()
+        }
+        let url = vault.attachmentURL(Self.attachment)
+        let document = try #require(PDFDocument(url: url))
+        for (phrase, color) in [("narrows the space of ideas", HighlightColor.pink), ("Participants wrote ideas", .blue)] {
+            let selection = try #require(ReaderTestPDF.selection(of: phrase, in: document))
+            for item in PDFHighlights.make(from: selection, color: color, in: document) {
+                item.page.addAnnotation(item.annotation)
+            }
+        }
+        try PDFFileSaver.save(try #require(document.dataRepresentation()), to: url, expectedPageCount: document.pageCount)
+        let reader = await reader(for: vault, defaults: defaults)
+        #expect(reader.highlights.count == 2)
+        for (name, appearance) in [("reader-highlights-light", NSAppearance.Name.aqua), ("reader-highlights-dark", .darkAqua)] {
+            let window = SnapshotWindow(
+                size: CGSize(width: 280, height: 360),
+                appearance: appearance,
+                content: ReaderHighlightList(reader: reader)
+            )
+            await window.settle(.milliseconds(500))
+            expectConcealedOnSecondScreen(window)
+            window.write(named: name)
+            window.close()
+        }
+        reader.stop()
     }
 }

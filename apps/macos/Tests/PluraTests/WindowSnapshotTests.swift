@@ -26,6 +26,7 @@ struct SnapshotWindow {
         window.contentView = hosting
         window.setContentSize(size)
         window.orderFrontRegardless()
+        window.setFrameOrigin(Self.originOnSecondaryScreen)
     }
 
     private static var originOnSecondaryScreen: CGPoint {
