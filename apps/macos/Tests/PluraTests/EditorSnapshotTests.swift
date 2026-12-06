@@ -13,6 +13,64 @@ private struct HostedEditorView: NSViewRepresentable {
 }
 
 @MainActor
+struct EditorSnapshotWindow {
+    let window: NSWindow
+    let frame: NSRect
+
+    init(size: CGSize, appearance: NSAppearance.Name, content: some View) {
+        let screens = NSScreen.screens
+        let screen = screens.count > 1 ? screens[1] : screens.first
+        let visible = screen?.visibleFrame ?? NSRect(origin: .zero, size: size)
+        frame = NSRect(x: visible.minX + 40, y: visible.maxY - 40 - size.height, width: size.width, height: size.height)
+        window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true, screen: screen)
+        window.isReleasedWhenClosed = false
+        TestWindowConcealer.conceal(window)
+        window.collectionBehavior = [.transient, .ignoresCycle]
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = NSHostingView(rootView: content)
+        window.setFrame(frame, display: false)
+        window.orderFrontRegardless()
+        TestWindowConcealer.conceal(window)
+        if window.frame != frame {
+            window.setFrame(frame, display: false)
+        }
+    }
+
+    func settle(_ duration: Duration) async {
+        try? await Task.sleep(for: duration)
+    }
+
+    func expectConcealedOnSecondaryScreen() {
+        #expect(window.alphaValue == 0)
+        #expect(window.ignoresMouseEvents)
+        #expect(window.frame == frame)
+        let screens = NSScreen.screens
+        guard screens.count > 1 else { return }
+        #expect(screens[1].frame.contains(window.frame))
+        #expect(!screens[0].frame.intersects(window.frame))
+    }
+
+    func image() -> NSBitmapImageRep? {
+        guard let view = window.contentView else { return nil }
+        view.layoutSubtreeIfNeeded()
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        return bitmap
+    }
+
+    func write(named name: String) {
+        guard let data = image()?.representation(using: .png, properties: [:]) else { return }
+        try? FileManager.default.createDirectory(at: SnapshotStore.folder, withIntermediateDirectories: true)
+        try? data.write(to: SnapshotStore.folder.appending(path: "\(name).png"))
+    }
+
+    func close() {
+        window.orderOut(nil)
+        window.close()
+    }
+}
+
+@MainActor
 @Suite(.serialized)
 struct EditorSnapshotTests {
     static let note = """
@@ -33,13 +91,6 @@ struct EditorSnapshotTests {
         ![Remote chart](https://example.org/chart.png) and ![[missing.png]]
         """
 
-    static func expectOnSecondaryScreen(_ window: NSWindow) {
-        let screens = NSScreen.screens
-        guard screens.count > 1 else { return }
-        #expect(screens[1].frame.contains(window.frame))
-        #expect(!screens[0].frame.intersects(window.frame))
-    }
-
     private func makeFolder() throws -> URL {
         let folder = try EditorTestImages.temporaryFolder()
         try EditorTestImages.write(EditorTestImages.png(width: 1600, height: 800, dpi: 144), to: "assets/figure.png", in: folder)
@@ -51,7 +102,7 @@ struct EditorSnapshotTests {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            let window = SnapshotWindow(
+            let window = EditorSnapshotWindow(
                 size: CGSize(width: 820, height: 860),
                 appearance: appearance,
                 content: ScrollView {
@@ -67,8 +118,9 @@ struct EditorSnapshotTests {
                 }
                 .background(Color(nsColor: .textBackgroundColor))
             )
-            Self.expectOnSecondaryScreen(window.window)
+            window.expectConcealedOnSecondaryScreen()
             await window.settle(.milliseconds(1500))
+            window.expectConcealedOnSecondaryScreen()
             let bitmap = try #require(window.image())
             #expect(bitmap.pixelsWide >= 820)
             window.write(named: "editor-table-image-\(suffix)")
@@ -84,7 +136,7 @@ struct EditorSnapshotTests {
             let controller = MarkdownEditorController()
             controller.imageBaseURL = folder
             controller.setText(Self.note)
-            let window = SnapshotWindow(
+            let window = EditorSnapshotWindow(
                 size: CGSize(width: 820, height: 860),
                 appearance: appearance,
                 content: HostedEditorView(view: controller.textView)
@@ -93,15 +145,15 @@ struct EditorSnapshotTests {
                     .padding(.vertical, 40)
                     .background(Color(nsColor: .textBackgroundColor))
             )
-            Self.expectOnSecondaryScreen(window.window)
+            window.expectConcealedOnSecondaryScreen()
             await window.settle(.milliseconds(300))
             let header = controller.structure.fullRange(ofLine: 4)
-            window.window.makeFirstResponder(controller.textView)
             controller.textView.setSelectedRange(NSRange(location: header.location + 4, length: 0))
             controller.performTableCommand(.format)
             controller.performDeferredWork()
             await window.settle(.milliseconds(900))
             #expect(controller.isSelectionInTable)
+            window.expectConcealedOnSecondaryScreen()
             window.write(named: "editor-table-source-\(suffix)")
             window.close()
         }
