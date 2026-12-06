@@ -12,27 +12,48 @@ struct SnapshotWindow {
     init(size: CGSize, appearance: NSAppearance.Name, content: some View) {
         let hosting = NSHostingView(rootView: content)
         hosting.sceneBridgingOptions = [.all]
+        let screen = Self.targetScreen
+        let origin = Self.originOnSecondaryScreen
         window = NSWindow(
-            contentRect: NSRect(origin: Self.originOnSecondaryScreen, size: size),
+            contentRect: NSRect(origin: origin, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
-            defer: false
+            defer: false,
+            screen: screen
         )
         window.isReleasedWhenClosed = false
-        window.alphaValue = 0
-        window.ignoresMouseEvents = true
-        window.hasShadow = false
+        TestWindowConcealer.conceal(window)
+        window.collectionBehavior = [.transient, .ignoresCycle]
         window.appearance = NSAppearance(named: appearance)
         window.contentView = hosting
         window.setContentSize(size)
+        window.setFrameOrigin(origin)
         window.orderFrontRegardless()
+        TestWindowConcealer.conceal(window)
+        if window.frame.origin != origin {
+            window.setFrameOrigin(origin)
+        }
+    }
+
+    private static var targetScreen: NSScreen? {
+        let screens = NSScreen.screens
+        return screens.count > 1 ? screens[1] : screens.first
     }
 
     private static var originOnSecondaryScreen: CGPoint {
-        let screens = NSScreen.screens
-        let screen = screens.count > 1 ? screens[1] : screens.first
-        let frame = screen?.visibleFrame ?? .zero
+        let frame = targetScreen?.visibleFrame ?? .zero
         return CGPoint(x: frame.minX + 40, y: frame.minY + 40)
+    }
+
+    var isConcealedAwayFromTheMainScreen: Bool {
+        let screens = NSScreen.screens
+        guard window.alphaValue == 0, window.ignoresMouseEvents else {
+            return false
+        }
+        guard screens.count > 1 else {
+            return true
+        }
+        return !screens[0].frame.intersects(window.frame)
     }
 
     func settle(_ duration: Duration = .milliseconds(900)) async {
@@ -330,6 +351,7 @@ struct WindowSnapshotTests {
                 .environment(UpdateModel(defaults: Self.scratchDefaults))
         )
         await window.settle()
+        #expect(window.isConcealedAwayFromTheMainScreen)
         let bitmap = try #require(window.image())
         #expect(bitmap.pixelsWide > 0 && bitmap.pixelsHigh > 0)
         window.write(named: name)
