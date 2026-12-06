@@ -2,13 +2,15 @@ use std::sync::{Arc, OnceLock};
 
 use plura_core as core;
 use plura_core::arxiv::HttpArxivSource;
+use plura_core::doi::HttpDoiSource;
 
 use crate::board::{BoardDocument, BoardEdge, BoardNode, document_from, merged_canvas};
 use crate::error::PluraOutcome;
 use crate::types::{
-    BoardSummary, GraphData, GraphEdge, GraphNode, ImportOutcome, Language, ListQuery,
-    ObjectDetail, ObjectDraft, ObjectPage, ObjectPatch, ObjectRef, ObjectType, RelationType,
-    SearchHit, Suggestion, TagCount, TrashEntry, VaultChange, VaultCounts,
+    ActivityEntry, BibtexImport, BoardSummary, GraphData, GraphEdge, GraphNode, ImportOutcome,
+    Language, ListQuery, ObjectDetail, ObjectDraft, ObjectPage, ObjectPatch, ObjectRef, ObjectType,
+    RelationType, SearchHit, Suggestion, TagCount, TrashEntry, UndoSummary, VaultChange,
+    VaultCounts,
 };
 
 #[uniffi::export(foreign)]
@@ -31,6 +33,7 @@ impl core::VaultObserver for ObserverBridge {
 pub struct Workspace {
     inner: Arc<core::Workspace>,
     arxiv: OnceLock<HttpArxivSource>,
+    doi: OnceLock<HttpDoiSource>,
 }
 
 impl Workspace {
@@ -40,6 +43,14 @@ impl Workspace {
         }
         let created = HttpArxivSource::new()?;
         Ok(self.arxiv.get_or_init(|| created))
+    }
+
+    fn doi_source(&self) -> PluraOutcome<&HttpDoiSource> {
+        if let Some(source) = self.doi.get() {
+            return Ok(source);
+        }
+        let created = HttpDoiSource::new()?;
+        Ok(self.doi.get_or_init(|| created))
     }
 
     fn document(&self, path: String) -> PluraOutcome<BoardDocument> {
@@ -61,6 +72,7 @@ impl Workspace {
         Ok(Arc::new(Self {
             inner,
             arxiv: OnceLock::new(),
+            doi: OnceLock::new(),
         }))
     }
 
@@ -287,5 +299,52 @@ impl Workspace {
 
     pub fn download_pdf(&self, id: String) -> PluraOutcome<ObjectDetail> {
         Ok(self.inner.download_pdf(self.arxiv_source()?, &id)?.into())
+    }
+
+    pub fn import_reference(&self, reference: String) -> PluraOutcome<ImportOutcome> {
+        let outcome =
+            self.inner
+                .import_reference(self.arxiv_source()?, self.doi_source()?, &reference)?;
+        Ok(ImportOutcome {
+            created: outcome.created,
+            object: outcome.object.into(),
+        })
+    }
+
+    pub fn import_bibtex(&self, text: String) -> PluraOutcome<BibtexImport> {
+        Ok(self.inner.import_bibtex(&text)?.into())
+    }
+
+    pub fn export_bibtex(&self, ids: Option<Vec<String>>) -> PluraOutcome<String> {
+        Ok(self.inner.export_bibtex(ids.as_deref())?)
+    }
+
+    pub fn citation(&self, id: String) -> PluraOutcome<String> {
+        Ok(self.inner.citation(&id)?)
+    }
+
+    pub fn export_html(&self, title: String, language: Language) -> PluraOutcome<String> {
+        Ok(self.inner.export_html(&title, language.into())?)
+    }
+
+    pub fn save_attachment(&self, suggested_name: String, bytes: Vec<u8>) -> PluraOutcome<String> {
+        Ok(self.inner.save_attachment(&suggested_name, &bytes)?)
+    }
+
+    pub fn list_activity(&self, limit: u32) -> PluraOutcome<Vec<ActivityEntry>> {
+        let entries = self.inner.list_activity(limit)?;
+        Ok(entries.into_iter().map(Into::into).collect())
+    }
+
+    pub fn undo_activity(&self, id: String) -> PluraOutcome<ActivityEntry> {
+        Ok(self.inner.undo_activity(&id)?.into())
+    }
+
+    pub fn undo_activity_session(&self, session: String) -> PluraOutcome<UndoSummary> {
+        let summary = self.inner.undo_activity_session(&session)?;
+        Ok(UndoSummary {
+            undone: summary.undone,
+            skipped: summary.skipped,
+        })
     }
 }

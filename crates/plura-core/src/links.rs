@@ -11,7 +11,7 @@ pub struct WikiLink {
     pub range: Range<usize>,
 }
 
-fn parser_options() -> Options {
+pub(crate) fn parser_options() -> Options {
     Options::ENABLE_WIKILINKS
         | Options::ENABLE_MATH
         | Options::ENABLE_TABLES

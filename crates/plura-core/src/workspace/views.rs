@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::index::{Backlink, BoardRef, OutgoingLink};
+use crate::index::{Backlink, BoardRef, ObjectSummary, OutgoingLink};
 use crate::model::{FieldMap, FieldValue, ObjectRef, ObjectType, Relation, RelationType};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -97,6 +97,19 @@ pub struct ObjectDetail {
 pub struct ImportOutcome {
     pub created: bool,
     pub object: ObjectDetail,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BibtexFailure {
+    pub key: String,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct BibtexImport {
+    pub created: Vec<ObjectSummary>,
+    pub existing: Vec<ObjectSummary>,
+    pub failed: Vec<BibtexFailure>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

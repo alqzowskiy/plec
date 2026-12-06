@@ -158,6 +158,26 @@ pub struct CreateObjectParameters {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct ImportDoiParameters {
+    #[schemars(
+        description = "DOI or DOI link, for example 10.1145/3635636.3656204 or https://doi.org/10.1145/3635636.3656204."
+    )]
+    pub reference: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ImportBibtexParameters {
+    #[schemars(description = "BibTeX text with one or more entries.")]
+    pub bibtex: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ExportBibtexParameters {
+    #[schemars(description = "Ids of the papers to export. Leave out to export every paper.")]
+    pub ids: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct ImportArxivParameters {
     #[schemars(
         description = "arXiv link or identifier, for example https://arxiv.org/abs/1706.03762, arxiv.org/pdf/1706.03762 or 1706.03762."

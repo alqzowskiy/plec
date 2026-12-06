@@ -1,9 +1,13 @@
+pub mod activity;
 pub mod agents;
 pub mod arxiv;
+pub mod bibtex;
 pub mod board;
 pub mod changelog;
 pub mod clock;
+pub mod doi;
 pub mod error;
+pub mod export;
 pub mod frontmatter;
 pub mod index;
 pub mod links;
@@ -16,6 +20,7 @@ pub mod vault;
 pub mod watch;
 pub mod workspace;
 
+pub use activity::{ActivityAction, ActivityEntry, SubjectKind, UndoSummary};
 pub use error::{PluraError, PluraResult};
 pub use index::{
     Backlink, BoardRef, BoardSummary, GraphData, GraphEdge, GraphNode, ListQuery, ObjectPage,
@@ -26,8 +31,8 @@ pub use model::{
 };
 pub use seed::Language;
 pub use workspace::{
-    BoardItemDraft, BoardMove, BoardView, ImportOutcome, ObjectDetail, ObjectDraft, ObjectPatch,
-    TrashEntry, VaultChange, VaultObserver, Workspace,
+    BibtexFailure, BibtexImport, BoardItemDraft, BoardMove, BoardView, ImportOutcome, ObjectDetail,
+    ObjectDraft, ObjectPatch, TrashEntry, VaultChange, VaultObserver, Workspace,
 };
 
 pub fn version() -> &'static str {

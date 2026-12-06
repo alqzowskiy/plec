@@ -102,6 +102,8 @@ impl Inner {
             fs::create_dir_all(parent)?;
         }
         fs::create_dir_all(&trash_folder)?;
+        self.note(&source);
+        self.note(&target);
         fs::rename(&source, &target)?;
         self.forget_file(relative, changes)?;
         changes.push(VaultChange::TrashChanged);
@@ -143,6 +145,8 @@ impl Inner {
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)?;
         }
+        self.note(&source);
+        self.note(&target);
         fs::rename(&source, &target)?;
         self.refresh_file(&restored, changes)?;
         changes.push(VaultChange::TrashChanged);

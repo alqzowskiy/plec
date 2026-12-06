@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+uuid = { version = "1", features = ["v4"] }
 plura-core = { path = "../plura-core" }
 rmcp = { version = "3.12", default-features = false, features = ["server", "macros", "transport-io"] }
 schemars = "1"

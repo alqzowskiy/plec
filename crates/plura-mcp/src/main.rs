@@ -1,5 +1,6 @@
 mod instructions;
 mod params;
+mod prompts;
 mod render;
 mod server;
 
