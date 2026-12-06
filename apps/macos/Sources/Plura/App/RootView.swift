@@ -27,7 +27,7 @@ struct RootView: View {
                     action: { openSettings() }
                 )
             case .ready:
-                MainSplitView()
+                AtlasShell()
             }
             if model.isQuickOpenPresented {
                 QuickOpenOverlay()
@@ -90,41 +90,6 @@ extension RootView {
             model.isOnboardingPresented = true
         } else if let previousVersion, isNewerVersion(candidate: version, current: previousVersion) {
             openWindow(id: WindowIdentifier.whatsNew)
-        }
-    }
-}
-
-struct MainSplitView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if case .board(let path) = model.selection, let client = model.client {
-            NavigationSplitView {
-                SidebarView()
-            } detail: {
-                BoardScreen(path: path, client: client)
-                    .id(path)
-            }
-        } else if model.selection == .activity {
-            NavigationSplitView {
-                SidebarView()
-            } detail: {
-                ActivityScreen()
-            }
-        } else if model.selection == .home || model.selection == nil {
-            NavigationSplitView {
-                SidebarView()
-            } detail: {
-                HomeScreen()
-            }
-        } else {
-            NavigationSplitView {
-                SidebarView()
-            } content: {
-                ContentColumn()
-            } detail: {
-                DetailColumn()
-            }
         }
     }
 }

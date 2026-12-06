@@ -9,6 +9,7 @@ struct PluraApp: App {
 
     init() {
         TestWindowConcealer.installIfRunningTests()
+        AppearancePreference.apply(AppearancePreference.stored)
         let model = AppModel()
         _model = State(initialValue: model)
         CaptureController.shared.attach(model: model)
@@ -21,7 +22,8 @@ struct PluraApp: App {
                 .environment(updates)
                 .capturesMainWindowOpener()
         }
-        .defaultSize(width: 1280, height: 800)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1360, height: 860)
         .defaultLaunchBehavior(AppEnvironment.isRunningTests ? .suppressed : .presented)
         .commands {
             PluraCommands(model: model, updates: updates)

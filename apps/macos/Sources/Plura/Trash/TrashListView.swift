@@ -22,16 +22,25 @@ struct TrashListView: View {
                         row(for: entry)
                     }
                 }
-                .listStyle(.inset)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack(spacing: 8) {
+                Text("Trash")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Palette.textPrimary)
+                Spacer(minLength: 0)
                 Button("Empty Trash…") {
                     isConfirmingEmptying = true
                 }
+                .controlSize(.small)
                 .disabled(entries.isEmpty)
             }
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
         }
         .task(id: model.trashVersion) {
             await reload()

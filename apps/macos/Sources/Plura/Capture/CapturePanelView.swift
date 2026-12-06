@@ -25,7 +25,7 @@ struct CapturePanelView: View {
         .frame(width: CapturePlacement.width)
         .background {
             ZStack {
-                Color.clear.glassEffect(.regular, in: Self.shape)
+                Color.clear.glassSurface(in: Self.shape, over: .desktop)
                 Self.shape.fill(CaptureStyle.tint)
             }
         }

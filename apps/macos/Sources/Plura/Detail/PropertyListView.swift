@@ -11,18 +11,18 @@ struct PropertyListView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(visibleSpecs, id: \.name) { spec in
-                PropertyRow(title: DisplayText.fieldName(spec.name)) {
+                PropertyRow(title: DisplayText.fieldName(spec.name), symbol: DisplayText.fieldSymbol(spec.name)) {
                     value(for: spec)
                 }
             }
             if editor.specs.contains(where: { $0.name == "pdf" }) {
-                PropertyRow(title: DisplayText.fieldName("pdf")) {
+                PropertyRow(title: DisplayText.fieldName("pdf"), symbol: DisplayText.fieldSymbol("pdf")) {
                     PDFControls(editor: editor)
                 }
             }
-            PropertyRow(title: String(localized: "Tags")) {
+            PropertyRow(title: String(localized: "Tags"), symbol: DisplayText.fieldSymbol("tags")) {
                 TokenField(
                     values: editor.tags,
                     placeholder: String(localized: "Add tag"),
@@ -126,14 +126,22 @@ struct PropertyListView: View {
 
 struct PropertyRow<Content: View>: View {
     let title: String
+    let symbol: String
     @ViewBuilder let content: Content
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(title)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(width: 112, alignment: .leading)
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Palette.textTertiary)
+                    .frame(width: 16)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(width: 124, alignment: .leading)
             content
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -214,7 +222,7 @@ struct TokenField: View {
                 .padding(.leading, 9)
                 .padding(.trailing, 7)
                 .padding(.vertical, 3)
-                .background(Color.primary.opacity(0.06), in: Capsule())
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             }
             TextField("", text: $draft, prompt: Text(placeholder).foregroundStyle(.tertiary))
                 .textFieldStyle(.plain)

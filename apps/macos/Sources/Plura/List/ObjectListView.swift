@@ -12,6 +12,7 @@ struct ObjectListView: View {
                 ObjectRow(summary: summary)
                     .tag(summary.id)
                     .draggable(summary.dragPayload)
+                    .listRowSeparatorTint(Palette.line)
                     .contextMenu {
                         Button("Move to Trash", role: .destructive) {
                             Task {
@@ -21,7 +22,8 @@ struct ObjectListView: View {
                     }
             }
         }
-        .listStyle(.inset)
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
     }
 }
 
@@ -34,12 +36,12 @@ struct ObjectRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            TypeGlyph(type: summary.objectType)
+            TypeGlyph(type: summary.objectType, size: 20)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(summary.title)
-                        .font(.body.weight(.medium))
+                        .font(.system(size: 13, weight: .medium))
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     if let status {
@@ -49,7 +51,7 @@ struct ObjectRow: View {
                 }
                 if !summary.preview.isEmpty {
                     Text(summary.preview)
-                        .font(.callout)
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }

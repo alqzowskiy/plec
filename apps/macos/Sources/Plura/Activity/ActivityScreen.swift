@@ -127,7 +127,6 @@ struct ActivityScreen: View {
                 }
             }
         }
-        .background(.background)
         .navigationTitle("Agent Activity")
         .task(
             id: ReloadKey(

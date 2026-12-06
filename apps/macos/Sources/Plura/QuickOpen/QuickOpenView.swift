@@ -96,7 +96,7 @@ struct QuickOpenOverlay: View {
             }
         }
         .frame(width: 580)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .shadow(color: .black.opacity(0.22), radius: 30, y: 14)
     }
 

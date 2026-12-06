@@ -43,6 +43,8 @@ struct ObjectDetailView: View {
     @Environment(AppModel.self) private var model
     @State private var editor: ObjectEditorModel
     @FocusState private var titleIsFocused: Bool
+    @AppStorage("detail.linksVisible") private var linksAreVisible = true
+    @AppStorage("detail.propertiesExpanded") private var propertiesAreExpanded = true
 
     init(objectID: String, client: VaultClient) {
         self.objectID = objectID
@@ -111,7 +113,8 @@ struct ObjectDetailView: View {
 
     private func page(for detail: ObjectDetail) -> some View {
         @Bindable var editor = editor
-        return ScrollView {
+        return HStack(spacing: 0) {
+          ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if editor.hasConflict {
                     ConflictBanner(editor: editor)
@@ -122,19 +125,45 @@ struct ObjectDetailView: View {
                     Text(detail.objectType.singularTitle)
                         .font(.callout.weight(.medium))
                         .foregroundStyle(detail.objectType.tint)
+                    Spacer(minLength: 0)
+                    actions(for: detail)
                 }
                 .padding(.bottom, 10)
                 TextField("Title", text: $editor.title, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.system(size: 26, weight: .bold))
                     .focused($titleIsFocused)
                     .onSubmit {
                         titleIsFocused = false
                     }
-                    .padding(.bottom, 18)
-                PropertyListView(editor: editor)
-                Divider()
-                    .padding(.vertical, 18)
+                    .padding(.bottom, 16)
+                VStack(alignment: .leading, spacing: 10) {
+                    Button {
+                        withAnimation(Motion.quick) {
+                            propertiesAreExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .bold))
+                                .rotationEffect(.degrees(propertiesAreExpanded ? 90 : 0))
+                            Text("Properties")
+                                .font(.system(size: 11, weight: .semibold))
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(Palette.textTertiary)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(propertiesAreExpanded ? Text("Hide Properties") : Text("Show Properties"))
+                    if propertiesAreExpanded {
+                        PropertyListView(editor: editor)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .panelSurface()
+                .padding(.bottom, 22)
                 MarkdownEditor(
                     text: $editor.bodyText,
                     linkSuggestions: { [model] query in
@@ -152,48 +181,77 @@ struct ObjectDetailView: View {
                     }
                 )
                 .frame(minHeight: 160, alignment: .top)
-                BacklinksPanel(editor: editor, detail: detail)
-                    .padding(.top, 28)
             }
             .padding(.horizontal, Metrics.pagePadding)
             .padding(.vertical, 28)
             .frame(maxWidth: Metrics.pageWidth + Metrics.pagePadding * 2, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .background(.background)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("Show in Finder") {
-                        let path = model.client?.workspace.absolutePath(relative: detail.path) ?? ""
-                        NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "")
-                    }
-                    Button("Copy Link") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString("[[\(detail.title)]]", forType: .string)
-                    }
-                    if detail.objectType == .paper {
-                        Button("Copy Citation") {
-                            Task {
-                                await SpaceExporter.copyCitation(of: detail.id, model: model)
-                            }
-                        }
-                        Button("Copy BibTeX") {
-                            Task {
-                                await SpaceExporter.copyBibtex(of: detail.id, model: model)
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("Move to Trash", role: .destructive) {
-                        Task {
-                            await model.trashObject(id: detail.id)
-                        }
-                    }
-                } label: {
-                    Label("More", systemImage: "ellipsis.circle")
-                }
+          if linksAreVisible {
+            Rectangle()
+                .fill(Palette.line)
+                .frame(width: 1)
+            ObjectInspector(editor: editor, detail: detail)
+                .frame(width: 286)
+                .transition(.opacity)
+          }
+        }
+        .animation(Motion.gentle, value: linksAreVisible)
+    }
+
+    private func actions(for detail: ObjectDetail) -> some View {
+        HStack(spacing: 4) {
+            Button {
+                linksAreVisible.toggle()
+            } label: {
+                Image(systemName: "sidebar.trailing")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 28, height: 26)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .foregroundStyle(linksAreVisible ? Palette.textPrimary : Palette.textTertiary)
+            .help(linksAreVisible ? String(localized: "Hide Links") : String(localized: "Show Links"))
+            .accessibilityLabel(linksAreVisible ? String(localized: "Hide Links") : String(localized: "Show Links"))
+            Menu {
+                Button("Show in Finder") {
+                    let path = model.client?.workspace.absolutePath(relative: detail.path) ?? ""
+                    NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "")
+                }
+                Button("Copy Link") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString("[[\(detail.title)]]", forType: .string)
+                }
+                if detail.objectType == .paper {
+                    Button("Copy Citation") {
+                        Task {
+                            await SpaceExporter.copyCitation(of: detail.id, model: model)
+                        }
+                    }
+                    Button("Copy BibTeX") {
+                        Task {
+                            await SpaceExporter.copyBibtex(of: detail.id, model: model)
+                        }
+                    }
+                }
+                Divider()
+                Button("Move to Trash", role: .destructive) {
+                    Task {
+                        await model.trashObject(id: detail.id)
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(width: 28, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize()
+            .accessibilityLabel("More")
         }
     }
 }

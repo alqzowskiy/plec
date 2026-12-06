@@ -375,7 +375,7 @@ final class BoardCanvasView: NSView {
         guard needsInitialPlacement, bounds.width > 1, bounds.height > 1 else { return }
         needsInitialPlacement = false
         if let content = editor.content.contentBounds {
-            viewport = CanvasViewport.fitting(content, in: bounds.size, padding: 80, maximumScale: 1)
+            viewport = CanvasViewport.opening(content, in: bounds.size)
         } else {
             viewport = CanvasViewport().centered(on: .zero, in: bounds.size)
         }

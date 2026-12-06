@@ -83,6 +83,25 @@ nonisolated struct CanvasViewport: Equatable, Sendable {
         return CanvasViewport(scale: fitScale).centered(on: world.center, in: size)
     }
 
+    static let readableScale: CGFloat = 0.7
+
+    static func opening(_ world: CGRect, in size: CGSize, padding: CGFloat = 80) -> CanvasViewport {
+        let fitted = fitting(world, in: size, padding: padding, maximumScale: 1)
+        guard fitted.scale < readableScale else {
+            return fitted
+        }
+        let visibleWidth = size.width / readableScale
+        let visibleHeight = size.height / readableScale
+        let inset = padding / readableScale
+        let originX = world.width + inset * 2 <= visibleWidth
+            ? world.midX - visibleWidth / 2
+            : world.minX - inset
+        let originY = world.height + inset * 2 <= visibleHeight
+            ? world.midY - visibleHeight / 2
+            : world.minY - inset
+        return CanvasViewport(origin: CGPoint(x: originX, y: originY), scale: readableScale)
+    }
+
     func revealing(_ world: CGRect, in size: CGSize, margin: CGFloat = 48) -> CanvasViewport {
         let visible = visibleWorldRect(in: size).insetBy(dx: margin / scale, dy: margin / scale)
         if visible.contains(world) {

@@ -33,7 +33,7 @@ There is no AI inside the app. Plura ships an MCP server instead, so Claude or a
 
 ## Install
 
-Plura runs on macOS 26 or newer, on Apple silicon and Intel.
+Plura runs on macOS 15 or newer, on Apple silicon and Intel. On macOS 26 and newer its panels use Liquid Glass; older systems get plain translucent panels.
 
 1. Download `Plura-macos-universal.zip` from the [latest release](https://github.com/alqzowskiy/plura/releases/latest).
 2. Unzip it and move `Plura.app` to Applications.

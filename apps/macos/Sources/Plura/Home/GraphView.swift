@@ -41,6 +41,8 @@ nonisolated struct GraphScene: Sendable, Equatable {
 
 struct GraphView: View {
     let data: GraphData
+    var highlightedID: String?
+    var showsControls = true
     let onOpen: (String) -> Void
 
     @State private var scene = GraphScene(data: GraphData(nodes: [], edges: [], totalNodes: 0))
@@ -50,6 +52,7 @@ struct GraphView: View {
     @State private var pan: CGSize = .zero
     @State private var panAtGestureStart: CGSize = .zero
     @State private var hovered: Int?
+    @State private var hiddenTypes: Set<ObjectType> = []
 
     private static let padding: CGFloat = 44
     private static let hitSlop: CGFloat = 7
@@ -94,7 +97,7 @@ struct GraphView: View {
             .gesture(
                 SpatialTapGesture()
                     .onEnded { value in
-                        if let index = placement.node(at: value.location, in: scene, slop: Self.hitSlop) {
+                        if let index = visibleNode(at: value.location, placement: placement) {
                             onOpen(scene.nodes[index].id)
                         }
                     }
@@ -102,18 +105,22 @@ struct GraphView: View {
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let location):
-                    hovered = placement.node(at: location, in: scene, slop: Self.hitSlop)
+                    hovered = visibleNode(at: location, placement: placement)
                 case .ended:
                     hovered = nil
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                controls
-                    .padding(12)
+                if showsControls {
+                    controls
+                        .padding(12)
+                }
             }
             .overlay(alignment: .bottomLeading) {
-                GraphLegend()
-                    .padding(14)
+                if showsControls {
+                    GraphLegend(hiddenTypes: $hiddenTypes)
+                        .padding(12)
+                }
             }
         }
         .accessibilityElement(children: .ignore)
@@ -154,8 +161,27 @@ struct GraphView: View {
         .buttonStyle(.borderless)
         .controlSize(.small)
         .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .glassEffect(.regular, in: .capsule)
+        .frame(height: 24)
+        .panelSurface(cornerRadius: Metrics.cornerMedium)
+    }
+
+    private func rank(of index: Int, focus: Int?, neighbors: Set<Int>) -> Int {
+        if index == focus {
+            return 3
+        }
+        if scene.nodes[index].id == highlightedID {
+            return 2
+        }
+        return neighbors.contains(index) ? 1 : 0
+    }
+
+    private func visibleNode(at location: CGPoint, placement: Placement) -> Int? {
+        guard let index = placement.node(at: location, in: scene, slop: Self.hitSlop),
+            !hiddenTypes.contains(scene.nodes[index].objectType)
+        else {
+            return nil
+        }
+        return index
     }
 
     private static func shortened(_ title: String, isFocus: Bool) -> String {
@@ -193,9 +219,10 @@ struct GraphView: View {
         }
         let focus = hovered
         let focusNeighbors = focus.map { scene.neighbors[$0] } ?? []
+        let isHidden = scene.nodes.map { hiddenTypes.contains($0.objectType) }
         var quietLinks = Path()
         var focusLinks = Path()
-        for link in scene.links {
+        for link in scene.links where !isHidden[link.source] && !isHidden[link.target] {
             let touchesFocus = focus == link.source || focus == link.target
             let start = placement.point(for: link.source)
             let end = placement.point(for: link.target)
@@ -209,21 +236,18 @@ struct GraphView: View {
         }
         context.stroke(
             quietLinks,
-            with: .color(Color.primary.opacity(focus == nil ? 0.14 : 0.06)),
+            with: .color(Palette.textTertiary.opacity(focus == nil ? 0.42 : 0.16)),
             lineWidth: 1
         )
-        context.stroke(focusLinks, with: .color(Color.accentColor.opacity(0.75)), lineWidth: 1.5)
+        context.stroke(focusLinks, with: .color(Color.accentColor.opacity(0.9)), lineWidth: 1.5)
 
-        let showsEveryLabel =
-            scene.nodes.count <= Self.smallGraphNodeCount
-            || placement.effectiveScale >= Self.labelZoomThreshold
-        for index in scene.nodes.indices {
+        for index in scene.nodes.indices where !isHidden[index] {
             let node = scene.nodes[index]
             let center = placement.point(for: index)
             let radius = scene.radius(of: index)
             let isFocus = focus == index
             let isRelated = isFocus || focusNeighbors.contains(index)
-            let opacity: CGFloat = focus == nil || isRelated ? 1 : 0.22
+            let opacity: CGFloat = focus == nil || isRelated ? 1 : 0.2
             let circle = Path(
                 ellipseIn: CGRect(
                     x: center.x - radius,
@@ -232,20 +256,73 @@ struct GraphView: View {
                     height: radius * 2
                 )
             )
-            context.fill(circle, with: .color(node.objectType.tint.opacity(opacity)))
             if isFocus {
-                context.stroke(circle, with: .color(Color.accentColor), lineWidth: 2)
-            }
-            if isRelated && focus != nil || focus == nil && showsEveryLabel {
-                let label = Text(Self.shortened(node.title, isFocus: isFocus))
-                    .font(.system(size: 10.5, weight: isFocus ? .semibold : .regular))
-                    .foregroundStyle(isFocus ? Color.primary : Color.secondary)
-                context.draw(
-                    context.resolve(label),
-                    at: CGPoint(x: center.x, y: center.y + radius + 9),
-                    anchor: .center
+                let halo = Path(
+                    ellipseIn: CGRect(
+                        x: center.x - radius - 6,
+                        y: center.y - radius - 6,
+                        width: (radius + 6) * 2,
+                        height: (radius + 6) * 2
+                    )
                 )
+                context.fill(halo, with: .color(node.objectType.tint.opacity(0.22)))
             }
+            context.fill(circle, with: .color(node.objectType.tint.opacity(opacity)))
+            context.stroke(circle, with: .color(Palette.sunken.opacity(opacity)), lineWidth: 1.5)
+            if node.id == highlightedID {
+                let ring = Path(
+                    ellipseIn: CGRect(
+                        x: center.x - radius - 3.5,
+                        y: center.y - radius - 3.5,
+                        width: (radius + 3.5) * 2,
+                        height: (radius + 3.5) * 2
+                    )
+                )
+                context.stroke(ring, with: .color(Palette.textPrimary.opacity(0.9)), lineWidth: 1.5)
+            }
+        }
+
+        let showsEveryLabel =
+            scene.nodes.count <= Self.smallGraphNodeCount
+            || placement.effectiveScale >= Self.labelZoomThreshold
+        let order = scene.nodes.indices
+            .filter { !isHidden[$0] }
+            .sorted { first, second in
+                let firstRank = rank(of: first, focus: focus, neighbors: focusNeighbors)
+                let secondRank = rank(of: second, focus: focus, neighbors: focusNeighbors)
+                if firstRank != secondRank {
+                    return firstRank > secondRank
+                }
+                return scene.nodes[first].degree > scene.nodes[second].degree
+            }
+        var occupied: [CGRect] = []
+        for index in order {
+            let isFocus = focus == index
+            let isRelated = isFocus || focusNeighbors.contains(index)
+            guard isRelated && focus != nil || focus == nil && showsEveryLabel else {
+                continue
+            }
+            let node = scene.nodes[index]
+            let center = placement.point(for: index)
+            let radius = scene.radius(of: index)
+            let label = context.resolve(
+                Text(Self.shortened(node.title, isFocus: isFocus))
+                    .font(.system(size: 10.5, weight: isFocus ? .semibold : .regular))
+                    .foregroundStyle(isFocus ? Palette.textPrimary : Palette.textSecondary)
+            )
+            let size = label.measure(in: CGSize(width: 260, height: 40))
+            let anchor = CGPoint(x: center.x, y: center.y + radius + 9)
+            let frame = CGRect(
+                x: anchor.x - size.width / 2 - 3,
+                y: anchor.y - size.height / 2 - 1,
+                width: size.width + 6,
+                height: size.height + 2
+            )
+            if !isFocus, occupied.contains(where: { $0.intersects(frame) }) {
+                continue
+            }
+            occupied.append(frame)
+            context.draw(label, at: anchor, anchor: .center)
         }
     }
 }
@@ -288,18 +365,38 @@ nonisolated struct Placement {
 }
 
 struct GraphLegend: View {
+    @Binding var hiddenTypes: Set<ObjectType>
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 4) {
             ForEach(ObjectType.displayOrder, id: \.self) { type in
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(type.tint)
-                        .frame(width: 7, height: 7)
-                    Text(type.pluralTitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                let isHidden = hiddenTypes.contains(type)
+                Button {
+                    if isHidden {
+                        hiddenTypes.remove(type)
+                    } else {
+                        hiddenTypes.insert(type)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(isHidden ? Palette.textTertiary.opacity(0.5) : type.tint)
+                            .frame(width: 7, height: 7)
+                        Text(type.pluralTitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(isHidden ? Palette.textTertiary : Palette.textSecondary)
+                            .strikethrough(isHidden, color: Palette.textTertiary)
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: 24)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .help(isHidden ? Text("Show in Graph") : Text("Hide from Graph"))
+                .accessibilityAddTraits(isHidden ? [] : .isSelected)
             }
         }
+        .padding(.horizontal, 4)
+        .panelSurface(cornerRadius: Metrics.cornerMedium)
     }
 }

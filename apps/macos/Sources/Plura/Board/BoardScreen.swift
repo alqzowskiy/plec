@@ -109,6 +109,7 @@ struct BoardScreen: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .background(Palette.sunken)
         .navigationTitle(boardName)
         .task(id: ReloadKey(boards: model.boardsVersion, objects: model.objectsVersion)) {
             await screen.reload()

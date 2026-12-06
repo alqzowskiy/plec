@@ -31,8 +31,8 @@ struct Chip: View {
             .padding(.vertical, 3)
             .foregroundStyle(isSelected ? tint : Color.secondary)
             .background(
-                isSelected ? tint.opacity(0.16) : Color.primary.opacity(0.06),
-                in: Capsule()
+                isSelected ? tint.opacity(0.18) : Color.primary.opacity(0.06),
+                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
             )
     }
 }

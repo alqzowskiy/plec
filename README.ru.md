@@ -33,7 +33,7 @@ Plura: open-source приложение для исследовательско�
 
 ## Установка
 
-Plura работает на macOS 26 и новее, на Apple silicon и Intel.
+Plura работает на macOS 15 и новее, на Apple silicon и Intel. На macOS 26 и новее панели сделаны из Liquid Glass, на более старых системах они просто полупрозрачные.
 
 1. Скачайте `Plura-macos-universal.zip` со страницы [последнего релиза](https://github.com/alqzowskiy/plura/releases/latest).
 2. Распакуйте архив и перенесите `Plura.app` в «Программы».

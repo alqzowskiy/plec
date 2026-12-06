@@ -102,7 +102,7 @@ struct BoardCanvasControls: View {
     let controller: BoardCanvasController
 
     var body: some View {
-        GlassEffectContainer {
+        Group {
             HStack(spacing: 2) {
                 CanvasControlButton(symbol: "minus", label: CanvasStrings.Controls.zoomOut) {
                     controller.zoomOut()
@@ -137,8 +137,8 @@ struct BoardCanvasControls: View {
                 }
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            .glassEffect(.regular, in: .capsule)
+            .padding(.vertical, 3)
+            .panelSurface(cornerRadius: Metrics.cornerMedium)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(CanvasStrings.Controls.controlsLabel)

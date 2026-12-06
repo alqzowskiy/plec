@@ -44,13 +44,13 @@ struct CanvasPalette {
         self.appearance = appearance
         isDark = dark
         background = dark
-            ? CGColor(srgbRed: 0.106, green: 0.106, blue: 0.114, alpha: 1)
-            : CGColor(srgbRed: 0.965, green: 0.965, blue: 0.957, alpha: 1)
-        gridDot = (dark ? white.withAlphaComponent(0.09) : black.withAlphaComponent(0.1)).cgColor
+            ? CGColor(srgbRed: 0.071, green: 0.075, blue: 0.086, alpha: 1)
+            : CGColor(srgbRed: 0.965, green: 0.965, blue: 0.973, alpha: 1)
+        gridDot = (dark ? white.withAlphaComponent(0.075) : black.withAlphaComponent(0.1)).cgColor
         cardFill = dark
-            ? CGColor(srgbRed: 0.163, green: 0.163, blue: 0.175, alpha: 1)
+            ? CGColor(srgbRed: 0.118, green: 0.125, blue: 0.141, alpha: 1)
             : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-        cardBorder = (dark ? white.withAlphaComponent(0.09) : black.withAlphaComponent(0.085)).cgColor
+        cardBorder = (dark ? white.withAlphaComponent(0.11) : black.withAlphaComponent(0.085)).cgColor
         shadowNear = black.withAlphaComponent(dark ? 0.32 : 0.05).cgColor
         shadowFar = black.withAlphaComponent(dark ? 0.28 : 0.06).cgColor
         primaryText = resolved(.labelColor)

@@ -24,7 +24,7 @@ xcframework_name="$ffi_module_name.xcframework"
 xcframework_path="$app_root/Frameworks/$xcframework_name"
 configuration="${PLURA_CONFIGURATION:-Release}"
 
-export MACOSX_DEPLOYMENT_TARGET=26.0
+export MACOSX_DEPLOYMENT_TARGET=15.0
 
 replace_file_if_changed() {
     candidate_file=$1

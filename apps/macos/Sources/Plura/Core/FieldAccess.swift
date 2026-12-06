@@ -101,6 +101,28 @@ nonisolated enum DisplayText {
         }
     }
 
+    static func fieldSymbol(_ name: String) -> String {
+        switch name {
+        case "authors": "person.2"
+        case "year": "calendar"
+        case "venue": "building.columns"
+        case "url": "link"
+        case "arxiv_id": "doc.text.magnifyingglass"
+        case "doi": "barcode"
+        case "abstract", "description": "text.alignleft"
+        case "pdf": "doc.richtext"
+        case "directions": "signpost.right"
+        case "method": "flask"
+        case "metric": "ruler"
+        case "stance": "arrow.up.right.circle"
+        case "status": "circle.lefthalf.filled"
+        case "aliases": "character.textbox"
+        case "pipeline_stage": "arrow.right.to.line"
+        case "tags": "number"
+        default: "circle.dotted"
+        }
+    }
+
     static func relation(_ type: RelationType) -> String {
         switch type {
         case .relatesTo: String(localized: "Relates to")

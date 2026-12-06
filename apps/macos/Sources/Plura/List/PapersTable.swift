@@ -25,60 +25,129 @@ nonisolated struct PaperRow: Identifiable, Sendable {
     }
 }
 
+enum PaperSort: String, CaseIterable, Identifiable {
+    case title
+    case newest
+    case status
+    case stance
+
+    static let storageKey = "papers.sort"
+
+    var id: String {
+        rawValue
+    }
+
+    var title: String {
+        switch self {
+        case .title: String(localized: "Title")
+        case .newest: String(localized: "Newest First")
+        case .status: String(localized: "Status")
+        case .stance: String(localized: "Stance")
+        }
+    }
+
+    func sorted(_ rows: [PaperRow]) -> [PaperRow] {
+        let byTitle = KeyPathComparator(\PaperRow.title, comparator: .localizedStandard)
+        switch self {
+        case .title:
+            return rows.sorted(using: [byTitle])
+        case .newest:
+            return rows.sorted(using: [KeyPathComparator(\PaperRow.year, order: .reverse), byTitle])
+        case .status:
+            return rows.sorted(using: [KeyPathComparator(\PaperRow.statusRank), byTitle])
+        case .stance:
+            return rows.sorted(using: [KeyPathComparator(\PaperRow.stanceRank), byTitle])
+        }
+    }
+}
+
+struct PaperSortMenu: View {
+    @AppStorage(PaperSort.storageKey) private var sort = PaperSort.title.rawValue
+
+    var body: some View {
+        Menu {
+            Picker("Sort", selection: $sort) {
+                ForEach(PaperSort.allCases) { option in
+                    Text(option.title).tag(option.rawValue)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.system(size: 11, weight: .medium))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .foregroundStyle(Palette.textTertiary)
+        .fixedSize()
+        .help("Sort")
+        .accessibilityLabel("Sort")
+    }
+}
+
 struct PapersTable: View {
     let items: [ObjectSummary]
     @Environment(AppModel.self) private var model
-    @State private var sortOrder = [KeyPathComparator(\PaperRow.title, comparator: .localizedStandard)]
+    @AppStorage(PaperSort.storageKey) private var sort = PaperSort.title.rawValue
 
     private var rows: [PaperRow] {
-        items.map(PaperRow.init).sorted(using: sortOrder)
+        (PaperSort(rawValue: sort) ?? .title).sorted(items.map(PaperRow.init))
     }
 
     var body: some View {
         @Bindable var model = model
-        Table(of: PaperRow.self, selection: $model.selectedObjectID, sortOrder: $sortOrder) {
-            TableColumn("Title", value: \.title, comparator: .localizedStandard) { row in
-                Text(row.title)
-                    .lineLimit(1)
-                    .help(row.title)
-            }
-            .width(min: 160, ideal: 280)
-            TableColumn("Year", value: \.year) { row in
-                Text(row.year == 0 ? "" : String(row.year))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            .width(min: 44, ideal: 48, max: 60)
-            TableColumn("Directions", value: \.directions) { row in
-                Text(row.directions)
-                    .lineLimit(1)
-                    .foregroundStyle(.secondary)
-                    .help(row.directions)
-            }
-            .width(min: 80, ideal: 150)
-            TableColumn("Stance", value: \.stanceRank) { row in
-                ChoiceLabel(fieldName: "stance", value: row.stance)
-            }
-            .width(min: 90, ideal: 110, max: 140)
-            TableColumn("Status", value: \.statusRank) { row in
-                ChoiceLabel(fieldName: "status", value: row.status)
-            }
-            .width(min: 84, ideal: 100, max: 130)
-        } rows: {
+        List(selection: $model.selectedObjectID) {
             ForEach(rows) { row in
-                TableRow(row)
+                PaperListRow(row: row)
+                    .tag(row.id)
                     .draggable(row.summary.dragPayload)
+                    .listRowSeparatorTint(Palette.line)
+                    .contextMenu {
+                        Button("Move to Trash", role: .destructive) {
+                            Task {
+                                await model.trashObject(id: row.id)
+                            }
+                        }
+                    }
             }
         }
-        .alternatingRowBackgrounds(.disabled)
-        .contextMenu(forSelectionType: String.self) { identifiers in
-            if let identifier = identifiers.first {
-                Button("Move to Trash", role: .destructive) {
-                    Task {
-                        await model.trashObject(id: identifier)
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+    }
+}
+
+struct PaperListRow: View {
+    let row: PaperRow
+
+    private var caption: String {
+        [row.year == 0 ? "" : String(row.year), row.directions]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 9) {
+            ChoiceGlyph(fieldName: "status", value: row.status)
+                .font(.system(size: 13))
+                .padding(.top, 1)
+                .help(DisplayText.choice(row.status))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(row.title)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(2)
+                HStack(spacing: 6) {
+                    Text(caption)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if row.stance != "unknown" {
+                        ChoiceLabel(fieldName: "stance", value: row.stance)
                     }
                 }
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
             }
         }
+        .padding(.vertical, 4)
     }
 }

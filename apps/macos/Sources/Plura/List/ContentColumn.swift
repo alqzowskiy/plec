@@ -26,12 +26,6 @@ struct ContentColumn: View {
                 }
             }
         }
-        .navigationSplitViewColumnWidth(
-            min: showsPapers ? 420 : 280,
-            ideal: showsPapers ? 560 : 340,
-            max: 900
-        )
-        .navigationTitle(title)
         .task(id: ReloadKey(selection: model.selection, version: model.objectsVersion)) {
             guard let client = model.client, let selection = model.selection else {
                 return
@@ -63,18 +57,33 @@ struct ContentColumn: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            FilterBar(text: $list.searchText, isFocused: $searchIsFocused)
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    Task {
-                        await model.createItemForCurrentSection()
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Text(title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button {
+                        Task {
+                            await model.createItemForCurrentSection()
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 26, height: 26)
+                            .contentShape(Rectangle())
                     }
-                } label: {
-                    Label(newItemTitle, systemImage: "plus")
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Palette.textSecondary)
+                    .background(Palette.hover, in: RoundedRectangle(cornerRadius: Metrics.cornerSmall, style: .continuous))
+                    .help(newItemTitle)
+                    .accessibilityLabel(newItemTitle)
                 }
-                .help(newItemTitle)
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
+                .padding(.bottom, 6)
+                FilterBar(text: $list.searchText, isFocused: $searchIsFocused, showsPaperSort: showsPapers)
             }
         }
     }
@@ -155,6 +164,7 @@ struct ContentColumn: View {
 struct FilterBar: View {
     @Binding var text: String
     var isFocused: FocusState<Bool>.Binding
+    var showsPaperSort = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -179,12 +189,14 @@ struct FilterBar: View {
                     .foregroundStyle(.tertiary)
                     .accessibilityLabel("Clear Filter")
                 }
+                if showsPaperSort {
+                    PaperSortMenu()
+                }
             }
             .font(.callout)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
-            Divider()
+            Hairline()
         }
-        .background(.background)
     }
 }

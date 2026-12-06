@@ -34,7 +34,10 @@ struct BacklinksPanel: View {
                                     .font(.callout)
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 4)
-                                    .background(Color.primary.opacity(0.06), in: Capsule())
+                                    .background(
+                                        Color.primary.opacity(0.06),
+                                        in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    )
                             }
                             .buttonStyle(.plain)
                         }
@@ -91,12 +94,8 @@ struct BacklinksPanel: View {
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .textCase(.uppercase)
-                .tracking(0.4)
+        VStack(alignment: .leading, spacing: 4) {
+            PanelHeader(title: title)
             content()
         }
     }

@@ -53,20 +53,30 @@ struct SpaceSwitcher: View {
                 openSettings()
             }
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "square.stack.3d.up.fill")
-                    .foregroundStyle(.secondary)
+            HStack(spacing: 9) {
+                Text(verbatim: String(model.currentSpaceName.prefix(1)).uppercased())
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(
+                        Color.accentColor,
+                        in: RoundedRectangle(cornerRadius: Metrics.cornerSmall, style: .continuous)
+                    )
                 Text(model.currentSpaceName)
-                    .font(.body.weight(.semibold))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Palette.textTertiary)
             }
+            .padding(.horizontal, 6)
+            .frame(height: 32)
             .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .accessibilityLabel("Switch Space")
     }

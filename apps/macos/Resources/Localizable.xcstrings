@@ -171,6 +171,16 @@
         }
       }
     },
+    "Appearance": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оформление"
+          }
+        }
+      }
+    },
     "Apply Change": {
       "localizations": {
         "ru": {
@@ -561,6 +571,16 @@
         }
       }
     },
+    "Dark": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тёмное"
+          }
+        }
+      }
+    },
     "Data collection": {
       "localizations": {
         "ru": {
@@ -941,6 +961,46 @@
         }
       }
     },
+    "Hide Links": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть связи"
+          }
+        }
+      }
+    },
+    "Hide Properties": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть свойства"
+          }
+        }
+      }
+    },
+    "Hide Tags": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть теги"
+          }
+        }
+      }
+    },
+    "Hide from Graph": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть с графа"
+          }
+        }
+      }
+    },
     "Home": {
       "localizations": {
         "ru": {
@@ -1111,6 +1171,26 @@
         }
       }
     },
+    "Library": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Библиотека"
+          }
+        }
+      }
+    },
+    "Light": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Светлое"
+          }
+        }
+      }
+    },
     "Link": {
       "localizations": {
         "ru": {
@@ -1151,12 +1231,42 @@
         }
       }
     },
+    "Links": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связи"
+          }
+        }
+      }
+    },
+    "Local graph": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальный граф"
+          }
+        }
+      }
+    },
     "Looking it up…": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Ищем…"
+          }
+        }
+      }
+    },
+    "Match System": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в системе"
           }
         }
       }
@@ -1381,6 +1491,16 @@
         }
       }
     },
+    "Newest First": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала новые"
+          }
+        }
+      }
+    },
     "Next": {
       "localizations": {
         "ru": {
@@ -1517,6 +1637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "В этом списке нет совпадений."
+          }
+        }
+      }
+    },
+    "Nothing links here yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока нет связей."
           }
         }
       }
@@ -1841,6 +1971,16 @@
         }
       }
     },
+    "Properties": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свойства"
+          }
+        }
+      }
+    },
     "Quick Open…": {
       "localizations": {
         "ru": {
@@ -2061,6 +2201,16 @@
         }
       }
     },
+    "Search": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск"
+          }
+        }
+      }
+    },
     "Search papers, concepts, ideas and boards": {
       "localizations": {
         "ru": {
@@ -2121,12 +2271,52 @@
         }
       }
     },
+    "Show Links": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать связи"
+          }
+        }
+      }
+    },
+    "Show Properties": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать свойства"
+          }
+        }
+      }
+    },
+    "Show Tags": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать теги"
+          }
+        }
+      }
+    },
     "Show in Finder": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Показать в Finder"
+          }
+        }
+      }
+    },
+    "Show in Graph": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать на графе"
           }
         }
       }
@@ -2167,6 +2357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Что-то пошло не так"
+          }
+        }
+      }
+    },
+    "Sort": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сортировка"
           }
         }
       }

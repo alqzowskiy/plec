@@ -26,6 +26,7 @@ struct GeneralSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(UpdateModel.self) private var updates
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(AppearancePreference.key) private var appearance = AppearanceMode.dark.rawValue
 
     var body: some View {
         @Bindable var updates = updates
@@ -56,6 +57,14 @@ struct GeneralSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Section {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(AppearanceMode.allCases) { mode in
+                        Text(mode.title).tag(mode.rawValue)
+                    }
+                }
+                .onChange(of: appearance) { _, value in
+                    AppearancePreference.apply(AppearanceMode(rawValue: value) ?? .dark)
+                }
                 LabeledContent("Welcome tour") {
                     Button("Show Again") {
                         model.isOnboardingPresented = true

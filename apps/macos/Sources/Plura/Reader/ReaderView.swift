@@ -152,12 +152,30 @@ struct ReaderDocumentPane: View {
 struct ReaderToolbar: ToolbarContent {
     @Bindable var reader: ReaderModel
 
-    var body: some ToolbarContent {
-        ToolbarItem {
-            ReaderPageField(reader: reader)
+    @ToolbarContentBuilder
+    private var pageField: some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarItem {
+                ReaderPageField(reader: reader)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem {
+                ReaderPageField(reader: reader)
+            }
         }
-        .sharedBackgroundVisibility(.hidden)
-        ToolbarSpacer(.fixed)
+    }
+
+    @ToolbarContentBuilder
+    private var gap: some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarSpacer(.fixed)
+        }
+    }
+
+    var body: some ToolbarContent {
+        pageField
+        gap
         ToolbarItem {
             ControlGroup {
                 Button(ReaderStrings.Toolbar.zoomOut, systemImage: "minus.magnifyingglass") {
@@ -187,7 +205,7 @@ struct ReaderToolbar: ToolbarContent {
                 Label(ReaderStrings.Toolbar.zoom, systemImage: "plus.magnifyingglass")
             }
         }
-        ToolbarSpacer(.fixed)
+        gap
         ToolbarItem {
             ControlGroup {
                 highlightMenu
@@ -202,7 +220,7 @@ struct ReaderToolbar: ToolbarContent {
                 Label(ReaderStrings.Toolbar.highlight, systemImage: "highlighter")
             }
         }
-        ToolbarSpacer(.fixed)
+        gap
         ToolbarItem {
             Button(ReaderStrings.Toolbar.find, systemImage: "magnifyingglass") {
                 if reader.isFindVisible {

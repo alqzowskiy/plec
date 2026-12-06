@@ -22,7 +22,7 @@ Logic belongs in `plura-core`. The app and the MCP server stay thin, which is wh
 Requirements:
 
 - Rust stable, installed with [rustup](https://rustup.rs). The toolchain file selects the right components.
-- For the macOS app: macOS 26 or newer, Xcode 26, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+- For the macOS app: macOS 26 or newer and Xcode 26 to build and test (the built app runs on macOS 15 and newer), and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
 The core and the MCP server, on any platform:
 

@@ -57,6 +57,21 @@ struct CanvasViewportTests {
     }
 
     @Test
+    func openingKeepsCardsReadableOnWideBoards() {
+        let size = CGSize(width: 1200, height: 800)
+        let small = CGRect(x: 0, y: 0, width: 900, height: 500)
+        #expect(CanvasViewport.opening(small, in: size) == CanvasViewport.fitting(small, in: size, padding: 80, maximumScale: 1))
+
+        let wide = CGRect(x: -1000, y: -320, width: 2300, height: 640)
+        let opened = CanvasViewport.opening(wide, in: size)
+        #expect(opened.scale == CanvasViewport.readableScale)
+        let corner = opened.viewPoint(CGPoint(x: wide.minX, y: wide.minY))
+        #expect(abs(corner.x - 80) < 0.001)
+        let middle = opened.viewPoint(CGPoint(x: wide.minX, y: wide.midY))
+        #expect(abs(middle.y - 400) < 0.001)
+    }
+
+    @Test
     func revealingLeavesVisibleItemsAlone() {
         let viewport = CanvasViewport(origin: .zero, scale: 1)
         let size = CGSize(width: 800, height: 600)

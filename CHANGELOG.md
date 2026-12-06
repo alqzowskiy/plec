@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+### Changed
+
+- New look: the knowledge graph lives behind the whole window, panels float over it, and opening an object moves the graph to its node.
+- Dark appearance by default, with a choice of dark, light or the system setting.
+- Papers are a dense sortable list instead of a table. An object shows its properties in a collapsible panel and its links, backlinks and local graph beside the note.
+- Wide boards open at a readable zoom.
+- The app runs on macOS 15 and newer. Liquid Glass is used on macOS 26 and newer.
+
 ## [0.2.1] - 2026-12-06
 
 ### Added
