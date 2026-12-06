@@ -8,7 +8,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>io.github.alqzowskiy.plura.object</string>
 			<key>UTTypeDescription</key>
-			<string>Plura object</string>
+			<string>Plec object</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>

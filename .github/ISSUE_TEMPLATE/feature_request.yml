@@ -1,12 +1,12 @@
 name: Feature request
-description: An idea that would make Plura better
+description: An idea that would make Plec better
 labels: [enhancement]
 body:
   - type: textarea
     id: problem
     attributes:
       label: What are you trying to do
-      description: The situation in your research work where Plura falls short. A concrete example helps more than a general wish.
+      description: The situation in your research work where Plec falls short. A concrete example helps more than a general wish.
     validations:
       required: true
   - type: textarea
@@ -24,7 +24,7 @@ body:
     id: scope
     attributes:
       label: Scope
-      description: Plura has no built-in AI and no cloud service by design. Reading and annotating PDF files inside the app is outside version 1.
+      description: Plec has no built-in AI and no cloud service by design. Reading and annotating PDF files inside the app is outside version 1.
       options:
         - label: This idea keeps the data in plain local files
           required: true

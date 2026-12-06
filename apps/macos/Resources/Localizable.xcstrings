@@ -21,12 +21,12 @@
         }
       }
     },
-    "A space is a folder for one project: its papers, concepts, ideas and boards. Everything in Plura lives inside a space, and you can have as many as you like.": {
+    "A space is a folder for one project: its papers, concepts, ideas and boards. Everything in Plec lives inside a space, and you can have as many as you like.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пространство: папка одного проекта со статьями, понятиями, идеями и досками. Всё в Plura живёт внутри пространства, а самих пространств может быть сколько угодно."
+            "value": "Пространство: папка одного проекта со статьями, понятиями, идеями и досками. Всё в Plec живёт внутри пространства, а самих пространств может быть сколько угодно."
           }
         }
       }
@@ -1891,82 +1891,82 @@
         }
       }
     },
-    "Plura": {
+    "Plec": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plura"
+            "value": "Plec"
           }
         }
       }
     },
-    "Plura %@ is available": {
+    "Plec %@ is available": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Доступна Plura %@"
+            "value": "Доступна Plec %@"
           }
         }
       }
     },
-    "Plura adds one entry to the %@ settings. Everything else in the file stays as it is, and a backup copy is saved next to it first.": {
+    "Plec adds one entry to the %@ settings. Everything else in the file stays as it is, and a backup copy is saved next to it first.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plura добавит одну запись в настройки %@. Остальное содержимое файла не изменится, а рядом сначала сохранится резервная копия."
+            "value": "Plec добавит одну запись в настройки %@. Остальное содержимое файла не изменится, а рядом сначала сохранится резервная копия."
           }
         }
       }
     },
-    "Plura cannot replace itself where it is now. Move it to the Applications folder, or download the new version from the release page.": {
+    "Plec cannot replace itself where it is now. Move it to the Applications folder, or download the new version from the release page.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plura не может заменить себя там, где находится сейчас. Перенесите приложение в «Программы» или скачайте новую версию со страницы релиза."
+            "value": "Plec не может заменить себя там, где находится сейчас. Перенесите приложение в «Программы» или скачайте новую версию со страницы релиза."
           }
         }
       }
     },
-    "Plura has no AI inside. Connect Claude, Codex, Gemini, Cursor or any other agent that speaks MCP and ask it to import papers, fill in fields or arrange a board. Its changes appear here right away. Your own notes stay yours.": {
+    "Plec has no AI inside. Connect Claude, Codex, Gemini, Cursor or any other agent that speaks MCP and ask it to import papers, fill in fields or arrange a board. Its changes appear here right away. Your own notes stay yours.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В Plura нет встроенного AI. Подключите Claude, Codex, Gemini, Cursor или любого другого агента с поддержкой MCP и попросите его импортировать статьи, заполнить поля или разложить доску. Его изменения сразу появляются здесь, а ваши заметки остаются вашими."
+            "value": "В Plec нет встроенного AI. Подключите Claude, Codex, Gemini, Cursor или любого другого агента с поддержкой MCP и попросите его импортировать статьи, заполнить поля или разложить доску. Его изменения сразу появляются здесь, а ваши заметки остаются вашими."
           }
         }
       }
     },
-    "Plura has no built-in AI. Connecting lets an agent read and edit your spaces through the bundled MCP server. The agent starts in the space that is open here, names the space in every answer and switches to another one when you ask. Plura shows the exact change to the agent's settings file and saves a backup first. Restart the agent afterwards. For any other MCP client, copy the configuration and paste it into its settings.": {
+    "Plec has no built-in AI. Connecting lets an agent read and edit your spaces through the bundled MCP server. The agent starts in the space that is open here, names the space in every answer and switches to another one when you ask. Plec shows the exact change to the agent's settings file and saves a backup first. Restart the agent afterwards. For any other MCP client, copy the configuration and paste it into its settings.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В Plura нет встроенного AI. После подключения агент сможет читать и редактировать ваши пространства через встроенный MCP-сервер. Агент начинает в пространстве, которое открыто здесь, называет пространство в каждом ответе и переключается на другое по вашей просьбе. Plura покажет точное изменение в файле настроек агента и сначала сохранит резервную копию. После подключения перезапустите агента. Для любого другого MCP-клиента скопируйте конфигурацию и вставьте её в его настройки."
+            "value": "В Plec нет встроенного AI. После подключения агент сможет читать и редактировать ваши пространства через встроенный MCP-сервер. Агент начинает в пространстве, которое открыто здесь, называет пространство в каждом ответе и переключается на другое по вашей просьбе. Plec покажет точное изменение в файле настроек агента и сначала сохранит резервную копию. После подключения перезапустите агента. Для любого другого MCP-клиента скопируйте конфигурацию и вставьте её в его настройки."
           }
         }
       }
     },
-    "Plura is up to date": {
+    "Plec is up to date": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "У вас последняя версия Plura"
+            "value": "У вас последняя версия Plec"
           }
         }
       }
     },
-    "Plura on GitHub": {
+    "Plec on GitHub": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plura на GitHub"
+            "value": "Plec на GitHub"
           }
         }
       }
@@ -2561,12 +2561,12 @@
         }
       }
     },
-    "The update does not contain Plura.": {
+    "The update does not contain Plec.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В обновлении нет приложения Plura."
+            "value": "В обновлении нет приложения Plec."
           }
         }
       }
@@ -2886,17 +2886,17 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Знакомство с Plura"
+            "value": "Знакомство с Plec"
           }
         }
       }
     },
-    "Welcome to Plura": {
+    "Welcome to Plec": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добро пожаловать в Plura"
+            "value": "Добро пожаловать в Plec"
           }
         }
       }
@@ -2921,12 +2921,12 @@
         }
       }
     },
-    "What’s New in Plura": {
+    "What’s New in Plec": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Что нового в Plura"
+            "value": "Что нового в Plec"
           }
         }
       }

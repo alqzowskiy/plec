@@ -1,0 +1,19 @@
+[package]
+name = "plec-ffi"
+description = "UniFFI bindings over plec-core for native Plec apps"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "plec_ffi"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+plec-core = { path = "../plec-core" }
+thiserror = "2"
+uniffi = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

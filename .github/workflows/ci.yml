@@ -36,7 +36,7 @@ jobs:
         run: cargo test --workspace --locked
       - name: Performance budgets
         if: runner.os != 'Windows'
-        run: cargo test --release --locked --package plura-core --test performance
+        run: cargo test --release --locked --package plec-core --test performance
 
   macos-app:
     name: macOS app
@@ -51,7 +51,7 @@ jobs:
         run: brew install xcodegen
       - name: Test the interface
         run: scripts/test-macos.sh
-      - name: Build Plura.app
+      - name: Build Plec.app
         run: scripts/build-macos.sh
 
   no-comments:

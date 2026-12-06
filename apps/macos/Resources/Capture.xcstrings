@@ -290,30 +290,30 @@
         }
       }
     },
-    "Open Plura": {
+    "Open Plec": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Plura"
+            "value": "Open Plec"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Открыть Plura"
+            "value": "Открыть Plec"
           }
         }
       }
     },
-    "Plura could not register %@ (error %lld).": {
+    "Plec could not register %@ (error %lld).": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plura could not register %@ (error %lld)."
+            "value": "Plec could not register %@ (error %lld)."
           }
         },
         "ru": {
@@ -324,36 +324,36 @@
         }
       }
     },
-    "Plura keeps everything inside a space. Create one in Plura, then capture here.": {
+    "Plec keeps everything inside a space. Create one in Plec, then capture here.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plura keeps everything inside a space. Create one in Plura, then capture here."
+            "value": "Plec keeps everything inside a space. Create one in Plec, then capture here."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Всё в Plura хранится в пространстве. Создайте его в Plura, а затем записывайте мысли здесь."
+            "value": "Всё в Plec хранится в пространстве. Создайте его в Plec, а затем записывайте мысли здесь."
           }
         }
       }
     },
-    "Plura keeps running after its window is closed, so the shortcut keeps working. Quit it from the menu bar item or with Command-Q.": {
+    "Plec keeps running after its window is closed, so the shortcut keeps working. Quit it from the menu bar item or with Command-Q.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plura keeps running after its window is closed, so the shortcut keeps working. Quit it from the menu bar item or with Command-Q."
+            "value": "Plec keeps running after its window is closed, so the shortcut keeps working. Quit it from the menu bar item or with Command-Q."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plura продолжает работать после закрытия окна, поэтому сочетание клавиш не перестаёт работать. Завершить приложение можно через значок в строке меню или командой Command-Q."
+            "value": "Plec продолжает работать после закрытия окна, поэтому сочетание клавиш не перестаёт работать. Завершить приложение можно через значок в строке меню или командой Command-Q."
           }
         }
       }
@@ -426,19 +426,19 @@
         }
       }
     },
-    "Quit Plura": {
+    "Quit Plec": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quit Plura"
+            "value": "Quit Plec"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Завершить Plura"
+            "value": "Завершить Plec"
           }
         }
       }
@@ -545,19 +545,19 @@
         }
       }
     },
-    "Show Plura in the menu bar": {
+    "Show Plec in the menu bar": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show Plura in the menu bar"
+            "value": "Show Plec in the menu bar"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Показывать Plura в строке меню"
+            "value": "Показывать Plec в строке меню"
           }
         }
       }

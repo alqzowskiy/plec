@@ -40,7 +40,7 @@ fn print_release_notes(root: &Path, version: &str) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match plura_core::changelog::release_notes_for(&changelog, version) {
+    match plec_core::changelog::release_notes_for(&changelog, version) {
         Some(notes) => {
             print!("{notes}");
             ExitCode::SUCCESS

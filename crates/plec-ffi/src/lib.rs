@@ -1,0 +1,25 @@
+mod board;
+mod error;
+mod functions;
+mod types;
+mod updates;
+mod workspace;
+
+pub use board::{
+    BoardCard, BoardDocument, BoardEdge, BoardMetrics, BoardNode, BoardNodeKind, board_metrics,
+    new_board_element_id,
+};
+pub use error::{PlecFailure, PlecOutcome};
+pub use functions::{
+    agent_configuration_snippet, agent_statuses, apply_agent_connection, core_version, field_specs,
+    forget_space, found_space_folders, list_spaces, new_space_folder, plan_agent_connection,
+    register_space, save_vault_path, saved_vault_path, system_language,
+};
+pub use types::*;
+pub use updates::{
+    ChangelogRelease, ChangelogSection, ReleaseInfo, check_for_update, download_update,
+    is_newer_version, released_changelog,
+};
+pub use workspace::{VaultObserver, Workspace};
+
+uniffi::setup_scaffolding!();

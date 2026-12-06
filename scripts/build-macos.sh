@@ -16,13 +16,13 @@ derived_data_dir="$staging_root/DerivedData"
 distribution_dir="$repository_root/dist"
 
 rust_targets="aarch64-apple-darwin x86_64-apple-darwin"
-ffi_library_file=libplura_ffi.a
-helper_binary_file=plura-mcp
-ffi_module_name=PluraFFI
-swift_bindings_file=PluraCore.swift
+ffi_library_file=libplec_ffi.a
+helper_binary_file=plec-mcp
+ffi_module_name=PlecFFI
+swift_bindings_file=PlecCore.swift
 xcframework_name="$ffi_module_name.xcframework"
 xcframework_path="$app_root/Frameworks/$xcframework_name"
-configuration="${PLURA_CONFIGURATION:-Release}"
+configuration="${PLEC_CONFIGURATION:-Release}"
 
 export MACOSX_DEPLOYMENT_TARGET=15.0
 
@@ -63,8 +63,8 @@ build_rust_for_every_target() {
             --release \
             --locked \
             --target "$rust_target" \
-            --package plura-ffi \
-            --package plura-mcp
+            --package plec-ffi \
+            --package plec-mcp
     done
 }
 
@@ -125,8 +125,8 @@ generate_xcode_project() {
 
 build_app() {
     xcodebuild \
-        -project "$app_root/Plura.xcodeproj" \
-        -scheme Plura \
+        -project "$app_root/Plec.xcodeproj" \
+        -scheme Plec \
         -configuration "$configuration" \
         -destination "generic/platform=macOS" \
         -derivedDataPath "$derived_data_dir" \
@@ -136,12 +136,12 @@ build_app() {
 }
 
 publish_app() {
-    built_app="$derived_data_dir/Build/Products/$configuration/Plura.app"
-    rm -rf "$distribution_dir/Plura.app"
+    built_app="$derived_data_dir/Build/Products/$configuration/Plec.app"
+    rm -rf "$distribution_dir/Plec.app"
     mkdir -p "$distribution_dir"
-    cp -R "$built_app" "$distribution_dir/Plura.app"
-    codesign --verify --deep --strict "$distribution_dir/Plura.app"
-    echo "built $distribution_dir/Plura.app ($configuration)"
+    cp -R "$built_app" "$distribution_dir/Plec.app"
+    codesign --verify --deep --strict "$distribution_dir/Plec.app"
+    echo "built $distribution_dir/Plec.app ($configuration)"
 }
 
 build_rust_for_every_target

@@ -1,4 +1,4 @@
-name: Plura
+name: Plec
 options:
   bundleIdPrefix: io.github.alqzowskiy
   deploymentTarget:
@@ -17,31 +17,31 @@ packages:
     url: https://github.com/mgriebling/SwiftMath
     exactVersion: 1.7.3
 targets:
-  PluraCore:
+  PlecCore:
     type: library.static
     platform: macOS
     sources:
       - path: Generated
     dependencies:
-      - framework: Frameworks/PluraFFI.xcframework
+      - framework: Frameworks/PlecFFI.xcframework
         embed: false
         link: true
     settings:
       base:
-        PRODUCT_NAME: PluraCore
+        PRODUCT_NAME: PlecCore
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         SWIFT_TREAT_WARNINGS_AS_ERRORS: NO
-  Plura:
+  Plec:
     type: application
     platform: macOS
     sources:
-      - path: Sources/Plura
+      - path: Sources/Plec
       - path: Resources
       - path: ../../CHANGELOG.md
         buildPhase: resources
       - path: ../../CHANGELOG.ru.md
         buildPhase: resources
-      - path: Helpers/plura-mcp
+      - path: Helpers/plec-mcp
         buildPhase:
           copyFiles:
             destination: wrapper
@@ -49,19 +49,19 @@ targets:
         attributes:
           - CodeSignOnCopy
     dependencies:
-      - target: PluraCore
+      - target: PlecCore
       - package: SwiftMath
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
       - sdk: CoreServices.framework
     settings:
       base:
-        PRODUCT_NAME: Plura
+        PRODUCT_NAME: Plec
         PRODUCT_BUNDLE_IDENTIFIER: io.github.alqzowskiy.plura
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Plura
+        INFOPLIST_KEY_CFBundleDisplayName: Plec
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
-        INFOPLIST_KEY_NSHumanReadableCopyright: "MIT License. Plura contributors."
+        INFOPLIST_KEY_NSHumanReadableCopyright: "MIT License. Plec contributors."
         INFOPLIST_FILE: Support/Info.plist
         MARKETING_VERSION: "0.3.0"
         CURRENT_PROJECT_VERSION: "4"
@@ -73,32 +73,32 @@ targets:
         SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
         GCC_TREAT_WARNINGS_AS_ERRORS: YES
         SWIFT_EMIT_LOC_STRINGS: YES
-  PluraTests:
+  PlecTests:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "26.0"
     sources:
-      - path: Tests/PluraTests
+      - path: Tests/PlecTests
     dependencies:
-      - target: Plura
+      - target: Plec
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.alqzowskiy.plura.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Plura.app/Contents/MacOS/Plura"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Plec.app/Contents/MacOS/Plec"
         BUNDLE_LOADER: "$(TEST_HOST)"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: YES
         SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
 schemes:
-  Plura:
+  Plec:
     build:
       targets:
-        Plura: all
-        PluraTests: [test]
+        Plec: all
+        PlecTests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - PluraTests
+        - PlecTests

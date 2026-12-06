@@ -1,4 +1,4 @@
-# Contributing to Plura
+# Contributing to Plec
 
 Thank you for helping. Bug reports, ideas, documentation fixes and code are all welcome.
 
@@ -8,14 +8,14 @@ For anything larger than a small fix, please open an issue first so we can agree
 
 | Path | Contents |
 |---|---|
-| `crates/plura-core` | All logic: vault format, index, search, links, boards, arXiv import |
-| `crates/plura-mcp` | MCP server over stdio |
-| `crates/plura-ffi` | UniFFI wrapper used by native interfaces |
+| `crates/plec-core` | All logic: vault format, index, search, links, boards, arXiv import |
+| `crates/plec-mcp` | MCP server over stdio |
+| `crates/plec-ffi` | UniFFI wrapper used by native interfaces |
 | `apps/macos` | SwiftUI app |
 | `xtask` | Repository automation |
 | `docs` | Documentation |
 
-Logic belongs in `plura-core`. The app and the MCP server stay thin, which is what keeps a Windows interface possible. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Logic belongs in `plec-core`. The app and the MCP server stay thin, which is what keeps a Windows interface possible. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Building
 
@@ -36,7 +36,7 @@ The macOS app, in one command:
 scripts/build-macos.sh
 ```
 
-It builds the Rust code for both architectures, generates the Swift bindings, builds the app and places `plura-mcp` inside the bundle.
+It builds the Rust code for both architectures, generates the Swift bindings, builds the app and places `plec-mcp` inside the bundle.
 
 ## Tests and checks
 
@@ -58,13 +58,13 @@ scripts/test-macos.sh
 Timing budgets on a vault of 10 000 objects are checked in release mode:
 
 ```sh
-cargo test --release --package plura-core --test performance
+cargo test --release --package plec-core --test performance
 ```
 
 One test talks to arxiv.org and is skipped by default:
 
 ```sh
-cargo test --package plura-core --test arxiv_live -- --ignored
+cargo test --package plec-core --test arxiv_live -- --ignored
 ```
 
 ## The no-comments rule
@@ -90,7 +90,7 @@ Exceptions:
 
 - Rust: `cargo fmt` and `cargo clippy -D warnings` clean. No `unsafe` outside generated code.
 - Swift: Swift 6 language mode with strict concurrency, no warnings.
-- Errors carry a message a person can act on. `plura-core` returns `PluraError`, and its `code()` is part of the MCP contract.
+- Errors carry a message a person can act on. `plec-core` returns `PlecError`, and its `code()` is part of the MCP contract.
 - User-facing text in the app exists in English and Russian.
 - Changes to the file format are documented in [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md) and must keep existing vaults readable. The vault has to keep opening in Obsidian.
 

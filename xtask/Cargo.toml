@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Repository automation for Plura"
+description = "Repository automation for Plec"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,4 +8,4 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-plura-core = { path = "../crates/plura-core" }
+plec-core = { path = "../crates/plec-core" }

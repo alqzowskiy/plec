@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The app is now called Plec. Existing spaces, settings and agent connections carry over: the internal `.plura` folder of a space becomes `.plec` the first time the space is opened, and Settings offers to update each connected agent.
+- The MCP server binary is now `plec-mcp`, and agents list the server as `plec`.
 - New look: the knowledge graph lives behind the whole window, panels float over it, and opening an object moves the graph to its node.
 - Dark appearance by default, with a choice of dark, light or the system setting.
 - Papers are a dense sortable list instead of a table. An object shows its properties in a collapsible panel and its links, backlinks and local graph beside the note.

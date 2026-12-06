@@ -441,13 +441,13 @@ mod tests {
 
     #[test]
     fn hash_comment_is_reported() {
-        let source = "name = \"plura\"\n# note\nversion = \"1\"\n";
+        let source = "name = \"plec\"\n# note\nversion = \"1\"\n";
         assert_eq!(comment_lines(source, Syntax::Hash), vec![2]);
     }
 
     #[test]
     fn trailing_hash_comment_is_reported() {
-        let source = "name = \"plura\" # note\n";
+        let source = "name = \"plec\" # note\n";
         assert_eq!(comment_lines(source, Syntax::Hash), vec![1]);
     }
 

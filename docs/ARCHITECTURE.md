@@ -1,24 +1,24 @@
 # Architecture
 
-Plura is a small Rust core with thin shells around it. The core owns every rule about the data. The macOS app and the MCP server call it and add nothing of their own, which is what lets a second native interface be built without touching the logic.
+Plec is a small Rust core with thin shells around it. The core owns every rule about the data. The macOS app and the MCP server call it and add nothing of their own, which is what lets a second native interface be built without touching the logic.
 
 ```
 ┌────────────────────┐   ┌────────────────────┐   ┌──────────────────────┐
-│  Plura.app (Swift) │   │  plura-mcp (Rust)  │   │  Obsidian, editors,  │
+│  Plec.app (Swift)  │   │  plec-mcp (Rust)   │   │  Obsidian, editors,  │
 │  SwiftUI + AppKit  │   │  MCP over stdio    │   │  git, sync clients   │
 └─────────┬──────────┘   └─────────┬──────────┘   └──────────┬───────────┘
           │ UniFFI                 │ direct                  │ files
 ┌─────────▼──────────┐             │                         │
-│  plura-ffi (Rust)  │             │                         │
+│  plec-ffi (Rust)   │             │                         │
 └─────────┬──────────┘             │                         │
           │                        │                         │
 ┌─────────▼────────────────────────▼──────────┐              │
-│              plura-core (Rust)              │              │
+│              plec-core (Rust)               │              │
 │  format · index · search · links · boards   │              │
 └─────────┬───────────────────────────────────┘              │
           │ reads and writes                                 │
 ┌─────────▼──────────────────────────────────────────────────▼───────────┐
-│  Vault folder: Markdown files, JSON Canvas files, .plura/index.sqlite  │
+│  Vault folder: Markdown files, JSON Canvas files, .plec/index.sqlite   │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -34,16 +34,16 @@ Plura is a small Rust core with thin shells around it. The core owns every rule 
 
 | Path | Role |
 |---|---|
-| `crates/plura-core` | The library everything else is built on |
-| `crates/plura-mcp` | MCP server executable |
-| `crates/plura-ffi` | UniFFI layer that exposes the core to Swift and C# |
+| `crates/plec-core` | The library everything else is built on |
+| `crates/plec-mcp` | MCP server executable |
+| `crates/plec-ffi` | UniFFI layer that exposes the core to Swift and C# |
 | `crates/uniffi-bindgen` | Generates the bindings, so no global tool is needed |
 | `apps/macos` | The macOS app |
 | `apps/windows` | Placeholder with a pointer to the plan in [WINDOWS.md](WINDOWS.md) |
 | `xtask` | Repository automation, currently the no-comments check |
 | `scripts` | Build and test entry points |
 
-## plura-core
+## plec-core
 
 | Module | Responsibility |
 |---|---|
@@ -84,28 +84,28 @@ Reads that return a whole object go to the file, not to the index. This keeps op
 
 The app, the MCP server and any other program may write to the vault at the same time.
 
-- Every Plura process watches the vault folder. File events are batched for about a tenth of a second and then reconciled: for each changed path the file is read, its revision is compared with what this process last saw, and only a real difference is indexed and reported.
+- Every Plec process watches the vault folder. File events are batched for about a tenth of a second and then reconciled: for each changed path the file is read, its revision is compared with what this process last saw, and only a real difference is indexed and reported.
 - The comparison is made against the in-memory map and not against the shared index. Otherwise a change made by the server would already be in the index by the time the app looks, and the app would conclude that nothing happened.
 - The index runs in write-ahead mode with a busy timeout, and every index update is idempotent, so two processes indexing the same file do no harm.
 - Folder-level events, such as a folder being renamed or a branch being checked out, trigger a full reconcile, which compares file stamps and touches only what differs.
 
-A change made through Claude shows up in the open window in well under a second without a restart. `crates/plura-core/tests/concurrency.rs` covers this with two workspaces on one folder.
+A change made through Claude shows up in the open window in well under a second without a restart. `crates/plec-core/tests/concurrency.rs` covers this with two workspaces on one folder.
 
 ### Identity
 
 An object is found by its `id`, never by its path. Links in text are found by name. Renaming therefore has three effects, all handled in one operation: the file is renamed, links and `directions` lists that pointed to the old name are rewritten, and board cards are repointed.
 
-Files created by other tools have no `id` yet. They are indexed under an identifier derived from their path and are left untouched until Plura needs to write to them or refer to them, at which point the frontmatter is added.
+Files created by other tools have no `id` yet. They are indexed under an identifier derived from their path and are left untouched until Plec needs to write to them or refer to them, at which point the frontmatter is added.
 
 ### Performance
 
-With 10 000 objects on an Apple silicon laptop, a cold index takes about 1.3 seconds, reopening takes about 20 milliseconds, and searches and list pages return in a few milliseconds. `crates/plura-core/tests/performance.rs` enforces a budget of 10 seconds and 100 milliseconds in release mode.
+With 10 000 objects on an Apple silicon laptop, a cold index takes about 1.3 seconds, reopening takes about 20 milliseconds, and searches and list pages return in a few milliseconds. `crates/plec-core/tests/performance.rs` enforces a budget of 10 seconds and 100 milliseconds in release mode.
 
-## plura-mcp
+## plec-mcp
 
 A thin adapter built on the official Rust MCP SDK. Each tool parses its arguments, runs one core call on a blocking thread and renders the result as compact JSON. Core errors become tool errors with a stable `code`. The server holds a `Workspace` with its own watcher, so it sees edits made by the app or by other programs while a session is open.
 
-## plura-ffi
+## plec-ffi
 
 The core is exposed to native interfaces through [UniFFI](https://mozilla.github.io/uniffi-rs/) with procedural macros, without an interface definition file.
 
@@ -141,17 +141,17 @@ The core reports changes through `VaultChangeRelay`, which turns the callback in
 
 Editing is saved automatically. Field and body edits are debounced, the title is saved when editing ends because it renames the file. Every save carries the revision the editor last read. If another program changed the file in the meantime, the editor reloads when it has no unsaved edits and otherwise shows both choices to the user.
 
-The generated Swift bindings are compiled into a separate static library target, `PluraCore`. This keeps the strict concurrency settings of the app from being applied to generated code.
+The generated Swift bindings are compiled into a separate static library target, `PlecCore`. This keeps the strict concurrency settings of the app from being applied to generated code.
 
 ### Build
 
 `scripts/build-macos.sh` does everything:
 
-1. builds `plura-ffi` and `plura-mcp` for arm64 and x86_64 and merges them with `lipo`;
+1. builds `plec-ffi` and `plec-mcp` for arm64 and x86_64 and merges them with `lipo`;
 2. generates the Swift bindings into `apps/macos/Generated`;
-3. packs the static library and its header into `PluraFFI.xcframework`;
+3. packs the static library and its header into `PlecFFI.xcframework`;
 4. generates the Xcode project with XcodeGen and builds the app;
-5. places the universal `plura-mcp` at `Plura.app/Contents/Helpers/plura-mcp` and copies the app to `dist/`.
+5. places the universal `plec-mcp` at `Plec.app/Contents/Helpers/plec-mcp` and copies the app to `dist/`.
 
 Generated files are copied only when their content changed, so a change to Rust code that does not alter the API does not recompile Swift.
 
@@ -167,7 +167,7 @@ The graph on the home page comes from one core call that returns every object wi
 
 The core asks the GitHub API for the latest release of the repository named in `Cargo.toml` and compares its tag with the running version. When a newer one exists, the app shows its notes, which are the matching section of `CHANGELOG.md`.
 
-Installing downloads `Plura-macos-universal.zip`, checks it against `checksums.txt` from the same release, unpacks it, verifies bundle identifier, version and code signature, swaps the new bundle into the place of the running one and relaunches. If the app can not write to its own location, for instance while macOS runs it from a quarantine location, it offers the release page instead.
+Installing downloads `Plec-macos-universal.zip`, checks it against `checksums.txt` from the same release, unpacks it, verifies bundle identifier, version and code signature, swaps the new bundle into the place of the running one and relaunches. If the app can not write to its own location, for instance while macOS runs it from a quarantine location, it offers the release page instead.
 
 `CHANGELOG.md` and its Russian translation are bundled with the app. A core test keeps the two in the same shape.
 
@@ -175,11 +175,11 @@ Installing downloads `Plura-macos-universal.zip`, checks it against `checksums.t
 
 | Where | What |
 |---|---|
-| `plura-core` unit tests | Frontmatter round trips, link parsing, file naming, index queries, canvas operations, arXiv parsing, Claude Desktop configuration changes |
-| `plura-core/tests/workspace.rs` | End-to-end behavior of the facade on a temporary vault, starter data, JSON Canvas validity |
-| `plura-core/tests/concurrency.rs` | External edits, two processes on one vault, revision conflicts |
-| `plura-core/tests/performance.rs` | Timing budgets on 10 000 objects |
-| `plura-mcp/tests/stdio.rs` | A real server process driven over stdio through a full session |
-| `plura-ffi/tests/api.rs` | The binding layer, including board merging |
+| `plec-core` unit tests | Frontmatter round trips, link parsing, file naming, index queries, canvas operations, arXiv parsing, Claude Desktop configuration changes |
+| `plec-core/tests/workspace.rs` | End-to-end behavior of the facade on a temporary vault, starter data, JSON Canvas validity |
+| `plec-core/tests/concurrency.rs` | External edits, two processes on one vault, revision conflicts |
+| `plec-core/tests/performance.rs` | Timing budgets on 10 000 objects |
+| `plec-mcp/tests/stdio.rs` | A real server process driven over stdio through a full session |
+| `plec-ffi/tests/api.rs` | The binding layer, including board merging |
 | `apps/macos/Tests` | Interface logic and window snapshots |
 | `xtask` | The comment scanner |

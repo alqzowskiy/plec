@@ -1203,7 +1203,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
-name = "plura-core"
+name = "plec-core"
 version = "0.3.0"
 dependencies = [
  "directories",
@@ -1225,20 +1225,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "plura-ffi"
+name = "plec-ffi"
 version = "0.3.0"
 dependencies = [
- "plura-core",
+ "plec-core",
  "tempfile",
  "thiserror",
  "uniffi",
 ]
 
 [[package]]
-name = "plura-mcp"
+name = "plec-mcp"
 version = "0.3.0"
 dependencies = [
- "plura-core",
+ "plec-core",
  "rmcp",
  "schemars",
  "serde",
@@ -2743,7 +2743,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 name = "xtask"
 version = "0.3.0"
 dependencies = [
- "plura-core",
+ "plec-core",
 ]
 
 [[package]]

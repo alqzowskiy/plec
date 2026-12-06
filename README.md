@@ -1,16 +1,16 @@
-# Plura
+# Plec
 
-<img src="docs/images/icon.png" width="96" alt="Plura icon">
+<img src="docs/images/icon.png" width="96" alt="Plec icon">
 
-Plura is an open-source workspace for research: papers, concepts, ideas and visual boards. It is built for the person doing the thinking. You collect what you read, write down what you understand, and lay it out until the connections show.
+Plec is an open-source workspace for research: papers, concepts, ideas and visual boards. It is built for the person doing the thinking. You collect what you read, write down what you understand, and lay it out until the connections show.
 
 Your knowledge base is a folder of plain Markdown and [JSON Canvas](https://jsoncanvas.org) files on your disk. It opens in Obsidian as is. There is no account, no cloud and no telemetry. The only network use is importing papers from arXiv and by DOI, and a daily check for a new release.
 
-There is no AI inside the app. Plura ships an MCP server instead, so Claude or any other MCP client can do the mechanical work for you: import papers, fill in fields, arrange a board, search. The writing stays yours.
+There is no AI inside the app. Plec ships an MCP server instead, so Claude or any other MCP client can do the mechanical work for you: import papers, fill in fields, arrange a board, search. The writing stays yours.
 
 [Русская версия](README.ru.md)
 
-![Plura main window](docs/images/main-window.png)
+![Plec main window](docs/images/main-window.png)
 
 ## What it does
 
@@ -26,25 +26,25 @@ There is no AI inside the app. Plura ships an MCP server instead, so Claude or a
 - **Fast search.** Full-text search across everything, and quick open with ⌘K.
 - **Works with your agent.** Connect Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code with Copilot or Windsurf from Settings in one click. Changes an agent makes appear in the open window right away, and the agent always says which space it is working in. Everything an agent changed is listed under Agent Activity, where one change or a whole session can be undone.
 - **Export.** A whole space as one web page or a PDF, with its boards drawn.
-- **Keeps itself current.** Plura checks GitHub for a new release once a day and installs it in one click. What changed is shown before you update and again in the What's New window. The check can be turned off.
-- **Safe with other tools.** Edit the same folder in Obsidian, sync it with iCloud Drive or Dropbox, or keep it in git. Plura notices outside changes and never overwrites an edit it has not seen.
+- **Keeps itself current.** Plec checks GitHub for a new release once a day and installs it in one click. What changed is shown before you update and again in the What's New window. The check can be turned off.
+- **Safe with other tools.** Edit the same folder in Obsidian, sync it with iCloud Drive or Dropbox, or keep it in git. Plec notices outside changes and never overwrites an edit it has not seen.
 
 ![Pipeline board](docs/images/board.png)
 
 ## Install
 
-Plura runs on macOS 15 or newer, on Apple silicon and Intel. On macOS 26 and newer its panels use Liquid Glass; older systems get plain translucent panels.
+Plec runs on macOS 15 or newer, on Apple silicon and Intel. On macOS 26 and newer its panels use Liquid Glass; older systems get plain translucent panels.
 
-1. Download `Plura-macos-universal.zip` from the [latest release](https://github.com/alqzowskiy/plura/releases/latest).
-2. Unzip it and move `Plura.app` to Applications.
-3. Open it and create your first space. A space is a folder for one project; new ones go to `~/Documents/Plura Spaces`. You can start empty or with example research notes.
+1. Download `Plec-macos-universal.zip` from the [latest release](https://github.com/alqzowskiy/plec/releases/latest).
+2. Unzip it and move `Plec.app` to Applications.
+3. Open it and create your first space. A space is a folder for one project; new ones go to `~/Documents/Plec Spaces`. You can start empty or with example research notes.
 
-Releases are not notarized by Apple yet, so macOS refuses the first launch. To allow it, open System Settings, go to Privacy & Security, scroll to the message about Plura and press Open Anyway. You only do this once. If you prefer, build the app yourself as described below.
+Releases are not notarized by Apple yet, so macOS refuses the first launch. To allow it, open System Settings, go to Privacy & Security, scroll to the message about Plec and press Open Anyway. You only do this once. If you prefer, build the app yourself as described below.
 
 ## Connect an agent
 
-1. In Plura, open Settings and choose the Agents tab.
-2. Press Connect next to Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code or Windsurf. Plura shows the exact change to that agent's settings file, saves a backup and adds one entry.
+1. In Plec, open Settings and choose the Agents tab.
+2. Press Connect next to Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code or Windsurf. Plec shows the exact change to that agent's settings file, saves a backup and adds one entry.
 3. Restart the agent.
 
 Then ask it things like:
@@ -60,14 +60,14 @@ For any other MCP client, use the copy button next to an agent and paste the ent
 ## Your data
 
 ```
-Plura/
+Plec/
 ├── Papers/        Markdown files
 ├── Concepts/
 ├── Ideas/
 ├── Directions/
 ├── Boards/        JSON Canvas files
 ├── Attachments/   PDF files and images
-└── .plura/        index, trash and the agent activity journal
+└── .plec/         index, trash and the agent activity journal
 ```
 
 Every object is a Markdown file with YAML frontmatter, named after its title. Boards are standard JSON Canvas 1.0 files. The whole format is specified in [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md).
@@ -90,16 +90,16 @@ Every object is a Markdown file with YAML frontmatter, named after its title. Bo
 You need Rust stable, Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```sh
-git clone https://github.com/alqzowskiy/plura.git
-cd plura
+git clone https://github.com/alqzowskiy/plec.git
+cd plec
 scripts/build-macos.sh
-open dist/Plura.app
+open dist/Plec.app
 ```
 
 To build only the core and the MCP server, on macOS, Windows or Linux:
 
 ```sh
-cargo build --release --package plura-mcp
+cargo build --release --package plec-mcp
 ```
 
 ## How it is built

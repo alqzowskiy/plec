@@ -1,0 +1,3 @@
+[bindings.swift]
+module_name = "PlecCore"
+ffi_module_name = "PlecFFI"

@@ -1,42 +1,42 @@
 # MCP server
 
-`plura-mcp` exposes a Plura vault to Claude and to any other client of the [Model Context Protocol](https://modelcontextprotocol.io). It is the only integration Plura has. There is no AI inside the app.
+`plec-mcp` exposes a Plec vault to Claude and to any other client of the [Model Context Protocol](https://modelcontextprotocol.io). It is the only integration Plec has. There is no AI inside the app.
 
 - Transport: standard input and output, one JSON message per line.
-- Server name: `plura`.
+- Server name: `plec`.
 - Logs go to standard error. Standard output carries protocol messages only.
 
 ## Running it
 
 ```sh
-plura-mcp
+plec-mcp
 ```
 
-The server starts in the space that is open in the Plura app, and stops with a message if no space has been created yet.
+The server starts in the space that is open in the Plec app, and stops with a message if no space has been created yet.
 
 ```sh
-plura-mcp --vault "/path/to/folder"
+plec-mcp --vault "/path/to/folder"
 ```
 
 With `--vault` it starts in that folder instead. A completely empty folder passed this way is filled with the example research notes.
 
-The macOS app ships the server at `Plura.app/Contents/Helpers/plura-mcp`.
+The macOS app ships the server at `Plec.app/Contents/Helpers/plec-mcp`.
 
 ## Connecting a client
 
-In the app, open Settings and choose the Agents tab. It lists the agents Plura can connect on its own and shows whether each one is installed and connected. Press Connect next to one: the app shows the exact change to that agent's settings file, makes a backup, adds one entry and leaves everything else alone. Restart the agent afterwards.
+In the app, open Settings and choose the Agents tab. It lists the agents Plec can connect on its own and shows whether each one is installed and connected. Press Connect next to one: the app shows the exact change to that agent's settings file, makes a backup, adds one entry and leaves everything else alone. Restart the agent afterwards.
 
 | Agent | Settings file on macOS | Where the entry goes |
 |---|---|---|
-| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | `mcpServers.plura` |
-| Claude Code | `~/.claude.json` | `mcpServers.plura` |
-| Codex | `~/.codex/config.toml` | `[mcp_servers.plura]` |
-| Gemini CLI | `~/.gemini/settings.json` | `mcpServers.plura` |
-| Cursor | `~/.cursor/mcp.json` | `mcpServers.plura` |
-| Visual Studio Code with GitHub Copilot | `~/Library/Application Support/Code/User/mcp.json` | `servers.plura` |
-| Windsurf | `~/.codeium/windsurf/mcp_config.json` | `mcpServers.plura` |
+| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | `mcpServers.plec` |
+| Claude Code | `~/.claude.json` | `mcpServers.plec` |
+| Codex | `~/.codex/config.toml` | `[mcp_servers.plec]` |
+| Gemini CLI | `~/.gemini/settings.json` | `mcpServers.plec` |
+| Cursor | `~/.cursor/mcp.json` | `mcpServers.plec` |
+| Visual Studio Code with GitHub Copilot | `~/Library/Application Support/Code/User/mcp.json` | `servers.plec` |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` | `mcpServers.plec` |
 
-A settings file that contains comments or is otherwise not plain JSON is never rewritten. Plura says so and you can paste the entry yourself: the copy button next to each agent puts the entry on the clipboard in that agent's format.
+A settings file that contains comments or is otherwise not plain JSON is never rewritten. Plec says so and you can paste the entry yourself: the copy button next to each agent puts the entry on the clipboard in that agent's format.
 
 The entry does not name a space, so one connection serves all of them. An entry written by an earlier build that pins one folder with `--vault` is shown as needing an update.
 
@@ -45,8 +45,8 @@ To connect any other client by hand, add this entry to its configuration:
 ```json
 {
   "mcpServers": {
-    "plura": {
-      "command": "/Applications/Plura.app/Contents/Helpers/plura-mcp",
+    "plec": {
+      "command": "/Applications/Plec.app/Contents/Helpers/plec-mcp",
       "args": []
     }
   }
@@ -56,8 +56,8 @@ To connect any other client by hand, add this entry to its configuration:
 Codex uses TOML instead:
 
 ```toml
-[mcp_servers.plura]
-command = "/Applications/Plura.app/Contents/Helpers/plura-mcp"
+[mcp_servers.plec]
+command = "/Applications/Plec.app/Contents/Helpers/plec-mcp"
 args = []
 ```
 
@@ -113,7 +113,7 @@ A failed call returns `isError: true` and this shape:
 ```
 
 ```json
-{"spaces":[{"name":"Thesis","path":"/Users/you/Documents/Plura Spaces/Thesis","current":true,"shown_in_app":false,"available":true},{"name":"Side project","path":"/Users/you/Documents/Plura Spaces/Side project","current":false,"shown_in_app":true,"available":true}],"space":"Thesis","notice":"The Plura app is showing the space 'Side project', but you are working in 'Thesis'. Tell the user, and call switch_space if they want you to work in the other one."}
+{"spaces":[{"name":"Thesis","path":"/Users/you/Documents/Plec Spaces/Thesis","current":true,"shown_in_app":false,"available":true},{"name":"Side project","path":"/Users/you/Documents/Plec Spaces/Side project","current":false,"shown_in_app":true,"available":true}],"space":"Thesis","notice":"The Plec app is showing the space 'Side project', but you are working in 'Thesis'. Tell the user, and call switch_space if they want you to work in the other one."}
 ```
 
 `current` marks the space this session works in, `shown_in_app` the one open in the app, and `available` is false when the folder is missing, for example on an unplugged disk.
@@ -127,7 +127,7 @@ A failed call returns `isError: true` and this shape:
 Takes the name from `list_spaces`, in any letter case, or the folder path. Returns the object counts of the new space. The session stays in the old space if the new one can not be opened.
 
 ```json
-{"switched":true,"path":"/Users/you/Documents/Plura Spaces/Side project","counts":{"papers":12,"concepts":4,"ideas":3,"directions":7,"boards":2},"space":"Side project"}
+{"switched":true,"path":"/Users/you/Documents/Plec Spaces/Side project","counts":{"papers":12,"concepts":4,"ideas":3,"directions":7,"boards":2},"space":"Side project"}
 ```
 
 ### Reading
@@ -354,7 +354,7 @@ Every prompt repeats the working rules: name the space, do not write the body of
 
 ## The activity journal
 
-Every change made through the server is recorded in the space under `.plura/activity/`: what was done, the name the client gave when it connected, and the contents of the touched files before and after. The app shows this under Agent Activity and can undo one change or a whole session. An undo puts the files back exactly, including links that a rename rewrote in other files, and is refused when a file has changed again since.
+Every change made through the server is recorded in the space under `.plec/activity/`: what was done, the name the client gave when it connected, and the contents of the touched files before and after. The app shows this under Agent Activity and can undo one change or a whole session. An undo puts the files back exactly, including links that a rename rewrote in other files, and is refused when a file has changed again since.
 
 Nothing is recorded for changes the user makes in the app.
 
@@ -365,5 +365,5 @@ printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"terminal","version":"0"}}}' \
   '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_boards","arguments":{}}}' \
-  | plura-mcp --vault /tmp/plura-demo
+  | plec-mcp --vault /tmp/plec-demo
 ```

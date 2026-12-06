@@ -30,16 +30,25 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Build Plura.app
+      - name: Build Plec.app
         run: scripts/build-macos.sh
       - name: Sign and notarize
         if: env.APPLE_DEVELOPER_ID != ''
-        run: scripts/notarize-macos.sh dist/Plura.app
+        run: scripts/notarize-macos.sh dist/Plec.app
       - name: Package
         run: |
           mkdir -p packages
-          ditto -c -k --keepParent dist/Plura.app packages/Plura-macos-universal.zip
-          tar -czf packages/plura-mcp-macos-universal.tar.gz -C apps/macos/build/universal plura-mcp
+          ditto -c -k --keepParent dist/Plec.app packages/Plec-macos-universal.zip
+          tar -czf packages/plec-mcp-macos-universal.tar.gz -C apps/macos/build/universal plec-mcp
+      - name: Package for the updater of 0.2 and earlier
+        run: |
+          legacy_dir=$(mktemp -d)
+          ditto dist/Plec.app "$legacy_dir/Plura.app"
+          codesign --verify --deep --strict "$legacy_dir/Plura.app"
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$legacy_dir/Plura.app/Contents/Info.plist")" = io.github.alqzowskiy.plura
+          ditto -c -k --keepParent "$legacy_dir/Plura.app" packages/Plura-macos-universal.zip
+          unzip -l packages/Plura-macos-universal.zip "Plura.app/Contents/Info.plist" > /dev/null
+          rm -rf "$legacy_dir"
       - uses: actions/upload-artifact@v7
         with:
           name: packages-macos
@@ -70,19 +79,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-      - name: Build plura-mcp
-        run: cargo build --release --locked --target ${{ matrix.target }} --package plura-mcp
+      - name: Build plec-mcp
+        run: cargo build --release --locked --target ${{ matrix.target }} --package plec-mcp
       - name: Package for Windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path packages | Out-Null
-          Compress-Archive -Path "target/${{ matrix.target }}/release/plura-mcp.exe" -DestinationPath "packages/plura-mcp-${{ matrix.name }}.zip"
+          Compress-Archive -Path "target/${{ matrix.target }}/release/plec-mcp.exe" -DestinationPath "packages/plec-mcp-${{ matrix.name }}.zip"
       - name: Package for Linux
         if: runner.os == 'Linux'
         run: |
           mkdir -p packages
-          tar -czf "packages/plura-mcp-${{ matrix.name }}.tar.gz" -C "target/${{ matrix.target }}/release" plura-mcp
+          tar -czf "packages/plec-mcp-${{ matrix.name }}.tar.gz" -C "target/${{ matrix.target }}/release" plec-mcp
       - uses: actions/upload-artifact@v7
         with:
           name: packages-${{ matrix.name }}
@@ -106,7 +115,10 @@ jobs:
           merge-multiple: true
       - name: Checksums
         working-directory: packages
-        run: sha256sum * > checksums.txt
+        run: |
+          sha256sum * > checksums.txt
+          grep -q "  Plec-macos-universal.zip$" checksums.txt
+          grep -q "  Plura-macos-universal.zip$" checksums.txt
       - uses: softprops/action-gh-release@v3
         with:
           draft: true

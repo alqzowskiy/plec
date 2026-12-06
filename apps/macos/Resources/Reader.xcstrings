@@ -630,19 +630,19 @@
         }
       }
     },
-    "Read the PDF in Plura, highlight passages and quote them into the note": {
+    "Read the PDF in Plec, highlight passages and quote them into the note": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read the PDF in Plura, highlight passages and quote them into the note"
+            "value": "Read the PDF in Plec, highlight passages and quote them into the note"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Читать PDF в Plura, выделять фрагменты и цитировать их в заметке"
+            "value": "Читать PDF в Plec, выделять фрагменты и цитировать их в заметке"
           }
         }
       }

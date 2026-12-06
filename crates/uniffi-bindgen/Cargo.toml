@@ -1,6 +1,6 @@
 [package]
 name = "uniffi-bindgen"
-description = "Generates native bindings for plura-ffi"
+description = "Generates native bindings for plec-ffi"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

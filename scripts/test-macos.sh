@@ -8,8 +8,8 @@ app_root="$repository_root/apps/macos"
 xcodegen generate --quiet --spec "$app_root/project.yml" --project "$app_root"
 test_log="$app_root/build/test.log"
 if xcodebuild \
-    -project "$app_root/Plura.xcodeproj" \
-    -scheme Plura \
+    -project "$app_root/Plec.xcodeproj" \
+    -scheme Plec \
     -configuration Debug \
     -destination "platform=macOS" \
     -derivedDataPath "$app_root/build/DerivedData" \

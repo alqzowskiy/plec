@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-app_path=${1:?usage: notarize-macos.sh <Plura.app>}
+app_path=${1:?usage: notarize-macos.sh <Plec.app>}
 
 for required in APPLE_DEVELOPER_ID APPLE_CERTIFICATE_P12 APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_APP_PASSWORD APPLE_TEAM_ID; do
     eval "value=\${$required:-}"
@@ -15,7 +15,7 @@ work_dir=$(mktemp -d)
 keychain_path="$work_dir/signing.keychain-db"
 keychain_password=$(uuidgen)
 certificate_path="$work_dir/certificate.p12"
-archive_path="$work_dir/Plura.zip"
+archive_path="$work_dir/Plec.zip"
 
 remove_signing_material() {
     security delete-keychain "$keychain_path" >/dev/null 2>&1 || true
@@ -35,7 +35,7 @@ sign_with_hardened_runtime() {
     codesign --force --timestamp --options runtime --keychain "$keychain_path" --sign "$APPLE_DEVELOPER_ID" "$1"
 }
 
-sign_with_hardened_runtime "$app_path/Contents/Helpers/plura-mcp"
+sign_with_hardened_runtime "$app_path/Contents/Helpers/plec-mcp"
 sign_with_hardened_runtime "$app_path"
 codesign --verify --deep --strict "$app_path"
 

@@ -34,7 +34,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Plura version
+      label: Plec version
       placeholder: 0.1.0
     validations:
       required: true
@@ -49,4 +49,4 @@ body:
     id: extra
     attributes:
       label: Anything else
-      description: Screenshots, a sample file that triggers the problem, or the output of plura-mcp. Remove private content first.
+      description: Screenshots, a sample file that triggers the problem, or the output of plec-mcp. Remove private content first.

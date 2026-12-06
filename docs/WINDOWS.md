@@ -1,4 +1,4 @@
-# Plura on Windows
+# Plec on Windows
 
 Version 1 ships a native macOS app. A Windows app is planned, and the project is laid out so that it needs a new user interface and nothing else.
 
@@ -6,12 +6,12 @@ Version 1 ships a native macOS app. A Windows app is planned, and the project is
 
 These parts are plain Rust, and CI builds and tests them on `windows-latest` for every push:
 
-- `plura-core`: the vault format, the index, search, links, boards, arXiv import, file watching, the trash;
-- `plura-mcp`: the MCP server. Release builds are published for x86_64 and arm64;
+- `plec-core`: the vault format, the index, search, links, boards, arXiv import, file watching, the trash;
+- `plec-mcp`: the MCP server. Release builds are published for x86_64 and arm64;
 - the agent connection logic for Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code and Windsurf, including the Windows locations of their settings files;
-- the registry of spaces and the default folder for new ones, `%USERPROFILE%\Documents\Plura Spaces`.
+- the registry of spaces and the default folder for new ones, `%USERPROFILE%\Documents\Plec Spaces`.
 
-A Windows user can already point Claude Desktop at `plura-mcp.exe` and work with a vault through Claude, and open the same vault in Obsidian.
+A Windows user can already point Claude Desktop at `plec-mcp.exe` and work with a vault through Claude, and open the same vault in Obsidian.
 
 ## What has to be built
 
@@ -27,9 +27,9 @@ The interface holds no logic of its own. It calls the same API the macOS app cal
 
 ## Recommended approach: WinUI 3 and C#
 
-`plura-ffi` exports the core through [UniFFI](https://mozilla.github.io/uniffi-rs/). The Swift bindings for macOS are generated from it, and C# bindings are generated from the same crate with [uniffi-bindgen-cs](https://github.com/NordSecurity/uniffi-bindgen-cs).
+`plec-ffi` exports the core through [UniFFI](https://mozilla.github.io/uniffi-rs/). The Swift bindings for macOS are generated from it, and C# bindings are generated from the same crate with [uniffi-bindgen-cs](https://github.com/NordSecurity/uniffi-bindgen-cs).
 
-The API of `plura-ffi` is kept suitable for both languages on purpose:
+The API of `plec-ffi` is kept suitable for both languages on purpose:
 
 - records, enums and one object, with no Swift-only types;
 - synchronous calls that the interface runs off its main thread, so no async runtime has to be bridged;
@@ -37,9 +37,9 @@ The API of `plura-ffi` is kept suitable for both languages on purpose:
 
 Steps for a first Windows build:
 
-1. Build `plura-ffi` as a dynamic library for `x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc`.
+1. Build `plec-ffi` as a dynamic library for `x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc`.
 2. Generate the C# bindings with `uniffi-bindgen-cs` pinned to the release that matches the UniFFI version in `Cargo.lock`.
-3. Create the WinUI 3 project in `apps/windows`, reference the bindings, and ship the library and `plura-mcp.exe` next to the executable.
+3. Create the WinUI 3 project in `apps/windows`, reference the bindings, and ship the library and `plec-mcp.exe` next to the executable.
 4. Port the screens in the order listed above. The canvas is the largest piece; Win2D is the natural fit for it.
 5. Add a Windows job to `ci.yml` and a Windows package to `release.yml`.
 
@@ -61,4 +61,4 @@ The project asks for an interface that is native on each platform, so WinUI 3 is
 
 ## How to help
 
-Open an issue before starting so the work can be coordinated. Changes to `plura-ffi` that make the API easier to use from C# are welcome at any time, as long as the macOS app keeps building.
+Open an issue before starting so the work can be coordinated. Changes to `plec-ffi` that make the API easier to use from C# are welcome at any time, as long as the macOS app keeps building.
