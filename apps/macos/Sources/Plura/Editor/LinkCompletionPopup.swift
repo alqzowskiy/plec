@@ -164,7 +164,7 @@ final class LinkCompletionPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+final class FirstMouseHostingView: NSHostingView<LinkSuggestionList> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
