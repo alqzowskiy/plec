@@ -255,7 +255,7 @@ nonisolated enum WikilinkCompletion {
     static let maximumQueryLength = 120
 
     static func query(in text: NSString, caret: Int, context: MarkdownLineContext = .text) -> WikilinkQuery? {
-        guard context == .text, caret <= text.length else { return nil }
+        guard context.allowsInlineMarkup, caret <= text.length else { return nil }
         let line = MarkdownEditing.lineContentRange(in: text, at: caret)
         let lineUnits = MarkdownEditing.units(of: text, in: line)
         let local = caret - line.location

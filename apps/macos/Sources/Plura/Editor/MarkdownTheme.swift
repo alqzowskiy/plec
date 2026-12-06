@@ -3,6 +3,7 @@ import AppKit
 extension NSAttributedString.Key {
     nonisolated static let markdownBlockDecoration = NSAttributedString.Key("PluraMarkdownBlockDecoration")
     nonisolated static let markdownInlineBackground = NSAttributedString.Key("PluraMarkdownInlineBackground")
+    nonisolated static let markdownTableRow = NSAttributedString.Key("PluraMarkdownTableRow")
 }
 
 nonisolated enum MarkdownBlockDecoration: Equatable, Sendable {
@@ -25,6 +26,9 @@ nonisolated enum MarkdownPalette {
     static let quoteBarColor = dynamicColor(light: NSColor(white: 0, alpha: 0.14), dark: NSColor(white: 1, alpha: 0.2))
     static let codeBlockBackground = dynamicColor(light: NSColor(white: 0, alpha: 0.04), dark: NSColor(white: 1, alpha: 0.06))
     static let inlineCodeBackground = dynamicColor(light: NSColor(white: 0, alpha: 0.06), dark: NSColor(white: 1, alpha: 0.09))
+    static let tableCornerRadius: CGFloat = 8
+    static let tableBorder = dynamicColor(light: NSColor(white: 0, alpha: 0.11), dark: NSColor(white: 1, alpha: 0.13))
+    static let tableHeaderBackground = dynamicColor(light: NSColor(white: 0, alpha: 0.028), dark: NSColor(white: 1, alpha: 0.045))
     static let errorBackground = dynamicColor(
         light: NSColor.systemRed.withAlphaComponent(0.06),
         dark: NSColor.systemRed.withAlphaComponent(0.12)
@@ -50,6 +54,13 @@ final class MarkdownTheme {
     let quoteIndent: CGFloat = MarkdownPalette.quoteIndent
     let tabInterval: CGFloat = 26
     let markerKern: CGFloat = 3
+    let tableCellLineHeight: CGFloat = 22
+    let tableCellPaddingX: CGFloat = 12
+    let tableCellPaddingY: CGFloat = 7
+    let tableMinimumColumnWidth: CGFloat = 56
+    let tableMargin: CGFloat = 8
+    let minimumTableSourceSize: CGFloat = 10.5
+    let imageSpacing: CGFloat = 6
 
     let bodyFont: NSFont
     let codeFont: NSFont
@@ -123,6 +134,7 @@ final class MarkdownTheme {
         firstLineHeadIndent: CGFloat = 0,
         tailIndent: CGFloat = 0,
         spacingBefore: CGFloat = 0,
+        spacingAfter: CGFloat = 0,
         alignment: NSTextAlignment = .natural,
         collapsed: Bool = false
     ) -> NSParagraphStyle {
@@ -132,6 +144,7 @@ final class MarkdownTheme {
             firstLineHeadIndent: firstLineHeadIndent,
             tailIndent: tailIndent,
             spacingBefore: spacingBefore,
+            spacingAfter: spacingAfter,
             alignment: alignment.rawValue,
             collapsed: collapsed
         )
@@ -147,6 +160,7 @@ final class MarkdownTheme {
         style.firstLineHeadIndent = firstLineHeadIndent
         style.tailIndent = tailIndent
         style.paragraphSpacingBefore = spacingBefore
+        style.paragraphSpacing = spacingAfter
         style.alignment = alignment
         style.defaultTabInterval = tabInterval
         style.tabStops = []
@@ -179,6 +193,7 @@ final class MarkdownTheme {
         let firstLineHeadIndent: CGFloat
         let tailIndent: CGFloat
         let spacingBefore: CGFloat
+        let spacingAfter: CGFloat
         let alignment: Int
         let collapsed: Bool
     }

@@ -10,6 +10,11 @@ nonisolated final class MarkdownLayoutFragment: NSTextLayoutFragment {
         return string.attribute(.markdownBlockDecoration, at: 0, effectiveRange: nil) as? MarkdownBlockDecoration
     }
 
+    var tableRow: MarkdownTableRowDecoration? {
+        guard let string = paragraphString, string.length > 0 else { return nil }
+        return string.attribute(.markdownTableRow, at: 0, effectiveRange: nil) as? MarkdownTableRowDecoration
+    }
+
     private var containerWidth: CGFloat {
         textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width
     }
@@ -21,6 +26,11 @@ nonisolated final class MarkdownLayoutFragment: NSTextLayoutFragment {
 
     override var renderingSurfaceBounds: CGRect {
         let base = super.renderingSurfaceBounds
+        if let row = tableRow {
+            let frame = layoutFragmentFrame
+            let table = CGRect(x: -frame.minX, y: 0, width: max(containerWidth, row.layout.tableWidth), height: frame.height)
+            return base.union(table).insetBy(dx: -4, dy: -2)
+        }
         guard blockDecoration != nil || hasInlineBackgrounds else { return base }
         return base.union(blockRect).insetBy(dx: -4, dy: -2)
     }
@@ -40,10 +50,73 @@ nonisolated final class MarkdownLayoutFragment: NSTextLayoutFragment {
     override func draw(at point: CGPoint, in context: CGContext) {
         context.saveGState()
         context.translateBy(x: point.x, y: point.y)
+        if let row = tableRow {
+            drawTableRow(row, in: context)
+            context.restoreGState()
+            return
+        }
         drawBlockDecoration(in: context)
         drawInlineBackgrounds(in: context)
         context.restoreGState()
         super.draw(at: point, in: context)
+    }
+
+    private func drawTableRow(_ row: MarkdownTableRowDecoration, in context: CGContext) {
+        let layout = row.layout
+        guard layout.rowHeights.indices.contains(row.row), layout.cells.indices.contains(row.row) else { return }
+        let device = context.convertToDeviceSpace(CGSize(width: 1, height: 1))
+        let hairline = 1 / max(1, abs(device.width))
+        let rect = CGRect(x: -layoutFragmentFrame.minX, y: row.top, width: layout.tableWidth, height: layout.rowHeights[row.row])
+        let radius = MarkdownPalette.tableCornerRadius
+        let isFirst = row.row == 0
+        let isLast = row.isLast
+        if isFirst {
+            var corners: CACornerMask = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            if isLast { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
+            context.addPath(Self.roundedPath(rect, radius: radius, corners: corners))
+            context.setFillColor(MarkdownPalette.tableHeaderBackground.cgColor)
+            context.fillPath()
+        }
+        let inset = hairline / 2
+        let minX = rect.minX + inset
+        let maxX = rect.maxX - inset
+        let topY = rect.minY + (isFirst ? inset : 0)
+        let bottomY = rect.maxY - inset
+        let path = CGMutablePath()
+        if isFirst {
+            path.move(to: CGPoint(x: minX, y: topY + radius))
+            path.addArc(tangent1End: CGPoint(x: minX, y: topY), tangent2End: CGPoint(x: minX + radius, y: topY), radius: radius)
+            path.addLine(to: CGPoint(x: maxX - radius, y: topY))
+            path.addArc(tangent1End: CGPoint(x: maxX, y: topY), tangent2End: CGPoint(x: maxX, y: topY + radius), radius: radius)
+        } else {
+            path.move(to: CGPoint(x: maxX, y: topY))
+        }
+        if isLast {
+            path.addLine(to: CGPoint(x: maxX, y: bottomY - radius))
+            path.addArc(tangent1End: CGPoint(x: maxX, y: bottomY), tangent2End: CGPoint(x: maxX - radius, y: bottomY), radius: radius)
+            path.addLine(to: CGPoint(x: minX + radius, y: bottomY))
+            path.addArc(tangent1End: CGPoint(x: minX, y: bottomY), tangent2End: CGPoint(x: minX, y: bottomY - radius), radius: radius)
+        } else {
+            path.addLine(to: CGPoint(x: maxX, y: bottomY))
+            path.addLine(to: CGPoint(x: minX, y: bottomY))
+        }
+        path.addLine(to: CGPoint(x: minX, y: isFirst ? topY + radius : topY))
+        for column in 1..<max(1, layout.columnWidths.count) {
+            let x = (rect.minX + layout.columnStart(column)).rounded(.down) + inset
+            path.move(to: CGPoint(x: x, y: rect.minY))
+            path.addLine(to: CGPoint(x: x, y: rect.maxY))
+        }
+        context.addPath(path)
+        context.setStrokeColor(MarkdownPalette.tableBorder.cgColor)
+        context.setLineWidth(hairline)
+        context.strokePath()
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        for (column, cell) in layout.cells[row.row].enumerated() where column < layout.columnWidths.count {
+            let origin = CGPoint(x: rect.minX + layout.columnStart(column) + layout.paddingX, y: rect.minY + layout.paddingY)
+            cell.draw(at: origin, width: layout.columnWidths[column] - layout.paddingX * 2, in: context)
+        }
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     private func drawBlockDecoration(in context: CGContext) {

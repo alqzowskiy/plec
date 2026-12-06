@@ -9,6 +9,9 @@ nonisolated enum MarkdownLineContext: Equatable, Sendable {
     case mathContent
     case mathClose
     case mathSingleLine
+    case tableHeader
+    case tableDelimiter
+    case tableRow
 
     var isCode: Bool {
         switch self {
@@ -22,6 +25,81 @@ nonisolated enum MarkdownLineContext: Equatable, Sendable {
         case .mathOpen, .mathContent, .mathClose, .mathSingleLine: true
         default: false
         }
+    }
+
+    var isTable: Bool {
+        switch self {
+        case .tableHeader, .tableDelimiter, .tableRow: true
+        default: false
+        }
+    }
+
+    var allowsInlineMarkup: Bool {
+        self == .text || self == .tableHeader || self == .tableRow
+    }
+}
+
+nonisolated struct MarkdownImageReference: Hashable, Sendable {
+    let source: String
+    let alt: String
+    let width: CGFloat?
+    let isEmbed: Bool
+
+    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tif", "tiff", "bmp", "avif"]
+
+    static func isImagePath(_ path: String) -> Bool {
+        let name = path.split(separator: "/").last.map(String.init) ?? path
+        guard let dot = name.lastIndex(of: ".") else { return false }
+        return imageExtensions.contains(name[name.index(after: dot)...].lowercased())
+    }
+
+    static func widthHint(_ text: String) -> CGFloat? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        let widthPart = trimmed.split(separator: "x", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? trimmed
+        guard !widthPart.isEmpty, widthPart.allSatisfy(\.isASCIIDigit), let value = Int(widthPart), value > 0 else { return nil }
+        return CGFloat(min(value, 10_000))
+    }
+
+    static func embed(inner: String) -> MarkdownImageReference? {
+        let parts = inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        var path = parts.first ?? inner
+        if path.hasSuffix("\\") { path.removeLast() }
+        path = path.trimmingCharacters(in: .whitespaces)
+        guard isImagePath(path) else { return nil }
+        let hint = parts.count > 1 ? parts[1] : ""
+        let width = widthHint(hint)
+        let alt = width == nil ? hint.trimmingCharacters(in: .whitespaces) : ""
+        return MarkdownImageReference(source: path, alt: alt, width: width, isEmbed: true)
+    }
+
+    static func markdown(alt rawAlt: String, destination: String) -> MarkdownImageReference {
+        var alt = rawAlt
+        var width: CGFloat?
+        if let pipe = rawAlt.lastIndex(of: "|"), let hint = widthHint(String(rawAlt[rawAlt.index(after: pipe)...])) {
+            width = hint
+            alt = String(rawAlt[..<pipe])
+        }
+        return MarkdownImageReference(source: destination, alt: alt.trimmingCharacters(in: .whitespaces), width: width, isEmbed: false)
+    }
+
+    var isRemote: Bool {
+        guard !isEmbed, let colon = source.firstIndex(of: ":") else { return false }
+        let scheme = source[..<colon].lowercased()
+        guard scheme.count > 1, scheme.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "+" || $0 == "-" || $0 == "." }) else { return false }
+        return scheme != "file"
+    }
+
+    var displayName: String {
+        if !alt.isEmpty { return alt }
+        let withoutQuery = source.split(separator: "?", maxSplits: 1).first.map(String.init) ?? source
+        let last = withoutQuery.split(separator: "/").last.map(String.init) ?? source
+        return last.removingPercentEncoding ?? last
+    }
+}
+
+private extension Character {
+    nonisolated var isASCIIDigit: Bool {
+        isASCII && isNumber
     }
 }
 
@@ -65,6 +143,7 @@ nonisolated enum MarkdownInlineKind: Hashable, Sendable {
     case wikilink(target: String, isEmbed: Bool)
     case math(source: String)
     case escape
+    case image(MarkdownImageReference)
 }
 
 nonisolated struct MarkdownInlineSpan: Equatable, Sendable {
@@ -83,6 +162,11 @@ nonisolated struct MarkdownInlineSpan: Equatable, Sendable {
     var isMath: Bool {
         if case .math = kind { return true }
         return false
+    }
+
+    var image: MarkdownImageReference? {
+        if case .image(let reference) = kind { return reference }
+        return nil
     }
 }
 

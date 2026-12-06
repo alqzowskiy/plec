@@ -5,6 +5,7 @@ enum MarkdownHit {
     case checkbox(lineLocation: Int)
     case wikilink(target: String, isRendered: Bool)
     case link(destination: String)
+    case tableCell(location: Int)
 }
 
 final class MarkdownEditorController: NSObject {
@@ -15,6 +16,21 @@ final class MarkdownEditorController: NSObject {
     var onTextChange: ((String) -> Void)?
     var linkSuggestions: (@Sendable (String) async -> [LinkSuggestion])?
     var onOpenLink: ((String) -> Void)?
+    var onImportImage: ((ImageImport) async -> String?)? {
+        didSet {
+            if (oldValue == nil) != (onImportImage == nil) { textView.updateDragTypeRegistration() }
+        }
+    }
+    var imageBaseURL: URL? {
+        get { imageStore.baseURL }
+        set {
+            guard newValue != imageStore.baseURL else { return }
+            imageStore.baseURL = newValue
+            invalidate(lines: lines(containing: "!["))
+        }
+    }
+    let imageStore = MarkdownImageStore()
+    private(set) var pendingImport: Task<Void, Never>?
 
     private let theme = MarkdownTheme.shared
     private let styler = MarkdownStyler()
@@ -64,6 +80,10 @@ final class MarkdownEditorController: NSObject {
         configureTextView()
         completion.onPick = { [weak self] suggestion in
             self?.accept(suggestion)
+        }
+        imageStore.onUpdate = { [weak self] in
+            guard let self else { return }
+            self.invalidate(lines: self.lines(containing: "!["))
         }
     }
 
@@ -236,18 +256,58 @@ final class MarkdownEditorController: NSObject {
         let lineIndex = structure.lineIndex(containing: range.location)
         let content = NSIntersectionRange(structure.contentRange(ofLine: lineIndex), range)
         let contentLength = content.location == range.location ? content.length : 0
-        let attributed = styler.attributedParagraph(
-            MarkdownParagraphInput(
-                string: string,
-                contentLength: contentLength,
-                context: structure.contexts[lineIndex],
-                selection: localSelection(forLine: lineIndex),
-                isLastLine: lineIndex == structure.lineCount - 1 || (lineIndex == structure.lineCount - 2 && structure.contentRange(ofLine: lineIndex + 1).length == 0),
-                mathBlock: mathBlock(aroundLine: lineIndex),
-                appearance: textView.effectiveAppearance
-            )
+        var input = MarkdownParagraphInput(
+            string: string,
+            contentLength: contentLength,
+            context: structure.contexts[lineIndex],
+            selection: localSelection(forLine: lineIndex),
+            isLastLine: lineIndex == structure.lineCount - 1 || (lineIndex == structure.lineCount - 2 && structure.contentRange(ofLine: lineIndex + 1).length == 0),
+            mathBlock: mathBlock(aroundLine: lineIndex),
+            appearance: textView.effectiveAppearance
         )
-        return NSTextParagraph(attributedString: attributed)
+        input.containerWidth = containerWidth
+        input.images = imageStore
+        if let block = structure.tableBlockLines(around: lineIndex) {
+            input.table = MarkdownTableRowInput(
+                source: tableSource(block),
+                lineOffset: lineIndex - block.lowerBound,
+                isLastLine: lineIndex == block.upperBound
+            )
+        }
+        return NSTextParagraph(attributedString: styler.attributedParagraph(input))
+    }
+
+    private var containerWidth: CGFloat {
+        let width = layoutManager.textContainer?.size.width ?? Metrics.pageWidth
+        return width > 1 && width < 100_000 ? width : Metrics.pageWidth
+    }
+
+    private func tableSource(_ block: ClosedRange<Int>) -> String {
+        guard let storage = contentStorage.textStorage else { return "" }
+        let start = structure.contentRange(ofLine: block.lowerBound).location
+        let end = NSMaxRange(structure.contentRange(ofLine: block.upperBound))
+        return (storage.string as NSString).substring(with: NSRange(location: start, length: end - start))
+    }
+
+    func lines(containing needle: String) -> IndexSet {
+        guard let storage = contentStorage.textStorage, storage.length > 0 else { return [] }
+        refreshStructureIfStale()
+        let text = storage.string as NSString
+        var lines = IndexSet()
+        var searchStart = 0
+        while searchStart < text.length {
+            let found = text.range(of: needle, options: .literal, range: NSRange(location: searchStart, length: text.length - searchStart))
+            guard found.location != NSNotFound else { break }
+            let line = structure.lineIndex(containing: found.location)
+            lines.insert(line)
+            searchStart = max(NSMaxRange(structure.fullRange(ofLine: line)), found.location + 1)
+        }
+        return lines
+    }
+
+    private var tableLines: IndexSet {
+        refreshStructureIfStale()
+        return IndexSet(structure.contexts.indices.filter { structure.contexts[$0].isTable })
     }
 
     private func selectionTouchedLines() -> [Int] {
@@ -263,7 +323,7 @@ final class MarkdownEditorController: NSObject {
         }
         var expanded = Set(result)
         for line in result {
-            if let block = structure.mathBlockLines(around: line) {
+            if let block = structure.blockLines(around: line) {
                 expanded.formUnion(block)
             }
         }
@@ -501,6 +561,12 @@ final class MarkdownEditorController: NSObject {
     }
 
     func containerWidthDidChange() {
+        var lines = tableLines
+        lines.formUnion(self.lines(containing: "!["))
+        if !lines.isEmpty {
+            pendingLines.formUnion(lines)
+            if !isInsideEdit { flushPendingLines() }
+        }
         updateHeight(fullLayout: true)
     }
 
@@ -521,6 +587,8 @@ final class MarkdownEditorController: NSObject {
                 lines.insert(integersIn: block)
             }
         }
+        lines.formUnion(tableLines)
+        lines.formUnion(self.lines(containing: "!["))
         invalidate(lines: lines)
         updateHeight()
     }
@@ -566,8 +634,73 @@ final class MarkdownEditorController: NSObject {
     func toggleEmphasis(_ style: EmphasisStyle) {
         guard let storage = textView.textStorage else { return }
         let lineIndex = structure.lineIndex(containing: textView.selectedRange().location)
-        guard structure.contexts.indices.contains(lineIndex), structure.contexts[lineIndex] == .text else { return }
+        guard structure.contexts.indices.contains(lineIndex), structure.contexts[lineIndex].allowsInlineMarkup else { return }
         apply(MarkdownEditing.toggleEmphasis(style, in: storage.string as NSString, selection: textView.selectedRange()))
+    }
+
+    var isSelectionInTable: Bool {
+        guard let storage = textView.textStorage, structure.length == storage.length else { return false }
+        let line = structure.lineIndex(containing: textView.selectedRange().location)
+        return structure.contexts.indices.contains(line) && structure.contexts[line].isTable
+    }
+
+    @discardableResult
+    func performTableCommand(_ command: MarkdownTableCommand) -> Bool {
+        guard let storage = textView.textStorage else { return false }
+        refreshStructureIfStale()
+        let selection = textView.selectedRange()
+        let line = structure.lineIndex(containing: selection.location)
+        guard let block = MarkdownTableEditing.blockRange(in: structure, line: line),
+            let edit = MarkdownTableEditing.perform(command, in: storage.string as NSString, block: block, selection: selection)
+        else { return false }
+        apply(edit)
+        return true
+    }
+
+    func insertTable() {
+        guard let storage = textView.textStorage else { return }
+        apply(MarkdownTableEditing.insertTable(in: storage.string as NSString, selection: textView.selectedRange()))
+    }
+
+    func canImportImages(from pasteboard: NSPasteboard) -> Bool {
+        onImportImage != nil && MarkdownImagePasteboard.hasImages(in: pasteboard)
+    }
+
+    @discardableResult
+    func importImages(from pasteboard: NSPasteboard) -> Bool {
+        guard let handler = onImportImage else { return false }
+        let sources = MarkdownImagePasteboard.sources(in: pasteboard)
+        guard !sources.isEmpty else { return false }
+        let stamp = MarkdownImagePasteboard.stamp(for: Date())
+        let pastedName = String(localized: "Pasted image", table: "Editor")
+        pendingImport = Task { [weak self] in
+            var paths: [String] = []
+            for source in sources {
+                let item = await Task.detached(priority: .userInitiated) {
+                    MarkdownImagePasteboard.makeImport(source, stamp: stamp, pastedName: pastedName)
+                }.value
+                guard let item, let path = await handler(item), !path.isEmpty else { continue }
+                paths.append(path)
+            }
+            guard let self, !paths.isEmpty else { return }
+            self.insertImageMarkup(for: paths)
+        }
+        return true
+    }
+
+    private func insertImageMarkup(for paths: [String]) {
+        guard let length = textView.textStorage?.length else { return }
+        let markup = paths.map(MarkdownImagePath.markup(forPath:)).joined(separator: "\n")
+        let selection = textView.selectedRange()
+        let location = min(selection.location, length)
+        let range = NSRange(location: location, length: min(selection.length, length - location))
+        apply(
+            MarkdownTextEdit(
+                range: range,
+                replacement: markup,
+                selection: NSRange(location: range.location + (markup as NSString).length, length: 0)
+            )
+        )
     }
 
     func hit(at point: CGPoint) -> MarkdownHit? {
@@ -579,8 +712,17 @@ final class MarkdownEditorController: NSObject {
         let paragraphStart = contentStorage.offset(from: contentStorage.documentRange.location, to: fragment.rangeInElement.location)
         refreshStructureIfStale()
         let lineIndex = structure.lineIndex(containing: paragraphStart)
-        guard structure.contexts.indices.contains(lineIndex), structure.contexts[lineIndex] == .text else { return nil }
         let local = CGPoint(x: containerPoint.x - frame.minX, y: containerPoint.y - frame.minY)
+        if let row = (fragment as? MarkdownLayoutFragment)?.tableRow, structure.contexts.indices.contains(lineIndex) {
+            guard row.layout.rowHeights.indices.contains(row.row), local.y >= row.top,
+                local.y < row.top + row.layout.rowHeights[row.row], containerPoint.x < row.layout.tableWidth
+            else { return nil }
+            let column = row.layout.column(at: containerPoint.x)
+            let lineLength = structure.contentRange(ofLine: lineIndex).length
+            let offset = row.cellRanges.indices.contains(column) ? NSMaxRange(row.cellRanges[column]) : lineLength
+            return .tableCell(location: structure.lineStarts[lineIndex] + min(offset, lineLength))
+        }
+        guard structure.contexts.indices.contains(lineIndex), structure.contexts[lineIndex].allowsInlineMarkup else { return nil }
         guard let line = fragment.textLineFragments.first(where: { $0.typographicBounds.minY <= local.y && local.y < $0.typographicBounds.maxY })
         else { return nil }
         let x = local.x - line.typographicBounds.minX
@@ -600,7 +742,12 @@ final class MarkdownEditorController: NSObject {
                 return .checkbox(lineLocation: structure.lineStarts[lineIndex])
             }
         }
-        for span in scanned.spans where covers(span.contentRange) {
+        for span in scanned.spans {
+            if let image = span.image {
+                if image.isRemote, covers(span.range) { return .link(destination: image.source) }
+                continue
+            }
+            guard covers(span.contentRange) else { continue }
             switch span.kind {
             case .wikilink(let target, _):
                 return .wikilink(target: target, isRendered: selection == nil)
@@ -640,6 +787,12 @@ final class MarkdownEditorController: NSObject {
             return .onClick {
                 NSWorkspace.shared.open(url)
             }
+        case .tableCell(let location):
+            return .immediate { [weak self] in
+                guard let self, let length = self.textView.textStorage?.length else { return }
+                self.textView.window?.makeFirstResponder(self.textView)
+                self.textView.setSelectedRange(NSRange(location: min(location, length), length: 0))
+            }
         }
     }
 
@@ -653,6 +806,8 @@ final class MarkdownEditorController: NSObject {
             return isRendered || command
         case .link:
             return command
+        case .tableCell:
+            return false
         }
     }
 
@@ -816,6 +971,18 @@ extension MarkdownEditorController: NSTextViewDelegate {
         let selection = textView.selectedRange()
         let lineIndex = structure.lineIndex(containing: selection.location)
         let context = structure.contexts.indices.contains(lineIndex) ? structure.contexts[lineIndex] : .text
+        if context.isTable {
+            switch commandSelector {
+            case #selector(NSResponder.insertTab(_:)):
+                return performTableCommand(.nextCell)
+            case #selector(NSResponder.insertBacktab(_:)):
+                return performTableCommand(.previousCell)
+            case #selector(NSResponder.insertNewline(_:)):
+                return performTableCommand(.newRow)
+            default:
+                break
+            }
+        }
         switch commandSelector {
         case #selector(NSResponder.insertNewline(_:)):
             guard let edit = MarkdownEditing.continueBlock(in: text, selection: selection, context: context) else { return false }
@@ -863,9 +1030,15 @@ extension MarkdownEditorController: NSTextStorageDelegate {
             lines.insert(integersIn: lower...upper)
         }
         for line in edited {
-            if let block = structure.mathBlockLines(around: line) {
+            if let block = structure.blockLines(around: line) {
                 lines.insert(integersIn: block)
             }
+        }
+        if edited.lowerBound > 0, let block = structure.tableBlockLines(around: edited.lowerBound - 1) {
+            lines.insert(integersIn: block)
+        }
+        if edited.upperBound + 1 < structure.lineCount, let block = structure.tableBlockLines(around: edited.upperBound + 1) {
+            lines.insert(integersIn: block)
         }
         lines.subtract(IndexSet(integersIn: edited.lowerBound...edited.upperBound))
         pendingLines.formUnion(lines)

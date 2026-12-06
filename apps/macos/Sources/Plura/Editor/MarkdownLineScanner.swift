@@ -16,6 +16,10 @@ nonisolated enum MarkdownLineScanner {
             return MarkdownLine(block: .codeFence(infoRange: nil), spans: [])
         case .mathOpen, .mathContent, .mathClose, .mathSingleLine:
             return MarkdownLine(block: .math, spans: [])
+        case .tableDelimiter:
+            return MarkdownLine(block: .paragraph, spans: [])
+        case .tableHeader, .tableRow:
+            return MarkdownLine(block: .paragraph, spans: MarkdownInlineScanner.scan(units: units, start: start, end: end))
         case .text:
             let block = scanBlock(units: units, start: start, end: end)
             let inlineStart: Int

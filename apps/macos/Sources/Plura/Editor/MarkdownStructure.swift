@@ -63,6 +63,19 @@ nonisolated struct MarkdownStructure: Sendable {
         }
     }
 
+    func tableBlockLines(around index: Int) -> ClosedRange<Int>? {
+        guard contexts.indices.contains(index), contexts[index].isTable else { return nil }
+        var first = index
+        while first > 0, contexts[first] != .tableHeader { first -= 1 }
+        var last = index
+        while last + 1 < contexts.count, contexts[last + 1] == .tableDelimiter || contexts[last + 1] == .tableRow { last += 1 }
+        return first...last
+    }
+
+    func blockLines(around index: Int) -> ClosedRange<Int>? {
+        mathBlockLines(around: index) ?? tableBlockLines(around: index)
+    }
+
     @discardableResult
     mutating func update(units: [UInt16], editedRange: NSRange, changeInLength: Int) -> [Int] {
         let oldContexts = contexts
@@ -150,6 +163,19 @@ nonisolated struct MarkdownStructure: Sendable {
                     line = close + 1
                     continue
                 }
+            }
+            if line + 1 < starts.count,
+                MarkdownTableSyntax.isTableStart(units: units, header: start..<end, delimiter: starts[line + 1]..<ends[line + 1])
+            {
+                result[line] = .tableHeader
+                result[line + 1] = .tableDelimiter
+                var next = line + 2
+                while next < starts.count, MarkdownTableSyntax.continuesTable(units: units, start: starts[next], end: ends[next]) {
+                    result[next] = .tableRow
+                    next += 1
+                }
+                line = next
+                continue
             }
             line += 1
         }

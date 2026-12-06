@@ -144,7 +144,8 @@ struct ObjectDetailView: View {
                             await editor.flush()
                             await model.openLink(target: target)
                         }
-                    }
+                    },
+                    imageBaseURL: model.vaultPath.isEmpty ? nil : URL(filePath: model.vaultPath, directoryHint: .isDirectory)
                 )
                 .frame(minHeight: 160, alignment: .top)
                 BacklinksPanel(editor: editor, detail: detail)
