@@ -23,24 +23,3 @@ struct MarkdownEditor: View {
             .scrollContentBackground(.hidden)
     }
 }
-
-struct BoardCanvas: View {
-    let document: BoardDocument
-    let onCommit: ([BoardNode], [BoardEdge]) -> Void
-    let onOpenObject: (String) -> Void
-
-    init(
-        document: BoardDocument,
-        onCommit: @escaping ([BoardNode], [BoardEdge]) -> Void,
-        onOpenObject: @escaping (String) -> Void
-    ) {
-        self.document = document
-        self.onCommit = onCommit
-        self.onOpenObject = onOpenObject
-    }
-
-    var body: some View {
-        Text(verbatim: "\(document.name): \(document.nodes.count)")
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
