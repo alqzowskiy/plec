@@ -1,0 +1,7 @@
+[package]
+name = "plura-core"
+description = "Vault storage, index, search, links, boards and arXiv import for Plura"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true

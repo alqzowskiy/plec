@@ -1,0 +1,10 @@
+[package]
+name = "plura-ffi"
+description = "UniFFI bindings over plura-core for native Plura apps"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+plura-core = { path = "../plura-core" }

@@ -1,0 +1,10 @@
+[package]
+name = "plura-mcp"
+description = "MCP server exposing a Plura vault over stdio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+plura-core = { path = "../plura-core" }

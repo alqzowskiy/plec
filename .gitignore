@@ -1,0 +1,9 @@
+target/
+.DS_Store
+apps/macos/build/
+apps/macos/Generated/
+apps/macos/Frameworks/
+apps/macos/*.xcodeproj/
+DerivedData/
+xcuserdata/
+dist/
