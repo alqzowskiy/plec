@@ -16,7 +16,7 @@ use crate::index::{
     BoardSummary, Index, ListQuery, ObjectPage, ObjectSummary, SearchHit, Suggestion, TagCount,
     VaultCounts,
 };
-use crate::model::{ObjectType, RelationType};
+use crate::model::{ObjectRef, ObjectType, RelationType};
 use crate::seed::{
     HYPOTHESIS_BOARD, Language, PIPELINE_BOARD, direction_seeds, hypothesis_canvas,
     hypothesis_seed, pipeline_canvas,
@@ -285,6 +285,10 @@ impl Workspace {
         limit: u32,
     ) -> PluraResult<Vec<SearchHit>> {
         self.read(|inner| inner.index.search(text, object_types, limit))
+    }
+
+    pub fn resolve_link(&self, target: &str) -> PluraResult<Option<ObjectRef>> {
+        self.read(|inner| inner.index.resolve_name(target))
     }
 
     pub fn suggest(&self, text: &str, limit: u32) -> PluraResult<Vec<Suggestion>> {

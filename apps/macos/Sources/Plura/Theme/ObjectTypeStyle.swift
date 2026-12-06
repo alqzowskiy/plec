@@ -31,6 +31,15 @@ extension ObjectType {
         }
     }
 
+    var newItemTitle: String {
+        switch self {
+        case .paper: String(localized: "New Paper")
+        case .concept: String(localized: "New Concept")
+        case .idea: String(localized: "New Idea")
+        case .direction: String(localized: "New Direction")
+        }
+    }
+
     var singularTitle: String {
         switch self {
         case .paper: String(localized: "Paper")

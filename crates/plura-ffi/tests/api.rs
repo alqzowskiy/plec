@@ -137,6 +137,15 @@ fn objects_round_trip_through_the_binding_types() {
         "Bound paper"
     );
 
+    let resolved = workspace
+        .resolve_link("bound PAPER".into())
+        .expect("resolve");
+    assert_eq!(resolved.map(|found| found.id), Some(created.id.clone()));
+    assert_eq!(
+        workspace.resolve_link("nothing".into()).expect("resolve"),
+        None
+    );
+
     let entry = workspace.trash_object(created.id.clone()).expect("trash");
     assert!(!entry.is_board);
     assert_eq!(workspace.counts().expect("counts").trashed, 1);

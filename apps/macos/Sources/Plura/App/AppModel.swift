@@ -1,0 +1,312 @@
+import Foundation
+import Observation
+import PluraCore
+
+enum SidebarSelection: Hashable {
+    case objects(ObjectType)
+    case board(String)
+    case tag(String)
+    case trash
+}
+
+@Observable
+final class AppModel {
+    enum Phase: Equatable {
+        case loading
+        case ready
+        case failed(String)
+    }
+
+    private(set) var phase: Phase = .loading
+    private(set) var client: VaultClient?
+    private(set) var vaultPath = ""
+    private(set) var counts = VaultCounts(
+        papers: 0, concepts: 0, ideas: 0, directions: 0, boards: 0, trashed: 0
+    )
+    private(set) var boards: [BoardSummary] = []
+    private(set) var tags: [TagCount] = []
+    private(set) var objectsVersion = 0
+    private(set) var boardsVersion = 0
+    private(set) var trashVersion = 0
+    private(set) var changedObjectIDs: Set<String> = []
+    private(set) var titleFocusToken = 0
+    private(set) var listSearchFocusToken = 0
+
+    var selection: SidebarSelection? = .objects(.paper)
+    var selectedObjectID: String?
+    var isQuickOpenPresented = false
+    var isArxivImportPresented = false
+    var alertMessage: String?
+
+    private var changeTask: Task<Void, Never>?
+
+    func start() async {
+        guard !AppEnvironment.isRunningTests, client == nil else {
+            return
+        }
+        let path = AppEnvironment.vaultOverride ?? savedVaultPath() ?? defaultVaultPath()
+        await openVault(at: path)
+    }
+
+    func openVault(at path: String) async {
+        phase = .loading
+        changeTask?.cancel()
+        if let previous = client?.workspace {
+            previous.stopWatching()
+            previous.unsubscribeAll()
+        }
+        client = nil
+        do {
+            let workspace = try await Task.detached(priority: .userInitiated) {
+                try Workspace.open(path: path, language: systemLanguage())
+            }.value
+            let changes = VaultChangeRelay.subscribe(to: workspace)
+            try? workspace.startWatching()
+            client = VaultClient(workspace: workspace)
+            vaultPath = workspace.rootPath()
+            selectedObjectID = nil
+            selection = .objects(.paper)
+            await refreshSidebar()
+            phase = .ready
+            changeTask = Task { [weak self] in
+                for await batch in changes {
+                    self?.apply(batch)
+                }
+            }
+        } catch {
+            phase = .failed(describe(error))
+        }
+    }
+
+    func chooseVault(at path: String) async {
+        do {
+            try savePluraVaultPath(path)
+        } catch {
+            alertMessage = describe(error)
+        }
+        await openVault(at: path)
+    }
+
+    private func savePluraVaultPath(_ path: String) throws {
+        try saveVaultPath(path: path)
+    }
+
+    private func apply(_ batch: [VaultChange]) {
+        var changedObjects: Set<String> = []
+        var objectsChanged = false
+        var boardsChanged = false
+        var trashChanged = false
+        for change in batch {
+            switch change {
+            case .objectChanged(let id):
+                changedObjects.insert(id)
+                objectsChanged = true
+            case .objectRemoved(let id):
+                objectsChanged = true
+                if selectedObjectID == id {
+                    selectedObjectID = nil
+                }
+            case .boardChanged:
+                boardsChanged = true
+            case .boardRemoved(let path):
+                boardsChanged = true
+                if selection == .board(path) {
+                    selection = .objects(.paper)
+                }
+            case .trashChanged:
+                trashChanged = true
+            case .indexRebuilt:
+                objectsChanged = true
+                boardsChanged = true
+                trashChanged = true
+            }
+        }
+        changedObjectIDs = changedObjects
+        if objectsChanged {
+            objectsVersion += 1
+        }
+        if boardsChanged {
+            boardsVersion += 1
+        }
+        if trashChanged {
+            trashVersion += 1
+        }
+        Task {
+            await refreshSidebar()
+        }
+    }
+
+    func refreshSidebar() async {
+        guard let client else {
+            return
+        }
+        do {
+            let snapshot = try await client.perform { workspace in
+                (try workspace.counts(), try workspace.listBoards(), try workspace.listTags())
+            }
+            counts = snapshot.0
+            boards = snapshot.1
+            tags = snapshot.2
+            if case .tag(let tag) = selection, !tags.contains(where: { $0.tag == tag }) {
+                selection = .objects(.paper)
+            }
+        } catch {
+            alertMessage = describe(error)
+        }
+    }
+
+    func count(for type: ObjectType) -> UInt64 {
+        switch type {
+        case .paper: counts.papers
+        case .concept: counts.concepts
+        case .idea: counts.ideas
+        case .direction: counts.directions
+        }
+    }
+
+    func requestListSearchFocus() {
+        listSearchFocusToken += 1
+    }
+
+    func select(type: ObjectType) {
+        if selection != .objects(type) {
+            selectedObjectID = nil
+        }
+        selection = .objects(type)
+    }
+
+    func createItemForCurrentSection() async {
+        switch selection {
+        case .objects(let type):
+            await createObject(of: type)
+        case .board:
+            await createBoard()
+        case .tag, .trash, .none:
+            await createObject(of: .paper)
+        }
+    }
+
+    func createObject(of type: ObjectType, title: String? = nil) async {
+        guard let client else {
+            return
+        }
+        let draft = ObjectDraft(
+            objectType: type,
+            title: title ?? String(localized: "Untitled"),
+            fields: [],
+            tags: [],
+            body: ""
+        )
+        do {
+            let created = try await client.perform { try $0.createObject(draft: draft) }
+            selection = .objects(type)
+            selectedObjectID = created.id
+            titleFocusToken += 1
+        } catch {
+            alertMessage = describe(error)
+        }
+    }
+
+    func createBoard() async {
+        guard let client else {
+            return
+        }
+        let existing = Set(boards.map { $0.name.lowercased() })
+        let base = String(localized: "Untitled board")
+        let name = ([base] + (2...99).map { "\(base) \($0)" })
+            .first { !existing.contains($0.lowercased()) } ?? base
+        do {
+            let board = try await client.perform { try $0.createBoard(name: name, sections: []) }
+            await refreshSidebar()
+            selection = .board(board.path)
+        } catch {
+            alertMessage = describe(error)
+        }
+    }
+
+    func open(objectID: String) async {
+        guard let client else {
+            return
+        }
+        do {
+            let detail = try await client.perform { try $0.getObject(id: objectID) }
+            selection = .objects(detail.objectType)
+            selectedObjectID = detail.id
+        } catch {
+            alertMessage = describe(error)
+        }
+    }
+
+    func openLink(target: String) async {
+        guard let client else {
+            return
+        }
+        do {
+            let resolved = try await client.perform { try $0.resolveLink(target: target) }
+            if let resolved {
+                selection = .objects(resolved.objectType)
+                selectedObjectID = resolved.id
+            } else {
+                let title = target.split(separator: "/").last.map(String.init) ?? target
+                await createObject(of: .concept, title: title)
+            }
+        } catch {
+            alertMessage = describe(error)
+        }
+    }
+
+    func trashObject(id: String) async {
+        guard let client else {
+            return
+        }
+        do {
+            _ = try await client.perform { try $0.trashObject(id: id) }
+            if selectedObjectID == id {
+                selectedObjectID = nil
+            }
+        } catch {
+            alertMessage = describe(error)
+        }
+    }
+
+    func trashSelection() async {
+        switch selection {
+        case .board(let path):
+            guard let client else {
+                return
+            }
+            do {
+                _ = try await client.perform { try $0.trashBoard(board: path) }
+                selection = .objects(.paper)
+            } catch {
+                alertMessage = describe(error)
+            }
+        default:
+            if let selectedObjectID {
+                await trashObject(id: selectedObjectID)
+            }
+        }
+    }
+
+    var canTrashSelection: Bool {
+        if case .board = selection {
+            return true
+        }
+        return selectedObjectID != nil && selection != .trash
+    }
+
+    func linkSuggestions(for query: String) async -> [LinkSuggestion] {
+        guard let client else {
+            return []
+        }
+        let found = try? await client.perform { try $0.suggest(text: query, limit: 8) }
+        return (found ?? []).map {
+            LinkSuggestion(
+                id: $0.id,
+                title: $0.title,
+                linkTarget: $0.linkTarget,
+                objectType: $0.objectType
+            )
+        }
+    }
+}

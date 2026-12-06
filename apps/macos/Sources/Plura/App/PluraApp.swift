@@ -3,10 +3,88 @@ import SwiftUI
 
 @main
 struct PluraApp: App {
+    @State private var model = AppModel()
+
     var body: some Scene {
-        WindowGroup {
-            Text(verbatim: "Plura \(coreVersion())")
-                .frame(minWidth: 480, minHeight: 320)
+        Window("Plura", id: "main") {
+            RootView()
+                .environment(model)
+        }
+        .defaultSize(width: 1280, height: 800)
+        .defaultLaunchBehavior(AppEnvironment.isRunningTests ? .suppressed : .presented)
+        .commands {
+            PluraCommands(model: model)
+        }
+        Settings {
+            SettingsView()
+                .environment(model)
+        }
+    }
+}
+
+struct PluraCommands: Commands {
+    let model: AppModel
+
+    private var newItemTitle: String {
+        switch model.selection {
+        case .objects(let type): type.newItemTitle
+        case .board: String(localized: "New Board")
+        default: ObjectType.paper.newItemTitle
+        }
+    }
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button(newItemTitle) {
+                Task {
+                    await model.createItemForCurrentSection()
+                }
+            }
+            .keyboardShortcut("n", modifiers: .command)
+            Button("New Board") {
+                Task {
+                    await model.createBoard()
+                }
+            }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+            Divider()
+            Button("Import from arXiv…") {
+                model.isArxivImportPresented = true
+            }
+            .keyboardShortcut("a", modifiers: [.command, .shift])
+            Divider()
+            Button("Move to Trash") {
+                if let textView = NSApp.keyWindow?.firstResponder as? NSTextView {
+                    textView.deleteToBeginningOfLine(nil)
+                } else {
+                    Task {
+                        await model.trashSelection()
+                    }
+                }
+            }
+            .keyboardShortcut(.delete, modifiers: .command)
+            .disabled(!model.canTrashSelection)
+        }
+        CommandGroup(after: .textEditing) {
+            Button("Filter List") {
+                model.requestListSearchFocus()
+            }
+            .keyboardShortcut("f", modifiers: .command)
+        }
+        CommandMenu("Go") {
+            Button("Quick Open…") {
+                withAnimation(Motion.quick) {
+                    model.isQuickOpenPresented.toggle()
+                }
+            }
+            .keyboardShortcut("k", modifiers: .command)
+            Divider()
+            ForEach(Array(ObjectType.displayOrder.enumerated()), id: \.element) { index, type in
+                Button(type.pluralTitle) {
+                    model.select(type: type)
+                }
+                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+            }
         }
     }
 }

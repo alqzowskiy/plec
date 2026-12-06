@@ -1,0 +1,211 @@
+import PluraCore
+import SwiftUI
+
+enum QuickOpenResult: Identifiable, Hashable {
+    case object(id: String, type: ObjectType, title: String, detail: String)
+    case board(path: String, name: String)
+
+    var id: String {
+        switch self {
+        case .object(let id, _, _, _): "object:\(id)"
+        case .board(let path, _): "board:\(path)"
+        }
+    }
+}
+
+struct QuickOpenOverlay: View {
+    @Environment(AppModel.self) private var model
+    @State private var query = ""
+    @State private var results: [QuickOpenResult] = []
+    @State private var highlighted = 0
+    @FocusState private var queryIsFocused: Bool
+
+    private static let objectLimit: UInt32 = 8
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.black.opacity(0.18)
+                .ignoresSafeArea()
+                .onTapGesture(perform: dismiss)
+            panel
+                .padding(.top, 96)
+        }
+        .transition(.opacity)
+        .task(id: query) {
+            await search()
+        }
+        .onAppear {
+            queryIsFocused = true
+        }
+        .onExitCommand(perform: dismiss)
+    }
+
+    private var panel: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("", text: $query, prompt: Text("Search papers, concepts, ideas and boards"))
+                    .textFieldStyle(.plain)
+                    .font(.title3)
+                    .focused($queryIsFocused)
+                    .onSubmit(openHighlighted)
+                    .onKeyPress(.downArrow) {
+                        moveHighlight(by: 1)
+                        return .handled
+                    }
+                    .onKeyPress(.upArrow) {
+                        moveHighlight(by: -1)
+                        return .handled
+                    }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            if !results.isEmpty {
+                Divider()
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 2) {
+                            ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
+                                QuickOpenRow(result: result, isHighlighted: index == highlighted)
+                                    .id(result.id)
+                                    .onTapGesture {
+                                        open(result)
+                                    }
+                                    .onHover { hovering in
+                                        if hovering {
+                                            highlighted = index
+                                        }
+                                    }
+                            }
+                        }
+                        .padding(8)
+                    }
+                    .frame(maxHeight: 360)
+                    .onChange(of: highlighted) { _, index in
+                        if results.indices.contains(index) {
+                            proxy.scrollTo(results[index].id)
+                        }
+                    }
+                }
+            } else if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                Divider()
+                Text("No matches")
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 22)
+            }
+        }
+        .frame(width: 580)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.22), radius: 30, y: 14)
+    }
+
+    private func moveHighlight(by offset: Int) {
+        guard !results.isEmpty else {
+            return
+        }
+        highlighted = (highlighted + offset + results.count) % results.count
+    }
+
+    private func openHighlighted() {
+        if results.indices.contains(highlighted) {
+            open(results[highlighted])
+        }
+    }
+
+    private func open(_ result: QuickOpenResult) {
+        dismiss()
+        switch result {
+        case .object(let id, _, _, _):
+            Task {
+                await model.open(objectID: id)
+            }
+        case .board(let path, _):
+            model.selection = .board(path)
+        }
+    }
+
+    private func dismiss() {
+        withAnimation(Motion.quick) {
+            model.isQuickOpenPresented = false
+        }
+    }
+
+    private func search() async {
+        guard let client = model.client else {
+            return
+        }
+        let text = query.trimmingCharacters(in: .whitespaces)
+        let limit = Self.objectLimit
+        let found = try? await client.perform { workspace in
+            let suggested = try workspace.suggest(text: text, limit: limit)
+            let hits = text.isEmpty ? [] : try workspace.search(text: text, objectTypes: [], limit: limit)
+            return (suggested, hits)
+        }
+        guard !Task.isCancelled, let found else {
+            return
+        }
+        var seen: Set<String> = []
+        var objects: [QuickOpenResult] = []
+        for suggestion in found.0 where seen.insert(suggestion.id).inserted {
+            objects.append(
+                .object(id: suggestion.id, type: suggestion.objectType, title: suggestion.title, detail: "")
+            )
+        }
+        for hit in found.1 where seen.insert(hit.id).inserted {
+            objects.append(
+                .object(id: hit.id, type: hit.objectType, title: hit.title, detail: hit.snippet)
+            )
+        }
+        let boards = model.boards
+            .filter { text.isEmpty || $0.name.localizedCaseInsensitiveContains(text) }
+            .map { QuickOpenResult.board(path: $0.path, name: $0.name) }
+        results = objects + boards
+        highlighted = 0
+    }
+}
+
+struct QuickOpenRow: View {
+    let result: QuickOpenResult
+    let isHighlighted: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            switch result {
+            case .object(_, let type, let title, let detail):
+                TypeGlyph(type: type)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .lineLimit(1)
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                Text(type.singularTitle)
+                    .font(.callout)
+                    .foregroundStyle(.tertiary)
+            case .board(_, let name):
+                Image(systemName: "rectangle.3.group")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                Text(name)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text("Board")
+                    .font(.callout)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            isHighlighted ? Color.accentColor.opacity(0.16) : Color.clear,
+            in: RoundedRectangle(cornerRadius: Metrics.cornerMedium, style: .continuous)
+        )
+        .contentShape(Rectangle())
+    }
+}

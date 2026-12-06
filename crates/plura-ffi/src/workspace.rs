@@ -7,7 +7,7 @@ use crate::board::{BoardDocument, BoardEdge, BoardNode, document_from, merged_ca
 use crate::error::PluraOutcome;
 use crate::types::{
     BoardSummary, ImportOutcome, Language, ListQuery, ObjectDetail, ObjectDraft, ObjectPage,
-    ObjectPatch, ObjectType, RelationType, SearchHit, Suggestion, TagCount, TrashEntry,
+    ObjectPatch, ObjectRef, ObjectType, RelationType, SearchHit, Suggestion, TagCount, TrashEntry,
     VaultChange, VaultCounts,
 };
 
@@ -124,6 +124,10 @@ impl Workspace {
     pub fn suggest(&self, text: String, limit: u32) -> PluraOutcome<Vec<Suggestion>> {
         let suggestions = self.inner.suggest(&text, limit)?;
         Ok(suggestions.into_iter().map(Into::into).collect())
+    }
+
+    pub fn resolve_link(&self, target: String) -> PluraOutcome<Option<ObjectRef>> {
+        Ok(self.inner.resolve_link(&target)?.map(Into::into))
     }
 
     pub fn list_tags(&self) -> PluraOutcome<Vec<TagCount>> {

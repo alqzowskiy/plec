@@ -1,0 +1,221 @@
+import PluraCore
+import SwiftUI
+
+struct DetailColumn: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let objectID = model.selectedObjectID, let client = model.client, model.selection != .trash {
+            ObjectDetailView(objectID: objectID, client: client)
+                .id(objectID)
+        } else {
+            placeholder
+        }
+    }
+
+    @ViewBuilder
+    private var placeholder: some View {
+        switch model.selection {
+        case .trash:
+            EmptyStateView(
+                symbol: "trash",
+                title: String(localized: "Trash"),
+                message: String(localized: "Deleted objects and boards stay here until you remove them for good.")
+            )
+        case .objects(let type):
+            EmptyStateView(
+                symbol: type.symbolName,
+                title: String(localized: "Nothing selected"),
+                message: String(localized: "Pick an item from the list, or press ⌘K to jump anywhere.")
+            )
+        default:
+            EmptyStateView(
+                symbol: "number",
+                title: String(localized: "Nothing selected"),
+                message: String(localized: "Pick an item from the list, or press ⌘K to jump anywhere.")
+            )
+        }
+    }
+}
+
+struct ObjectDetailView: View {
+    let objectID: String
+    @Environment(AppModel.self) private var model
+    @State private var editor: ObjectEditorModel
+    @FocusState private var titleIsFocused: Bool
+
+    init(objectID: String, client: VaultClient) {
+        self.objectID = objectID
+        _editor = State(initialValue: ObjectEditorModel(objectID: objectID, client: client))
+    }
+
+    var body: some View {
+        Group {
+            if let detail = editor.detail {
+                page(for: detail)
+            } else if let failure = editor.loadFailure {
+                EmptyStateView(
+                    symbol: "exclamationmark.triangle",
+                    title: String(localized: "This object cannot be opened"),
+                    message: failure
+                )
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task {
+            await editor.load()
+            if model.titleFocusToken > 0, editor.title == String(localized: "Untitled") {
+                titleIsFocused = true
+            }
+        }
+        .onChange(of: model.objectsVersion) {
+            Task {
+                await editor.remoteMayHaveChanged()
+            }
+        }
+        .onChange(of: model.titleFocusToken) {
+            titleIsFocused = true
+        }
+        .onChange(of: titleIsFocused) { _, isFocused in
+            if !isFocused {
+                Task {
+                    await editor.commitTitle()
+                }
+            }
+        }
+        .onDisappear {
+            let editor = editor
+            Task {
+                await editor.flush()
+            }
+        }
+        .alert(
+            "Something went wrong",
+            isPresented: Binding(
+                get: { editor.actionFailure != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        editor.actionFailure = nil
+                    }
+                }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(editor.actionFailure ?? "")
+        }
+    }
+
+    private func page(for detail: ObjectDetail) -> some View {
+        @Bindable var editor = editor
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if editor.hasConflict {
+                    ConflictBanner(editor: editor)
+                        .padding(.bottom, 18)
+                }
+                HStack(spacing: 8) {
+                    TypeGlyph(type: detail.objectType, size: 20)
+                    Text(detail.objectType.singularTitle)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(detail.objectType.tint)
+                }
+                .padding(.bottom, 10)
+                TextField("Title", text: $editor.title, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 28, weight: .bold))
+                    .focused($titleIsFocused)
+                    .onSubmit {
+                        titleIsFocused = false
+                    }
+                    .padding(.bottom, 18)
+                PropertyListView(editor: editor)
+                Divider()
+                    .padding(.vertical, 18)
+                MarkdownEditor(
+                    text: $editor.bodyText,
+                    linkSuggestions: { [model] query in
+                        await model.linkSuggestions(for: query)
+                    },
+                    onOpenLink: { target in
+                        Task {
+                            await editor.flush()
+                            await model.openLink(target: target)
+                        }
+                    }
+                )
+                .frame(minHeight: 160, alignment: .top)
+                BacklinksPanel(editor: editor, detail: detail)
+                    .padding(.top, 28)
+            }
+            .padding(.horizontal, Metrics.pagePadding)
+            .padding(.vertical, 28)
+            .frame(maxWidth: Metrics.pageWidth + Metrics.pagePadding * 2, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .background(.background)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button("Show in Finder") {
+                        let path = model.client?.workspace.absolutePath(relative: detail.path) ?? ""
+                        NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "")
+                    }
+                    Button("Copy Link") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString("[[\(detail.title)]]", forType: .string)
+                    }
+                    Divider()
+                    Button("Move to Trash", role: .destructive) {
+                        Task {
+                            await model.trashObject(id: detail.id)
+                        }
+                    }
+                } label: {
+                    Label("More", systemImage: "ellipsis.circle")
+                }
+            }
+        }
+    }
+}
+
+struct ConflictBanner: View {
+    let editor: ObjectEditorModel
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("This object was changed elsewhere")
+                    .font(.callout.weight(.semibold))
+                Text("Another program saved a different version while you were editing.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Use Their Version") {
+                Task {
+                    await editor.useOtherVersion()
+                }
+            }
+            Button("Keep Mine") {
+                Task {
+                    await editor.keepMyVersion()
+                }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(12)
+        .background(
+            Color.orange.opacity(0.1),
+            in: RoundedRectangle(cornerRadius: Metrics.cornerMedium, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Metrics.cornerMedium, style: .continuous)
+                .strokeBorder(Color.orange.opacity(0.25), lineWidth: 1)
+        )
+    }
+}
