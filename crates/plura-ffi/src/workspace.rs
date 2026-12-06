@@ -1,0 +1,256 @@
+use std::sync::{Arc, OnceLock};
+
+use plura_core as core;
+use plura_core::arxiv::HttpArxivSource;
+
+use crate::board::{BoardDocument, BoardEdge, BoardNode, document_from, merged_canvas};
+use crate::error::PluraOutcome;
+use crate::types::{
+    BoardSummary, ImportOutcome, Language, ListQuery, ObjectDetail, ObjectDraft, ObjectPage,
+    ObjectPatch, ObjectType, RelationType, SearchHit, Suggestion, TagCount, TrashEntry,
+    VaultChange, VaultCounts,
+};
+
+#[uniffi::export(foreign)]
+pub trait VaultObserver: Send + Sync {
+    fn vault_changed(&self, changes: Vec<VaultChange>);
+}
+
+struct ObserverBridge {
+    observer: Arc<dyn VaultObserver>,
+}
+
+impl core::VaultObserver for ObserverBridge {
+    fn vault_changed(&self, changes: &[core::VaultChange]) {
+        self.observer
+            .vault_changed(changes.iter().cloned().map(Into::into).collect());
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct Workspace {
+    inner: Arc<core::Workspace>,
+    arxiv: OnceLock<HttpArxivSource>,
+}
+
+impl Workspace {
+    fn arxiv_source(&self) -> PluraOutcome<&HttpArxivSource> {
+        if let Some(source) = self.arxiv.get() {
+            return Ok(source);
+        }
+        let created = HttpArxivSource::new()?;
+        Ok(self.arxiv.get_or_init(|| created))
+    }
+
+    fn document(&self, path: String) -> PluraOutcome<BoardDocument> {
+        let (path, canvas, revision) = self.inner.read_board(&path)?;
+        Ok(document_from(&self.inner, path, &canvas, revision))
+    }
+}
+
+#[uniffi::export]
+impl Workspace {
+    #[uniffi::constructor]
+    pub fn open(path: String, language: Language) -> PluraOutcome<Arc<Self>> {
+        let inner = core::Workspace::open(path, language.into())?;
+        Ok(Arc::new(Self {
+            inner,
+            arxiv: OnceLock::new(),
+        }))
+    }
+
+    pub fn root_path(&self) -> String {
+        self.inner.root().display().to_string()
+    }
+
+    pub fn absolute_path(&self, relative: String) -> String {
+        self.inner.absolute_path(&relative).display().to_string()
+    }
+
+    pub fn subscribe(&self, observer: Arc<dyn VaultObserver>) {
+        self.inner.subscribe(Arc::new(ObserverBridge { observer }));
+    }
+
+    pub fn unsubscribe_all(&self) {
+        self.inner.unsubscribe_all();
+    }
+
+    pub fn start_watching(&self) -> PluraOutcome<()> {
+        Ok(self.inner.start_watching()?)
+    }
+
+    pub fn stop_watching(&self) {
+        self.inner.stop_watching();
+    }
+
+    pub fn refresh(&self) -> PluraOutcome<()> {
+        Ok(self.inner.refresh()?)
+    }
+
+    pub fn rebuild_index(&self) -> PluraOutcome<VaultCounts> {
+        self.inner.rebuild_index()?;
+        self.counts()
+    }
+
+    pub fn counts(&self) -> PluraOutcome<VaultCounts> {
+        let counts = self.inner.counts()?;
+        let trashed = self.inner.list_trash()?.len() as u64;
+        Ok(VaultCounts {
+            papers: counts.papers,
+            concepts: counts.concepts,
+            ideas: counts.ideas,
+            directions: counts.directions,
+            boards: counts.boards,
+            trashed,
+        })
+    }
+
+    pub fn list_objects(&self, query: ListQuery) -> PluraOutcome<ObjectPage> {
+        Ok(self.inner.list_objects(&query.into())?.into())
+    }
+
+    pub fn search(
+        &self,
+        text: String,
+        object_types: Vec<ObjectType>,
+        limit: u32,
+    ) -> PluraOutcome<Vec<SearchHit>> {
+        let object_types: Vec<core::ObjectType> =
+            object_types.into_iter().map(Into::into).collect();
+        let hits = self.inner.search(&text, &object_types, limit)?;
+        Ok(hits.into_iter().map(Into::into).collect())
+    }
+
+    pub fn suggest(&self, text: String, limit: u32) -> PluraOutcome<Vec<Suggestion>> {
+        let suggestions = self.inner.suggest(&text, limit)?;
+        Ok(suggestions.into_iter().map(Into::into).collect())
+    }
+
+    pub fn list_tags(&self) -> PluraOutcome<Vec<TagCount>> {
+        let tags = self.inner.list_tags()?;
+        Ok(tags
+            .into_iter()
+            .map(|tag| TagCount {
+                tag: tag.tag,
+                count: tag.count,
+            })
+            .collect())
+    }
+
+    pub fn get_object(&self, id: String) -> PluraOutcome<ObjectDetail> {
+        Ok(self.inner.get_object(&id)?.into())
+    }
+
+    pub fn create_object(&self, draft: ObjectDraft) -> PluraOutcome<ObjectDetail> {
+        Ok(self.inner.create_object(draft.into())?.into())
+    }
+
+    pub fn update_object(
+        &self,
+        id: String,
+        patch: ObjectPatch,
+        expected_revision: String,
+    ) -> PluraOutcome<ObjectDetail> {
+        Ok(self
+            .inner
+            .update_object(&id, patch.into(), &expected_revision)?
+            .into())
+    }
+
+    pub fn link_objects(
+        &self,
+        source_id: String,
+        target_id: String,
+        relation_type: RelationType,
+    ) -> PluraOutcome<ObjectDetail> {
+        Ok(self
+            .inner
+            .link_objects(&source_id, &target_id, relation_type.into())?
+            .into())
+    }
+
+    pub fn unlink_objects(
+        &self,
+        source_id: String,
+        target_id: String,
+        relation_type: Option<RelationType>,
+    ) -> PluraOutcome<ObjectDetail> {
+        Ok(self
+            .inner
+            .unlink_objects(&source_id, &target_id, relation_type.map(Into::into))?
+            .into())
+    }
+
+    pub fn trash_object(&self, id: String) -> PluraOutcome<TrashEntry> {
+        Ok(self.inner.trash_object(&id)?.into())
+    }
+
+    pub fn restore_object(&self, id: String) -> PluraOutcome<ObjectDetail> {
+        Ok(self.inner.restore_object(&id)?.into())
+    }
+
+    pub fn list_trash(&self) -> PluraOutcome<Vec<TrashEntry>> {
+        let entries = self.inner.list_trash()?;
+        Ok(entries.into_iter().map(Into::into).collect())
+    }
+
+    pub fn restore_trash_entry(&self, trash_path: String) -> PluraOutcome<String> {
+        Ok(self.inner.restore_trash_entry(&trash_path)?)
+    }
+
+    pub fn delete_trash_entry(&self, trash_path: String) -> PluraOutcome<()> {
+        Ok(self.inner.delete_trash_entry(&trash_path)?)
+    }
+
+    pub fn empty_trash(&self) -> PluraOutcome<u64> {
+        Ok(self.inner.empty_trash()? as u64)
+    }
+
+    pub fn list_boards(&self) -> PluraOutcome<Vec<BoardSummary>> {
+        let boards = self.inner.list_boards()?;
+        Ok(boards.into_iter().map(Into::into).collect())
+    }
+
+    pub fn read_board(&self, board: String) -> PluraOutcome<BoardDocument> {
+        self.document(board)
+    }
+
+    pub fn save_board(
+        &self,
+        board: String,
+        nodes: Vec<BoardNode>,
+        edges: Vec<BoardEdge>,
+        expected_revision: String,
+    ) -> PluraOutcome<BoardDocument> {
+        let (path, current, _) = self.inner.read_board(&board)?;
+        let canvas = merged_canvas(&current, nodes, edges);
+        let revision = self.inner.save_board(&path, &canvas, &expected_revision)?;
+        Ok(document_from(&self.inner, path, &canvas, revision))
+    }
+
+    pub fn create_board(&self, name: String, sections: Vec<String>) -> PluraOutcome<BoardDocument> {
+        let view = self.inner.create_board(&name, &sections)?;
+        self.document(view.path)
+    }
+
+    pub fn rename_board(&self, board: String, name: String) -> PluraOutcome<BoardDocument> {
+        let view = self.inner.rename_board(&board, &name)?;
+        self.document(view.path)
+    }
+
+    pub fn trash_board(&self, board: String) -> PluraOutcome<TrashEntry> {
+        Ok(self.inner.trash_board(&board)?.into())
+    }
+
+    pub fn import_arxiv(&self, reference: String) -> PluraOutcome<ImportOutcome> {
+        let outcome = self.inner.import_arxiv(self.arxiv_source()?, &reference)?;
+        Ok(ImportOutcome {
+            created: outcome.created,
+            object: outcome.object.into(),
+        })
+    }
+
+    pub fn download_pdf(&self, id: String) -> PluraOutcome<ObjectDetail> {
+        Ok(self.inner.download_pdf(self.arxiv_source()?, &id)?.into())
+    }
+}

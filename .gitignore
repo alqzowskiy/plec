@@ -7,3 +7,4 @@ apps/macos/*.xcodeproj/
 DerivedData/
 xcuserdata/
 dist/
+apps/macos/Helpers/

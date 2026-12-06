@@ -38,6 +38,20 @@ jobs:
         if: runner.os != 'Windows'
         run: cargo test --release --locked --package plura-core --test performance
 
+  macos-app:
+    name: macOS app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build Plura.app
+        run: scripts/build-macos.sh
+
   no-comments:
     name: No comments
     runs-on: ubuntu-latest

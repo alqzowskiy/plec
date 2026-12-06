@@ -4,6 +4,7 @@ members = [
     "crates/plura-core",
     "crates/plura-mcp",
     "crates/plura-ffi",
+    "crates/uniffi-bindgen",
     "xtask",
 ]
 
@@ -12,6 +13,9 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/alqzowskiy/plura"
+
+[workspace.dependencies]
+uniffi = "=0.32.2"
 
 [profile.release]
 lto = "thin"

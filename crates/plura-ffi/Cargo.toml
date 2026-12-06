@@ -6,5 +6,14 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[lib]
+name = "plura_ffi"
+crate-type = ["lib", "staticlib", "cdylib"]
+
 [dependencies]
 plura-core = { path = "../plura-core" }
+thiserror = "2"
+uniffi = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

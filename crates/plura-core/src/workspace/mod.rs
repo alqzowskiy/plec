@@ -13,7 +13,8 @@ use crate::arxiv::{ArxivSource, attachment_name, parse_arxiv_feed, parse_arxiv_r
 use crate::board::Canvas;
 use crate::error::{PluraError, PluraResult};
 use crate::index::{
-    BoardSummary, Index, ListQuery, ObjectPage, SearchHit, Suggestion, TagCount, VaultCounts,
+    BoardSummary, Index, ListQuery, ObjectPage, ObjectSummary, SearchHit, Suggestion, TagCount,
+    VaultCounts,
 };
 use crate::model::{ObjectType, RelationType};
 use crate::seed::{
@@ -104,6 +105,10 @@ impl Workspace {
 
     pub fn subscribe(&self, observer: Arc<dyn VaultObserver>) {
         lock(&self.observers).push(observer);
+    }
+
+    pub fn unsubscribe_all(&self) {
+        lock(&self.observers).clear();
     }
 
     pub fn start_watching(self: &Arc<Self>) -> PluraResult<()> {
@@ -255,6 +260,17 @@ impl Workspace {
         self.mutate(|inner, changes| {
             inner.unlink_objects(source_id.trim(), target_id.trim(), relation_type, changes)?;
             inner.detail(source_id.trim())
+        })
+    }
+
+    pub fn object_summary(&self, id: &str) -> PluraResult<Option<ObjectSummary>> {
+        self.read(|inner| inner.index.summary(id.trim()))
+    }
+
+    pub fn object_summary_at(&self, path: &str) -> PluraResult<Option<ObjectSummary>> {
+        self.read(|inner| match inner.index.locate_at(path)? {
+            Some(located) => inner.index.summary(&located.id),
+            None => Ok(None),
         })
     }
 

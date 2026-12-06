@@ -1,13 +1,20 @@
-pub fn core_version() -> String {
-    plura_core::version().to_owned()
-}
+mod board;
+mod error;
+mod functions;
+mod types;
+mod workspace;
 
-#[cfg(test)]
-mod tests {
-    use super::core_version;
+pub use board::{
+    BoardCard, BoardDocument, BoardEdge, BoardMetrics, BoardNode, BoardNodeKind, board_metrics,
+    new_board_element_id,
+};
+pub use error::{PluraFailure, PluraOutcome};
+pub use functions::{
+    apply_claude_connection, claude_configuration_snippet, claude_connection_status, core_version,
+    default_vault_path, field_specs, plan_claude_connection, save_vault_path, saved_vault_path,
+    system_language,
+};
+pub use types::*;
+pub use workspace::{VaultObserver, Workspace};
 
-    #[test]
-    fn core_version_matches_core() {
-        assert_eq!(core_version(), plura_core::version());
-    }
-}
+uniffi::setup_scaffolding!();
