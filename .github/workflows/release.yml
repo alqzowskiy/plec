@@ -1,0 +1,109 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos:
+    name: macOS app and server
+    runs-on: macos-latest
+    env:
+      APPLE_DEVELOPER_ID: ${{ secrets.APPLE_DEVELOPER_ID }}
+      APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build Plura.app
+        run: scripts/build-macos.sh
+      - name: Sign and notarize
+        if: env.APPLE_DEVELOPER_ID != ''
+        run: scripts/notarize-macos.sh dist/Plura.app
+      - name: Package
+        run: |
+          mkdir -p packages
+          ditto -c -k --keepParent dist/Plura.app packages/Plura-macos-universal.zip
+          tar -czf packages/plura-mcp-macos-universal.tar.gz -C apps/macos/build/universal plura-mcp
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-macos
+          path: packages/*
+          if-no-files-found: error
+
+  server:
+    name: Server (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - name: windows-arm64
+            os: windows-latest
+            target: aarch64-pc-windows-msvc
+          - name: linux-x86_64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build plura-mcp
+        run: cargo build --release --locked --target ${{ matrix.target }} --package plura-mcp
+      - name: Package for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path packages | Out-Null
+          Compress-Archive -Path "target/${{ matrix.target }}/release/plura-mcp.exe" -DestinationPath "packages/plura-mcp-${{ matrix.name }}.zip"
+      - name: Package for Linux
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p packages
+          tar -czf "packages/plura-mcp-${{ matrix.name }}.tar.gz" -C "target/${{ matrix.target }}/release" plura-mcp
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.name }}
+          path: packages/*
+          if-no-files-found: error
+
+  publish:
+    name: Draft release
+    needs: [macos, server]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: packages
+          pattern: packages-*
+          merge-multiple: true
+      - name: Checksums
+        working-directory: packages
+        run: sha256sum * > checksums.txt
+      - uses: softprops/action-gh-release@v3
+        with:
+          draft: true
+          generate_release_notes: true
+          files: packages/*

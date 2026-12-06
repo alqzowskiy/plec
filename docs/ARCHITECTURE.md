@@ -1,0 +1,159 @@
+# Architecture
+
+Plura is a small Rust core with thin shells around it. The core owns every rule about the data. The macOS app and the MCP server call it and add nothing of their own, which is what lets a second native interface be built without touching the logic.
+
+```
+┌────────────────────┐   ┌────────────────────┐   ┌──────────────────────┐
+│  Plura.app (Swift) │   │  plura-mcp (Rust)  │   │  Obsidian, editors,  │
+│  SwiftUI + AppKit  │   │  MCP over stdio    │   │  git, sync clients   │
+└─────────┬──────────┘   └─────────┬──────────┘   └──────────┬───────────┘
+          │ UniFFI                 │ direct                  │ files
+┌─────────▼──────────┐             │                         │
+│  plura-ffi (Rust)  │             │                         │
+└─────────┬──────────┘             │                         │
+          │                        │                         │
+┌─────────▼────────────────────────▼──────────┐              │
+│              plura-core (Rust)              │              │
+│  format · index · search · links · boards   │              │
+└─────────┬───────────────────────────────────┘              │
+          │ reads and writes                                 │
+┌─────────▼──────────────────────────────────────────────────▼───────────┐
+│  Vault folder: Markdown files, JSON Canvas files, .plura/index.sqlite  │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+## Principles
+
+- **Files are the source of truth.** Objects are Markdown with YAML frontmatter and boards are JSON Canvas. The SQLite index is a cache that is rebuilt from the files. See [DATA_FORMAT.md](DATA_FORMAT.md).
+- **Local-first.** No account, no cloud, no telemetry. The network is used only for arXiv.
+- **No AI inside.** Claude and other clients connect from outside through MCP. See [MCP.md](MCP.md).
+- **Logic lives in the core.** Anything both the app and the server need is written once, in Rust, with tests that run on macOS, Windows and Linux.
+- **No comments in code.** Names carry the meaning and explanations live in this folder. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Repository
+
+| Path | Role |
+|---|---|
+| `crates/plura-core` | The library everything else is built on |
+| `crates/plura-mcp` | MCP server executable |
+| `crates/plura-ffi` | UniFFI layer that exposes the core to Swift and C# |
+| `crates/uniffi-bindgen` | Generates the bindings, so no global tool is needed |
+| `apps/macos` | The macOS app |
+| `apps/windows` | Placeholder with a pointer to the plan in [WINDOWS.md](WINDOWS.md) |
+| `xtask` | Repository automation, currently the no-comments check |
+| `scripts` | Build and test entry points |
+
+## plura-core
+
+| Module | Responsibility |
+|---|---|
+| `model`, `schema` | Object types, relations, field values, and the table of fields each type has. The interface builds its property editor from this table. |
+| `frontmatter` | Splitting a file into YAML and body, lenient reading, canonical writing that keeps unknown keys. |
+| `vault` | Folder layout, file names from titles, atomic writes, content revisions, scanning. |
+| `links` | Finding `[[wikilinks]]` with a real Markdown parser, rewriting them on rename, plain-text previews. |
+| `index` | SQLite schema, full-text search (FTS5), lists with filters and sorting, name resolution, backlinks, tags, boards. |
+| `board` | The JSON Canvas model, validation, free-slot placement inside sections, arrows, moving sections with their cards. |
+| `seed` | Starter data in English and Russian. |
+| `arxiv` | Parsing links and identifiers, reading the arXiv Atom feed, downloading PDF files. |
+| `watch` | File watching with batching. |
+| `workspace` | The facade. Opens a vault and exposes every operation. |
+| `settings` | Location of the chosen vault, shared by the app and the server. |
+| `claude_desktop` | Finding the Claude Desktop configuration, planning a change as a diff, applying it with a backup. |
+
+### Workspace
+
+`Workspace` is what callers hold. It keeps one mutex around the index and an in-memory map of every file it has seen, with its revision. All operations go through that lock, so a multi-step change such as a rename can not interleave with a reindex.
+
+A write goes like this:
+
+1. Read the current file and compare its revision with the one the caller expects.
+2. Apply the change in memory.
+3. Write the file atomically.
+4. Update the index and the in-memory map.
+5. Release the lock and notify observers.
+
+Reads that return a whole object go to the file, not to the index. This keeps optimistic locking correct even when the index is momentarily behind.
+
+### Keeping several processes in step
+
+The app, the MCP server and any other program may write to the vault at the same time.
+
+- Every Plura process watches the vault folder. File events are batched for about a tenth of a second and then reconciled: for each changed path the file is read, its revision is compared with what this process last saw, and only a real difference is indexed and reported.
+- The comparison is made against the in-memory map and not against the shared index. Otherwise a change made by the server would already be in the index by the time the app looks, and the app would conclude that nothing happened.
+- The index runs in write-ahead mode with a busy timeout, and every index update is idempotent, so two processes indexing the same file do no harm.
+- Folder-level events, such as a folder being renamed or a branch being checked out, trigger a full reconcile, which compares file stamps and touches only what differs.
+
+A change made through Claude shows up in the open window in well under a second without a restart. `crates/plura-core/tests/concurrency.rs` covers this with two workspaces on one folder.
+
+### Identity
+
+An object is found by its `id`, never by its path. Links in text are found by name. Renaming therefore has three effects, all handled in one operation: the file is renamed, links and `directions` lists that pointed to the old name are rewritten, and board cards are repointed.
+
+Files created by other tools have no `id` yet. They are indexed under an identifier derived from their path and are left untouched until Plura needs to write to them or refer to them, at which point the frontmatter is added.
+
+### Performance
+
+With 10 000 objects on an Apple silicon laptop, a cold index takes about 1.3 seconds, reopening takes about 20 milliseconds, and searches and list pages return in a few milliseconds. `crates/plura-core/tests/performance.rs` enforces a budget of 10 seconds and 100 milliseconds in release mode.
+
+## plura-mcp
+
+A thin adapter built on the official Rust MCP SDK. Each tool parses its arguments, runs one core call on a blocking thread and renders the result as compact JSON. Core errors become tool errors with a stable `code`. The server holds a `Workspace` with its own watcher, so it sees edits made by the app or by other programs while a session is open.
+
+## plura-ffi
+
+The core is exposed to native interfaces through [UniFFI](https://mozilla.github.io/uniffi-rs/) with procedural macros, without an interface definition file.
+
+- The API is one object, `Workspace`, plus records, enums and a few free functions. It contains nothing specific to Swift, so C# bindings can be generated from the same crate.
+- Calls are synchronous. The interface runs them off its main thread.
+- Change notifications arrive through one foreign-implemented trait, `VaultObserver`, called from a background thread.
+- Boards cross the boundary as plain lists of nodes and edges. On save the layer merges them into the existing file so that keys written by other applications survive.
+- UniFFI is pinned to the newest version that the C# generator supports.
+
+## macOS app
+
+SwiftUI, with AppKit where SwiftUI is not enough: the canvas and the Markdown editor.
+
+| Folder | Contents |
+|---|---|
+| `App` | Scenes, menu commands, the root model |
+| `Core` | Access to the Rust core, change relay, drag payload |
+| `Sidebar`, `List`, `Detail` | The three columns |
+| `Editor` | Markdown editor with live rendering and link completion |
+| `Canvas`, `Board` | The board canvas and the screen that hosts it |
+| `QuickOpen`, `Import`, `Trash`, `Settings` | The remaining screens |
+| `Theme`, `Shared` | Colors, metrics and small reusable views |
+
+State lives in observable models on the main actor. `AppModel` owns the open vault and the navigation state. Each screen has a small model of its own that loads through `VaultClient`, which hops to a background task for every core call.
+
+The core reports changes through `VaultChangeRelay`, which turns the callback into an async stream. `AppModel` consumes it on the main actor and bumps version counters, and views reload when the counter they depend on changes.
+
+Editing is saved automatically. Field and body edits are debounced, the title is saved when editing ends because it renames the file. Every save carries the revision the editor last read. If another program changed the file in the meantime, the editor reloads when it has no unsaved edits and otherwise shows both choices to the user.
+
+The generated Swift bindings are compiled into a separate static library target, `PluraCore`. This keeps the strict concurrency settings of the app from being applied to generated code.
+
+### Build
+
+`scripts/build-macos.sh` does everything:
+
+1. builds `plura-ffi` and `plura-mcp` for arm64 and x86_64 and merges them with `lipo`;
+2. generates the Swift bindings into `apps/macos/Generated`;
+3. packs the static library and its header into `PluraFFI.xcframework`;
+4. generates the Xcode project with XcodeGen and builds the app;
+5. places the universal `plura-mcp` at `Plura.app/Contents/Helpers/plura-mcp` and copies the app to `dist/`.
+
+Generated files are copied only when their content changed, so a change to Rust code that does not alter the API does not recompile Swift.
+
+`scripts/test-macos.sh` runs the Swift tests. They include window snapshot tests that render the main screens in light and dark appearance.
+
+## Tests
+
+| Where | What |
+|---|---|
+| `plura-core` unit tests | Frontmatter round trips, link parsing, file naming, index queries, canvas operations, arXiv parsing, Claude Desktop configuration changes |
+| `plura-core/tests/workspace.rs` | End-to-end behavior of the facade on a temporary vault, starter data, JSON Canvas validity |
+| `plura-core/tests/concurrency.rs` | External edits, two processes on one vault, revision conflicts |
+| `plura-core/tests/performance.rs` | Timing budgets on 10 000 objects |
+| `plura-mcp/tests/stdio.rs` | A real server process driven over stdio through a full session |
+| `plura-ffi/tests/api.rs` | The binding layer, including board merging |
+| `apps/macos/Tests` | Interface logic and window snapshots |
+| `xtask` | The comment scanner |
