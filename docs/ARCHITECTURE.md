@@ -124,6 +124,7 @@ SwiftUI, with AppKit where SwiftUI is not enough: the canvas and the Markdown ed
 | `Canvas`, `Board` | The board canvas and the screen that hosts it |
 | `QuickOpen`, `Import`, `Trash`, `Settings` | The remaining screens |
 | `Updates`, `WhatsNew`, `Onboarding` | Update check and installation, release notes, the welcome tour |
+| `Home` | The home page of a space and the graph of connections |
 | `Theme`, `Shared` | Colors, metrics and small reusable views |
 
 State lives in observable models on the main actor. `AppModel` owns the open vault and the navigation state. Each screen has a small model of its own that loads through `VaultClient`, which hops to a background task for every core call.
@@ -147,6 +148,12 @@ The generated Swift bindings are compiled into a separate static library target,
 Generated files are copied only when their content changed, so a change to Rust code that does not alter the API does not recompile Swift.
 
 `scripts/test-macos.sh` runs the Swift tests. They include window snapshot tests that render the main screens in light and dark appearance.
+
+### Spaces and the graph
+
+A space is simply a vault folder. The list of known spaces and the current one are kept in the shared settings file, next to the chosen vault path, so the MCP server follows the app when it is started without `--vault`. A new space starts empty; only the very first vault gets the starter data.
+
+The graph on the home page comes from one core call that returns every object with its degree and every connection: links in text, typed relations and direction membership. For large vaults it returns the most connected objects up to a limit. The layout is a force-directed simulation computed off the main thread and drawn with a SwiftUI canvas.
 
 ### Updates
 

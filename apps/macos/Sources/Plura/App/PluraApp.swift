@@ -79,6 +79,9 @@ struct PluraCommands: Commands {
                 }
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New Space…") {
+                model.isNewSpacePresented = true
+            }
             Divider()
             Button("Import from arXiv…") {
                 model.isArxivImportPresented = true
@@ -111,6 +114,11 @@ struct PluraCommands: Commands {
             }
             .keyboardShortcut("k", modifiers: .command)
             Divider()
+            Button("Home") {
+                model.selection = .home
+                model.selectedObjectID = nil
+            }
+            .keyboardShortcut("0", modifiers: .command)
             ForEach(Array(ObjectType.displayOrder.enumerated()), id: \.element) { index, type in
                 Button(type.pluralTitle) {
                     model.select(type: type)

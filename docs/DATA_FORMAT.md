@@ -24,6 +24,8 @@ The default location is `~/Documents/Plura` on macOS and `%USERPROFILE%\Document
 
 Subfolders inside the four object folders are allowed. The type of a file without a `type` key comes from its top-level folder. Files and folders whose name starts with a dot are ignored.
 
+You can have several vaults. The app calls them spaces and lets you switch between them; each one is an independent folder with this layout, and nothing is shared between them.
+
 Everything under `.plura/` is owned by Plura. `index.sqlite` is a cache that can be deleted at any time and is rebuilt from the files. `config.json` holds the format version.
 
 ## Objects

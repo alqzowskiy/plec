@@ -248,6 +248,39 @@ fn existing_folder_is_indexed_without_seeding_or_rewriting() {
 }
 
 #[test]
+fn a_new_space_can_start_without_starter_data() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let root = directory.path().join("Side project");
+    let workspace =
+        Workspace::open_with_starter_data(&root, Language::English, false).expect("open");
+    let counts = workspace.counts().expect("counts");
+    assert_eq!(
+        (
+            counts.papers,
+            counts.concepts,
+            counts.ideas,
+            counts.directions,
+            counts.boards
+        ),
+        (0, 0, 0, 0, 0)
+    );
+    for folder in [
+        "Papers",
+        "Concepts",
+        "Ideas",
+        "Directions",
+        "Boards",
+        "Attachments",
+    ] {
+        assert!(root.join(folder).is_dir(), "{folder}");
+    }
+    drop(workspace);
+    let reopened = Workspace::open(&root, Language::English).expect("reopen");
+    assert_eq!(reopened.counts().expect("counts").directions, 0);
+    assert!(reopened.graph(0).expect("graph").nodes.is_empty());
+}
+
+#[test]
 fn objects_are_created_read_and_updated_with_revisions() {
     let (_directory, workspace) = open_vault(Language::English);
     let mut draft = ObjectDraft::titled(ObjectType::Paper, "  Mode collapse:   a survey ");

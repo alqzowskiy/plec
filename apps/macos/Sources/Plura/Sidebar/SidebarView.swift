@@ -10,6 +10,12 @@ struct SidebarView: View {
         @Bindable var model = model
         List(selection: $model.selection) {
             Section {
+                SpaceSwitcher()
+                    .selectionDisabled()
+                Label("Home", systemImage: "house")
+                    .tag(SidebarSelection.home)
+            }
+            Section {
                 ForEach(ObjectType.displayOrder, id: \.self) { type in
                     Label {
                         Text(type.pluralTitle)

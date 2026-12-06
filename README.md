@@ -16,6 +16,8 @@ There is no AI inside the app. Plura ships an MCP server instead, so Claude or a
 
 - **Four kinds of objects.** Papers, concepts, ideas and directions, each with the fields that matter for it, plus tags and typed relations: relates to, supports, contradicts, builds on, part of.
 - **Links that work everywhere.** Type `[[` to link to anything. Backlinks appear on their own, and renaming an object rewrites the links that point to it.
+- **Spaces.** Keep each project in its own space, a separate folder with its own objects and boards, and switch between them from the sidebar.
+- **Home and graph.** Every space opens on a home page with its numbers, recent changes and a graph of how its objects connect, like the graph view in Obsidian.
 - **Boards.** An infinite canvas with cards, text notes, sections and labeled arrows. Drag objects in from any list.
 - **arXiv import.** Paste a link and get the title, authors, year and abstract. Importing the same paper twice opens the one you have.
 - **Fast search.** Full-text search across everything, and quick open with ⌘K.

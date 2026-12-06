@@ -55,6 +55,9 @@ struct RootView: View {
                 model.isOnboardingPresented = false
             }
         }
+        .sheet(isPresented: $model.isNewSpacePresented) {
+            NewSpaceSheet()
+        }
         .sheet(isPresented: $updates.isSheetPresented) {
             UpdateSheet(updates: updates)
         }
@@ -93,6 +96,12 @@ struct MainSplitView: View {
             } detail: {
                 BoardScreen(path: path, client: client)
                     .id(path)
+            }
+        } else if model.selection == .home || model.selection == nil {
+            NavigationSplitView {
+                SidebarView()
+            } detail: {
+                HomeScreen()
             }
         } else {
             NavigationSplitView {

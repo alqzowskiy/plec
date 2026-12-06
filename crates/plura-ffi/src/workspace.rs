@@ -6,9 +6,9 @@ use plura_core::arxiv::HttpArxivSource;
 use crate::board::{BoardDocument, BoardEdge, BoardNode, document_from, merged_canvas};
 use crate::error::PluraOutcome;
 use crate::types::{
-    BoardSummary, ImportOutcome, Language, ListQuery, ObjectDetail, ObjectDraft, ObjectPage,
-    ObjectPatch, ObjectRef, ObjectType, RelationType, SearchHit, Suggestion, TagCount, TrashEntry,
-    VaultChange, VaultCounts,
+    BoardSummary, GraphData, GraphEdge, GraphNode, ImportOutcome, Language, ListQuery,
+    ObjectDetail, ObjectDraft, ObjectPage, ObjectPatch, ObjectRef, ObjectType, RelationType,
+    SearchHit, Suggestion, TagCount, TrashEntry, VaultChange, VaultCounts,
 };
 
 #[uniffi::export(foreign)]
@@ -51,8 +51,13 @@ impl Workspace {
 #[uniffi::export]
 impl Workspace {
     #[uniffi::constructor]
-    pub fn open(path: String, language: Language) -> PluraOutcome<Arc<Self>> {
-        let inner = core::Workspace::open(path, language.into())?;
+    pub fn open(
+        path: String,
+        language: Language,
+        seeds_starter_data: bool,
+    ) -> PluraOutcome<Arc<Self>> {
+        let inner =
+            core::Workspace::open_with_starter_data(path, language.into(), seeds_starter_data)?;
         Ok(Arc::new(Self {
             inner,
             arxiv: OnceLock::new(),
@@ -128,6 +133,32 @@ impl Workspace {
 
     pub fn resolve_link(&self, target: String) -> PluraOutcome<Option<ObjectRef>> {
         Ok(self.inner.resolve_link(&target)?.map(Into::into))
+    }
+
+    pub fn graph(&self, node_limit: u32) -> PluraOutcome<GraphData> {
+        let graph = self.inner.graph(node_limit)?;
+        Ok(GraphData {
+            nodes: graph
+                .nodes
+                .into_iter()
+                .map(|node| GraphNode {
+                    id: node.id,
+                    object_type: node.object_type.into(),
+                    title: node.title,
+                    degree: node.degree,
+                })
+                .collect(),
+            edges: graph
+                .edges
+                .into_iter()
+                .map(|edge| GraphEdge {
+                    source: edge.source,
+                    target: edge.target,
+                    kind: edge.kind,
+                })
+                .collect(),
+            total_nodes: graph.total_nodes,
+        })
     }
 
     pub fn list_tags(&self) -> PluraOutcome<Vec<TagCount>> {

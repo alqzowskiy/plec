@@ -21,6 +21,16 @@
         }
       }
     },
+    "A space is a separate folder with its own papers, concepts, ideas and boards. Use one per project.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространство: отдельная папка со своими статьями, понятиями, идеями и досками. Заведите по одному на каждый проект."
+          }
+        }
+      }
+    },
     "A workspace for your research. Everything you add is saved as plain files in a folder you own, so it also opens in Obsidian and syncs with any service you like.": {
       "localizations": {
         "ru": {
@@ -51,12 +61,32 @@
         }
       }
     },
+    "Add Existing Folder…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить существующую папку…"
+          }
+        }
+      }
+    },
     "Add Relation": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Добавить связь"
+          }
+        }
+      }
+    },
+    "Add a few objects and link them with [[double brackets]]. Their connections will show up here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте несколько объектов и свяжите их через [[двойные скобки]]. Здесь появятся их связи."
           }
         }
       }
@@ -281,16 +311,6 @@
         }
       }
     },
-    "Choose…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выбрать…"
-          }
-        }
-      }
-    },
     "Claude Desktop": {
       "localizations": {
         "ru": {
@@ -447,6 +467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скопировать ссылку"
+          }
+        }
+      }
+    },
+    "Create": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать"
           }
         }
       }
@@ -691,6 +721,16 @@
         }
       }
     },
+    "Fit Graph": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать весь граф"
+          }
+        }
+      }
+    },
     "Fixed": {
       "localizations": {
         "ru": {
@@ -707,6 +747,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Папка"
+          }
+        }
+      }
+    },
+    "Folder is missing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка не найдена"
           }
         }
       }
@@ -757,6 +807,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Переход"
+          }
+        }
+      }
+    },
+    "Graph": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Граф"
+          }
+        }
+      }
+    },
+    "Graph of %lld objects and %lld links": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Граф: объектов %lld, связей %lld"
+          }
+        }
+      }
+    },
+    "Home": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Главная"
           }
         }
       }
@@ -1081,6 +1161,26 @@
         }
       }
     },
+    "New Space": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое пространство"
+          }
+        }
+      }
+    },
+    "New Space…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое пространство…"
+          }
+        }
+      }
+    },
     "New object": {
       "localizations": {
         "ru": {
@@ -1221,6 +1321,16 @@
         }
       }
     },
+    "Nothing to connect yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связывать пока нечего"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "ru": {
@@ -1241,6 +1351,16 @@
         }
       }
     },
+    "Objects you add or edit appear here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появляются объекты, которые вы добавляете или меняете."
+          }
+        }
+      }
+    },
     "Objects: %lld, boards: %lld": {
       "localizations": {
         "ru": {
@@ -1257,6 +1377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "На досках"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть"
           }
         }
       }
@@ -1531,6 +1661,16 @@
         }
       }
     },
+    "Recently changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недавно изменённые"
+          }
+        }
+      }
+    },
     "Relates to": {
       "localizations": {
         "ru": {
@@ -1597,6 +1737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Убрать связь"
+          }
+        }
+      }
+    },
+    "Remove from List": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать из списка"
           }
         }
       }
@@ -1701,6 +1851,16 @@
         }
       }
     },
+    "Showing the %lld most connected of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показаны %lld самых связанных из %lld"
+          }
+        }
+      }
+    },
     "Skip": {
       "localizations": {
         "ru": {
@@ -1717,6 +1877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Что-то пошло не так"
+          }
+        }
+      }
+    },
+    "Spaces": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространства"
           }
         }
       }
@@ -1767,6 +1937,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Поддерживает это"
+          }
+        }
+      }
+    },
+    "Switch Space": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить пространство"
           }
         }
       }
@@ -2041,16 +2221,6 @@
         }
       }
     },
-    "Vault": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Хранилище"
-          }
-        }
-      }
-    },
     "Venue": {
       "localizations": {
         "ru": {
@@ -2177,6 +2347,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "База знаний: папка с обычными файлами Markdown и JSON Canvas. Её можно держать в iCloud Drive, Dropbox или git-репозитории и открывать в Obsidian."
+          }
+        }
+      }
+    },
+    "Zoom In": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увеличить"
+          }
+        }
+      }
+    },
+    "Zoom Out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уменьшить"
           }
         }
       }

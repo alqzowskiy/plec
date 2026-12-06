@@ -18,8 +18,8 @@ pub mod workspace;
 
 pub use error::{PluraError, PluraResult};
 pub use index::{
-    Backlink, BoardRef, BoardSummary, ListQuery, ObjectPage, ObjectSummary, OutgoingLink,
-    SearchHit, SortKey, Suggestion, TagCount, VaultCounts,
+    Backlink, BoardRef, BoardSummary, GraphData, GraphEdge, GraphNode, ListQuery, ObjectPage,
+    ObjectSummary, OutgoingLink, SearchHit, SortKey, Suggestion, TagCount, VaultCounts,
 };
 pub use model::{
     FieldMap, FieldValue, ObjectDocument, ObjectRef, ObjectType, Relation, RelationType,

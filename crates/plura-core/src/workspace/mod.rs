@@ -13,8 +13,8 @@ use crate::arxiv::{ArxivSource, attachment_name, parse_arxiv_feed, parse_arxiv_r
 use crate::board::Canvas;
 use crate::error::{PluraError, PluraResult};
 use crate::index::{
-    BoardSummary, Index, ListQuery, ObjectPage, ObjectSummary, SearchHit, Suggestion, TagCount,
-    VaultCounts,
+    BoardSummary, GraphData, Index, ListQuery, ObjectPage, ObjectSummary, SearchHit, Suggestion,
+    TagCount, VaultCounts,
 };
 use crate::model::{ObjectRef, ObjectType, RelationType};
 use crate::seed::{
@@ -69,6 +69,14 @@ fn resolved_root(root: &Path) -> PathBuf {
 
 impl Workspace {
     pub fn open(root: impl Into<PathBuf>, language: Language) -> PluraResult<Arc<Self>> {
+        Self::open_with_starter_data(root, language, true)
+    }
+
+    pub fn open_with_starter_data(
+        root: impl Into<PathBuf>,
+        language: Language,
+        seeds_starter_data: bool,
+    ) -> PluraResult<Arc<Self>> {
         let root = root.into();
         let is_fresh = is_effectively_empty(&root);
         fs::create_dir_all(&root)?;
@@ -83,7 +91,7 @@ impl Workspace {
         inner.load_known()?;
         let mut unobserved = Vec::new();
         inner.reconcile(None, &mut unobserved)?;
-        if is_fresh {
+        if is_fresh && seeds_starter_data {
             inner.seed(language, &mut unobserved)?;
         }
         Ok(Arc::new(Self {
@@ -293,6 +301,10 @@ impl Workspace {
 
     pub fn suggest(&self, text: &str, limit: u32) -> PluraResult<Vec<Suggestion>> {
         self.read(|inner| inner.index.suggest(text, limit))
+    }
+
+    pub fn graph(&self, node_limit: u32) -> PluraResult<GraphData> {
+        self.read(|inner| inner.index.graph(node_limit))
     }
 
     pub fn list_tags(&self) -> PluraResult<Vec<TagCount>> {

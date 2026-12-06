@@ -15,7 +15,7 @@ final class ObjectListModel {
             query = Self.query(type: type, tag: nil)
         case .tag(let tag):
             query = Self.query(type: nil, tag: tag)
-        case .board, .trash:
+        case .home, .board, .trash:
             items = []
             hasLoaded = true
             return

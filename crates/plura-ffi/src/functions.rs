@@ -6,7 +6,7 @@ use plura_core::clock::now_timestamp;
 use plura_core::settings;
 
 use crate::error::{PluraFailure, PluraOutcome};
-use crate::types::{ConnectionPlan, ConnectionStatus, FieldSpec, Language, ObjectType};
+use crate::types::{ConnectionPlan, ConnectionStatus, FieldSpec, Language, ObjectType, Space};
 
 #[uniffi::export]
 pub fn core_version() -> String {
@@ -43,6 +43,41 @@ pub fn save_vault_path(path: String) -> PluraOutcome<()> {
     let mut current = settings::load_settings();
     current.vault_path = Some(PathBuf::from(path));
     Ok(settings::save_settings(&current)?)
+}
+
+#[uniffi::export]
+pub fn list_spaces() -> Vec<Space> {
+    let current = settings::load_settings();
+    let current_vault = current.current_vault();
+    current
+        .known_spaces()
+        .into_iter()
+        .map(|space| Space {
+            is_current: space.path == current_vault,
+            is_available: space.path.is_dir(),
+            name: space.name,
+            path: space.path.display().to_string(),
+        })
+        .collect()
+}
+
+#[uniffi::export]
+pub fn register_space(name: String, path: String) -> PluraOutcome<()> {
+    let mut current = settings::load_settings();
+    current.register_space(&name, Path::new(&path));
+    Ok(settings::save_settings(&current)?)
+}
+
+#[uniffi::export]
+pub fn forget_space(path: String) -> PluraOutcome<()> {
+    let mut current = settings::load_settings();
+    current.forget_space(Path::new(&path));
+    Ok(settings::save_settings(&current)?)
+}
+
+#[uniffi::export]
+pub fn new_space_folder(name: String) -> String {
+    settings::new_space_folder(&name).display().to_string()
 }
 
 fn claude_config_file() -> PluraOutcome<PathBuf> {

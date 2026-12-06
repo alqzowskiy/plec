@@ -332,6 +332,10 @@ struct WindowSnapshotTests {
         #expect(vault.model.phase == .ready)
         #expect(vault.model.counts.papers == 2)
 
+        #expect(vault.model.selection == .home)
+        try await snapshot("home-light", of: vault, appearance: .aqua)
+        try await snapshot("home-dark", of: vault, appearance: .darkAqua)
+
         vault.model.selection = .objects(.paper)
         vault.model.selectedObjectID = vault.paperID
         try await snapshot("papers-light", of: vault, appearance: .aqua)

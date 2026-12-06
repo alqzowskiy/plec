@@ -552,6 +552,36 @@ impl From<core::VaultChange> for VaultChange {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
+pub struct GraphNode {
+    pub id: String,
+    pub object_type: ObjectType,
+    pub title: String,
+    pub degree: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
+pub struct GraphEdge {
+    pub source: String,
+    pub target: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GraphData {
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    pub total_nodes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
+pub struct Space {
+    pub name: String,
+    pub path: String,
+    pub is_current: bool,
+    pub is_available: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct DiffLine {
     pub kind: DiffKind,

@@ -7,7 +7,7 @@ struct SettingsView: View {
             Tab("General", systemImage: "gearshape") {
                 GeneralSettingsView()
             }
-            Tab("Vault", systemImage: "folder") {
+            Tab("Spaces", systemImage: "square.stack.3d.up") {
                 VaultSettingsView()
             }
             Tab("Agents", systemImage: "cable.connector") {
@@ -71,6 +71,18 @@ struct VaultSettingsView: View {
 
     var body: some View {
         Form {
+            Section("Spaces") {
+                ForEach(model.spaces, id: \.path) { space in
+                    SpaceSettingsRow(space: space)
+                }
+                HStack {
+                    Spacer()
+                    Button("Add Existing Folder…", action: chooseFolder)
+                    Button("New Space…") {
+                        model.isNewSpacePresented = true
+                    }
+                }
+            }
             Section {
                 LabeledContent("Folder") {
                     VStack(alignment: .trailing, spacing: 8) {
@@ -83,7 +95,6 @@ struct VaultSettingsView: View {
                             Button("Show in Finder") {
                                 NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: model.vaultPath)
                             }
-                            Button("Choose…", action: chooseFolder)
                         }
                     }
                 }
@@ -128,7 +139,7 @@ struct VaultSettingsView: View {
         }
         rebuildSummary = nil
         Task {
-            await model.chooseVault(at: folder.path(percentEncoded: false))
+            await model.addExistingSpace(at: folder.path(percentEncoded: false))
         }
     }
 
@@ -147,6 +158,49 @@ struct VaultSettingsView: View {
             }
             isRebuilding = false
         }
+    }
+}
+
+struct SpaceSettingsRow: View {
+    let space: Space
+    @Environment(AppModel.self) private var model
+
+    private var isCurrent: Bool {
+        space.path == model.vaultPath
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: isCurrent ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(isCurrent ? Color.accentColor : Color.secondary.opacity(0.5))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(space.name)
+                Text(space.path)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+            if !space.isAvailable {
+                Text("Folder is missing")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+            if !isCurrent {
+                Button("Open") {
+                    Task {
+                        await model.switchSpace(to: space)
+                    }
+                }
+                Button("Remove from List") {
+                    Task {
+                        await model.forget(space)
+                    }
+                }
+            }
+        }
+        .controlSize(.small)
     }
 }
 

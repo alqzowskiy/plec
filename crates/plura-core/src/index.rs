@@ -254,6 +254,29 @@ pub struct VaultCounts {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct GraphNode {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub object_type: ObjectType,
+    pub title: String,
+    pub degree: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+pub struct GraphEdge {
+    pub source: String,
+    pub target: String,
+    pub kind: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct GraphData {
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    pub total_nodes: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct BoardSummary {
     pub name: String,
     pub path: String,
@@ -927,6 +950,100 @@ impl Index {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    fn graph_edges(&self, sql: &str) -> PluraResult<Vec<GraphEdge>> {
+        let mut statement = self.connection.prepare_cached(sql)?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?;
+        let mut edges = Vec::new();
+        for row in rows {
+            let (source, target, kind) = row?;
+            if let Some(target) = target
+                && target != source
+            {
+                edges.push(GraphEdge {
+                    source,
+                    target,
+                    kind,
+                });
+            }
+        }
+        Ok(edges)
+    }
+
+    pub fn graph(&self, node_limit: u32) -> PluraResult<GraphData> {
+        let mut edges = self.graph_edges(
+            "SELECT s.id, (SELECT o.id FROM names n JOIN objects o ON o.row_id = n.object_row \
+             WHERE n.name_key = l.target_key ORDER BY n.rank, n.object_row LIMIT 1), 'link' \
+             FROM links l JOIN objects s ON s.row_id = l.object_row",
+        )?;
+        edges.extend(self.graph_edges(
+            "SELECT s.id, (SELECT t.id FROM objects t WHERE t.id = r.target_id), r.relation_type \
+             FROM relations r JOIN objects s ON s.row_id = r.object_row",
+        )?);
+        edges.extend(self.graph_edges(
+            "SELECT s.id, (SELECT o.id FROM names n JOIN objects o ON o.row_id = n.object_row \
+             WHERE n.name_key = d.direction_key AND o.object_type = 'direction' \
+             ORDER BY n.rank, n.object_row LIMIT 1), 'direction' \
+             FROM directions d JOIN objects s ON s.row_id = d.object_row",
+        )?);
+        let mut seen = std::collections::HashSet::new();
+        edges.retain(|edge| {
+            let (low, high) = if edge.source <= edge.target {
+                (&edge.source, &edge.target)
+            } else {
+                (&edge.target, &edge.source)
+            };
+            seen.insert((low.clone(), high.clone(), edge.kind.clone()))
+        });
+
+        let mut degrees: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
+        for edge in &edges {
+            *degrees.entry(edge.source.as_str()).or_default() += 1;
+            *degrees.entry(edge.target.as_str()).or_default() += 1;
+        }
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT id, object_type, title FROM objects ORDER BY title_key, id")?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                object_type_from(row, 1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?;
+        let mut nodes: Vec<GraphNode> = Vec::new();
+        for row in rows {
+            let (id, object_type, title) = row?;
+            let degree = degrees.get(id.as_str()).copied().unwrap_or(0);
+            nodes.push(GraphNode {
+                id,
+                object_type,
+                title,
+                degree,
+            });
+        }
+        let total_nodes = nodes.len() as u64;
+        if node_limit > 0 && nodes.len() > node_limit as usize {
+            nodes.sort_by_key(|node| std::cmp::Reverse(node.degree));
+            nodes.truncate(node_limit as usize);
+            let kept: std::collections::HashSet<&str> =
+                nodes.iter().map(|node| node.id.as_str()).collect();
+            edges.retain(|edge| {
+                kept.contains(edge.source.as_str()) && kept.contains(edge.target.as_str())
+            });
+        }
+        Ok(GraphData {
+            nodes,
+            edges,
+            total_nodes,
+        })
+    }
+
     pub fn tags(&self) -> PluraResult<Vec<TagCount>> {
         let mut statement = self.connection.prepare_cached(
             "SELECT MIN(tag), COUNT(*) FROM tags GROUP BY tag_key \
@@ -1519,6 +1636,38 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(index.counts().expect("counts").boards, 0);
+    }
+
+    #[test]
+    fn graph_connects_links_relations_and_directions() {
+        let index = sample_index();
+        let graph = index.graph(0).expect("graph");
+        assert_eq!(graph.total_nodes, 5);
+        assert_eq!(graph.nodes.len(), 5);
+        let edge = |source: &str, target: &str, kind: &str| GraphEdge {
+            source: source.into(),
+            target: target.into(),
+            kind: kind.into(),
+        };
+        assert!(graph.edges.contains(&edge("p1", "c1", "link")));
+        assert!(graph.edges.contains(&edge("p1", "i1", "supports")));
+        assert!(graph.edges.contains(&edge("p1", "d1", "direction")));
+        assert_eq!(graph.edges.len(), 3);
+        let degree_of = |id: &str| {
+            graph
+                .nodes
+                .iter()
+                .find(|node| node.id == id)
+                .map(|node| node.degree)
+        };
+        assert_eq!(degree_of("p1"), Some(3));
+        assert_eq!(degree_of("p2"), Some(0));
+
+        let limited = index.graph(2).expect("graph");
+        assert_eq!(limited.total_nodes, 5);
+        assert_eq!(limited.nodes.len(), 2);
+        assert_eq!(limited.nodes[0].id, "p1");
+        assert!(limited.edges.len() <= 1);
     }
 
     #[test]

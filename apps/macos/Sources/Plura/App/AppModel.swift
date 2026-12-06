@@ -3,6 +3,7 @@ import Observation
 import PluraCore
 
 enum SidebarSelection: Hashable {
+    case home
     case objects(ObjectType)
     case board(String)
     case tag(String)
@@ -25,6 +26,7 @@ final class AppModel {
     )
     private(set) var boards: [BoardSummary] = []
     private(set) var tags: [TagCount] = []
+    private(set) var spaces: [Space] = []
     private(set) var objectsVersion = 0
     private(set) var boardsVersion = 0
     private(set) var trashVersion = 0
@@ -32,11 +34,12 @@ final class AppModel {
     private(set) var titleFocusToken = 0
     private(set) var listSearchFocusToken = 0
 
-    var selection: SidebarSelection? = .objects(.paper)
+    var selection: SidebarSelection? = .home
     var selectedObjectID: String?
     var isQuickOpenPresented = false
     var isArxivImportPresented = false
     var isOnboardingPresented = false
+    var isNewSpacePresented = false
     var alertMessage: String?
 
     private var changeTask: Task<Void, Never>?
@@ -49,7 +52,61 @@ final class AppModel {
         await openVault(at: path)
     }
 
-    func openVault(at path: String) async {
+    var currentSpaceName: String {
+        spaces.first { $0.path == vaultPath }?.name
+            ?? URL(fileURLWithPath: vaultPath).lastPathComponent
+    }
+
+    func refreshSpaces() {
+        spaces = listSpaces()
+    }
+
+    func switchSpace(to space: Space) async {
+        guard space.path != vaultPath else {
+            return
+        }
+        await chooseVault(at: space.path)
+    }
+
+    func createSpace(named name: String) async {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            return
+        }
+        let folder = newSpaceFolder(name: cleaned)
+        do {
+            try registerSpace(name: cleaned, path: folder)
+            try saveVaultPath(path: folder)
+        } catch {
+            alertMessage = describe(error)
+            return
+        }
+        await openVault(at: folder, seedsStarterData: false)
+    }
+
+    func addExistingSpace(at folder: String) async {
+        do {
+            try registerSpace(name: "", path: folder)
+        } catch {
+            alertMessage = describe(error)
+        }
+        await chooseVault(at: folder)
+    }
+
+    func forget(_ space: Space) async {
+        do {
+            try forgetSpace(path: space.path)
+        } catch {
+            alertMessage = describe(error)
+        }
+        if space.path == vaultPath {
+            await openVault(at: defaultVaultPath())
+        } else {
+            refreshSpaces()
+        }
+    }
+
+    func openVault(at path: String, seedsStarterData: Bool = true) async {
         phase = .loading
         changeTask?.cancel()
         if let previous = client?.workspace {
@@ -59,14 +116,19 @@ final class AppModel {
         client = nil
         do {
             let workspace = try await Task.detached(priority: .userInitiated) {
-                try Workspace.open(path: path, language: systemLanguage())
+                try Workspace.open(
+                    path: path,
+                    language: systemLanguage(),
+                    seedsStarterData: seedsStarterData
+                )
             }.value
             let changes = VaultChangeRelay.subscribe(to: workspace)
             try? workspace.startWatching()
             client = VaultClient(workspace: workspace)
             vaultPath = workspace.rootPath()
             selectedObjectID = nil
-            selection = .objects(.paper)
+            selection = .home
+            refreshSpaces()
             await refreshSidebar()
             phase = .ready
             changeTask = Task { [weak self] in
@@ -112,7 +174,7 @@ final class AppModel {
             case .boardRemoved(let path):
                 boardsChanged = true
                 if selection == .board(path) {
-                    selection = .objects(.paper)
+                    selection = .home
                 }
             case .trashChanged:
                 trashChanged = true
@@ -182,7 +244,7 @@ final class AppModel {
             await createObject(of: type)
         case .board:
             await createBoard()
-        case .tag, .trash, .none:
+        case .home, .tag, .trash, .none:
             await createObject(of: .paper)
         }
     }
@@ -278,7 +340,7 @@ final class AppModel {
             }
             do {
                 _ = try await client.perform { try $0.trashBoard(board: path) }
-                selection = .objects(.paper)
+                selection = .home
             } catch {
                 alertMessage = describe(error)
             }

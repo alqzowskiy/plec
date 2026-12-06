@@ -11,7 +11,7 @@ use tempfile::TempDir;
 fn open_vault() -> (TempDir, Arc<Workspace>) {
     let directory = tempfile::tempdir().expect("tempdir");
     let path = directory.path().join("Vault").display().to_string();
-    let workspace = Workspace::open(path, Language::English).expect("open");
+    let workspace = Workspace::open(path, Language::English, true).expect("open");
     (directory, workspace)
 }
 
@@ -145,6 +145,10 @@ fn objects_round_trip_through_the_binding_types() {
         workspace.resolve_link("nothing".into()).expect("resolve"),
         None
     );
+
+    let graph = workspace.graph(0).expect("graph");
+    assert_eq!(graph.total_nodes, 9);
+    assert_eq!(graph.nodes.len(), 9);
 
     let entry = workspace.trash_object(created.id.clone()).expect("trash");
     assert!(!entry.is_board);
