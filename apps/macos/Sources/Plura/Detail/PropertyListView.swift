@@ -265,6 +265,7 @@ struct PDFControls: View {
     var body: some View {
         HStack(spacing: 8) {
             if let attachment = editor.attachmentURL() {
+                ReadPaperButton(objectID: editor.objectID)
                 Button("Open PDF") {
                     NSWorkspace.shared.open(attachment)
                 }

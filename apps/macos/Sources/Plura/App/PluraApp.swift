@@ -22,6 +22,7 @@ struct PluraApp: App {
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
+        ReaderScene(model: model)
         Settings {
             SettingsView()
                 .environment(model)

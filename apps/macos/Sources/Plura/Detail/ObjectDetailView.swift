@@ -64,6 +64,7 @@ struct ObjectDetailView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .acceptsReaderQuotes(from: editor)
         .task {
             await editor.load()
             if model.titleFocusToken > 0, editor.title == String(localized: "Untitled") {
