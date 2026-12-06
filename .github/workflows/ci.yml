@@ -34,6 +34,9 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --locked
+      - name: Performance budgets
+        if: runner.os != 'Windows'
+        run: cargo test --release --locked --package plura-core --test performance
 
   no-comments:
     name: No comments

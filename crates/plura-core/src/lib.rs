@@ -1,3 +1,32 @@
+pub mod arxiv;
+pub mod board;
+pub mod clock;
+pub mod error;
+pub mod frontmatter;
+pub mod index;
+pub mod links;
+pub mod model;
+pub mod schema;
+pub mod seed;
+pub mod settings;
+pub mod vault;
+pub mod watch;
+pub mod workspace;
+
+pub use error::{PluraError, PluraResult};
+pub use index::{
+    Backlink, BoardRef, BoardSummary, ListQuery, ObjectPage, ObjectSummary, OutgoingLink,
+    SearchHit, SortKey, Suggestion, TagCount, VaultCounts,
+};
+pub use model::{
+    FieldMap, FieldValue, ObjectDocument, ObjectRef, ObjectType, Relation, RelationType,
+};
+pub use seed::Language;
+pub use workspace::{
+    BoardItemDraft, BoardMove, BoardView, ImportOutcome, ObjectDetail, ObjectDraft, ObjectPatch,
+    TrashEntry, VaultChange, VaultObserver, Workspace,
+};
+
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }

@@ -1,0 +1,483 @@
+mod boards;
+mod objects;
+mod sync;
+mod trash;
+mod views;
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use crate::arxiv::{ArxivSource, attachment_name, parse_arxiv_feed, parse_arxiv_reference};
+use crate::board::Canvas;
+use crate::error::{PluraError, PluraResult};
+use crate::index::{
+    BoardSummary, Index, ListQuery, ObjectPage, SearchHit, Suggestion, TagCount, VaultCounts,
+};
+use crate::model::{ObjectType, RelationType};
+use crate::seed::{
+    HYPOTHESIS_BOARD, Language, PIPELINE_BOARD, direction_seeds, hypothesis_canvas,
+    hypothesis_seed, pipeline_canvas,
+};
+use crate::vault::{
+    ATTACHMENTS_FOLDER, BOARD_EXTENSION, BOARDS_FOLDER, PLURA_FOLDER, TRASH_FOLDER, VaultPaths,
+    classify, is_effectively_empty, relative_to, write_atomic,
+};
+use crate::watch::{WatchHandle, watch_folder};
+
+use objects::{draft_from_arxiv, draft_from_seed};
+use sync::Inner;
+
+pub use views::{
+    BoardItemDraft, BoardMove, BoardView, EdgeView, ImportOutcome, ItemView, ObjectDetail,
+    ObjectDraft, ObjectPatch, RelationView, SectionView, TrashEntry, VaultChange, VaultObserver,
+};
+
+pub struct Workspace {
+    root: PathBuf,
+    watched_root: PathBuf,
+    inner: Mutex<Inner>,
+    observers: Mutex<Vec<Arc<dyn VaultObserver>>>,
+    watcher: Mutex<Option<WatchHandle>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn open_index(paths: &VaultPaths) -> PluraResult<Index> {
+    let index_file = paths.index_file();
+    Index::open(&index_file).or_else(|_| {
+        for suffix in ["", "-wal", "-shm"] {
+            let mut name = index_file.clone().into_os_string();
+            name.push(suffix);
+            let _ = fs::remove_file(PathBuf::from(name));
+        }
+        Index::open(&index_file)
+    })
+}
+
+fn resolved_root(root: &Path) -> PathBuf {
+    if cfg!(windows) {
+        root.to_path_buf()
+    } else {
+        fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())
+    }
+}
+
+impl Workspace {
+    pub fn open(root: impl Into<PathBuf>, language: Language) -> PluraResult<Arc<Self>> {
+        let root = root.into();
+        let is_fresh = is_effectively_empty(&root);
+        fs::create_dir_all(&root)?;
+        let watched_root = resolved_root(&root);
+        let paths = VaultPaths::new(watched_root.clone());
+        paths.ensure_layout()?;
+        let mut inner = Inner {
+            index: open_index(&paths)?,
+            paths,
+            known: HashMap::new(),
+        };
+        inner.load_known()?;
+        let mut unobserved = Vec::new();
+        inner.reconcile(None, &mut unobserved)?;
+        if is_fresh {
+            inner.seed(language, &mut unobserved)?;
+        }
+        Ok(Arc::new(Self {
+            root,
+            watched_root,
+            inner: Mutex::new(inner),
+            observers: Mutex::new(Vec::new()),
+            watcher: Mutex::new(None),
+        }))
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn absolute_path(&self, relative: &str) -> PathBuf {
+        VaultPaths::new(self.root.clone()).absolute(relative)
+    }
+
+    pub fn subscribe(&self, observer: Arc<dyn VaultObserver>) {
+        lock(&self.observers).push(observer);
+    }
+
+    pub fn start_watching(self: &Arc<Self>) -> PluraResult<()> {
+        let workspace = Arc::downgrade(self);
+        let handle = watch_folder(&self.watched_root, move |paths| {
+            if let Some(workspace) = workspace.upgrade() {
+                workspace.handle_file_events(&paths);
+            }
+        })?;
+        *lock(&self.watcher) = Some(handle);
+        Ok(())
+    }
+
+    pub fn stop_watching(&self) {
+        lock(&self.watcher).take();
+    }
+
+    fn notify(&self, mut changes: Vec<VaultChange>) {
+        let mut seen: Vec<VaultChange> = Vec::with_capacity(changes.len());
+        changes.retain(|change| {
+            let is_new = !seen.contains(change);
+            if is_new {
+                seen.push(change.clone());
+            }
+            is_new
+        });
+        if changes.is_empty() {
+            return;
+        }
+        let observers: Vec<Arc<dyn VaultObserver>> = lock(&self.observers).clone();
+        for observer in observers {
+            observer.vault_changed(&changes);
+        }
+    }
+
+    fn mutate<T>(
+        &self,
+        work: impl FnOnce(&mut Inner, &mut Vec<VaultChange>) -> PluraResult<T>,
+    ) -> PluraResult<T> {
+        let mut changes = Vec::new();
+        let result = {
+            let mut inner = lock(&self.inner);
+            work(&mut inner, &mut changes)
+        };
+        self.notify(changes);
+        result
+    }
+
+    fn read<T>(&self, work: impl FnOnce(&Inner) -> PluraResult<T>) -> PluraResult<T> {
+        work(&lock(&self.inner))
+    }
+
+    fn relative_event_path(&self, path: &Path) -> Option<String> {
+        relative_to(&self.watched_root, path).or_else(|| relative_to(&self.root, path))
+    }
+
+    pub fn handle_file_events(&self, paths: &[PathBuf]) {
+        let mut scoped: Vec<String> = Vec::new();
+        let mut needs_full_scan = false;
+        let mut trash_changed = false;
+        let trash_prefix = format!("{PLURA_FOLDER}/{TRASH_FOLDER}");
+        for path in paths {
+            let Some(relative) = self.relative_event_path(path) else {
+                continue;
+            };
+            if relative.starts_with(&trash_prefix) {
+                trash_changed = true;
+            } else if relative.split('/').any(|segment| segment.starts_with('.')) {
+                continue;
+            } else if classify(&relative).is_some() {
+                scoped.push(relative);
+            } else if is_content_folder(&relative) && (path.is_dir() || !path.exists()) {
+                needs_full_scan = true;
+            }
+        }
+        if scoped.is_empty() && !needs_full_scan && !trash_changed {
+            return;
+        }
+        let _ = self.mutate(|inner, changes| {
+            if trash_changed {
+                changes.push(VaultChange::TrashChanged);
+            }
+            if needs_full_scan {
+                inner.reconcile(None, changes)
+            } else if scoped.is_empty() {
+                Ok(())
+            } else {
+                inner.reconcile(Some(scoped), changes)
+            }
+        });
+    }
+
+    pub fn refresh(&self) -> PluraResult<()> {
+        self.mutate(|inner, changes| inner.reconcile(None, changes))
+    }
+
+    pub fn rebuild_index(&self) -> PluraResult<VaultCounts> {
+        self.mutate(|inner, changes| {
+            inner.index.clear()?;
+            inner.known.clear();
+            let mut rebuilt = Vec::new();
+            inner.reconcile(None, &mut rebuilt)?;
+            changes.push(VaultChange::IndexRebuilt);
+            inner.index.counts()
+        })
+    }
+
+    pub fn create_object(&self, draft: ObjectDraft) -> PluraResult<ObjectDetail> {
+        self.mutate(|inner, changes| {
+            let id = inner.create_object(draft, changes)?;
+            inner.detail(&id)
+        })
+    }
+
+    pub fn get_object(&self, id: &str) -> PluraResult<ObjectDetail> {
+        self.read(|inner| inner.detail(id.trim()))
+    }
+
+    pub fn update_object(
+        &self,
+        id: &str,
+        patch: ObjectPatch,
+        expected_revision: &str,
+    ) -> PluraResult<ObjectDetail> {
+        self.mutate(|inner, changes| {
+            inner.update_object(id.trim(), patch, expected_revision, changes)?;
+            inner.detail(id.trim())
+        })
+    }
+
+    pub fn link_objects(
+        &self,
+        source_id: &str,
+        target_id: &str,
+        relation_type: RelationType,
+    ) -> PluraResult<ObjectDetail> {
+        self.mutate(|inner, changes| {
+            inner.link_objects(source_id.trim(), target_id.trim(), relation_type, changes)?;
+            inner.detail(source_id.trim())
+        })
+    }
+
+    pub fn unlink_objects(
+        &self,
+        source_id: &str,
+        target_id: &str,
+        relation_type: Option<RelationType>,
+    ) -> PluraResult<ObjectDetail> {
+        self.mutate(|inner, changes| {
+            inner.unlink_objects(source_id.trim(), target_id.trim(), relation_type, changes)?;
+            inner.detail(source_id.trim())
+        })
+    }
+
+    pub fn list_objects(&self, query: &ListQuery) -> PluraResult<ObjectPage> {
+        self.read(|inner| inner.index.list(query))
+    }
+
+    pub fn search(
+        &self,
+        text: &str,
+        object_types: &[ObjectType],
+        limit: u32,
+    ) -> PluraResult<Vec<SearchHit>> {
+        self.read(|inner| inner.index.search(text, object_types, limit))
+    }
+
+    pub fn suggest(&self, text: &str, limit: u32) -> PluraResult<Vec<Suggestion>> {
+        self.read(|inner| inner.index.suggest(text, limit))
+    }
+
+    pub fn list_tags(&self) -> PluraResult<Vec<TagCount>> {
+        self.read(|inner| inner.index.tags())
+    }
+
+    pub fn counts(&self) -> PluraResult<VaultCounts> {
+        self.read(|inner| inner.index.counts())
+    }
+
+    pub fn trash_object(&self, id: &str) -> PluraResult<TrashEntry> {
+        self.mutate(|inner, changes| inner.trash_object(id.trim(), changes))
+    }
+
+    pub fn restore_object(&self, id: &str) -> PluraResult<ObjectDetail> {
+        self.mutate(|inner, changes| {
+            let restored = inner.restore_object(id.trim(), changes)?;
+            inner.detail(&restored)
+        })
+    }
+
+    pub fn list_trash(&self) -> PluraResult<Vec<TrashEntry>> {
+        self.read(Inner::list_trash)
+    }
+
+    pub fn restore_trash_entry(&self, trash_path: &str) -> PluraResult<String> {
+        self.mutate(|inner, changes| inner.restore_trash_entry(trash_path, changes))
+    }
+
+    pub fn delete_trash_entry(&self, trash_path: &str) -> PluraResult<()> {
+        self.mutate(|inner, changes| inner.delete_trash_entry(trash_path, changes))
+    }
+
+    pub fn empty_trash(&self) -> PluraResult<usize> {
+        self.mutate(Inner::empty_trash)
+    }
+
+    pub fn list_boards(&self) -> PluraResult<Vec<BoardSummary>> {
+        self.read(|inner| inner.index.boards())
+    }
+
+    pub fn get_board(&self, board: &str) -> PluraResult<BoardView> {
+        self.read(|inner| inner.board_view(&inner.resolve_board(board)?))
+    }
+
+    pub fn read_board(&self, board: &str) -> PluraResult<(String, Canvas, String)> {
+        self.read(|inner| {
+            let path = inner.resolve_board(board)?;
+            let (canvas, revision) = inner.load_board(&path)?;
+            Ok((path, canvas, revision))
+        })
+    }
+
+    pub fn save_board(
+        &self,
+        board: &str,
+        canvas: &Canvas,
+        expected_revision: &str,
+    ) -> PluraResult<String> {
+        self.mutate(|inner, changes| {
+            let path = inner.resolve_board(board)?;
+            inner.save_board(&path, canvas, expected_revision, changes)
+        })
+    }
+
+    pub fn create_board(&self, name: &str, sections: &[String]) -> PluraResult<BoardView> {
+        self.mutate(|inner, changes| {
+            let path = inner.create_board(name, sections, changes)?;
+            inner.board_view(&path)
+        })
+    }
+
+    pub fn rename_board(&self, board: &str, name: &str) -> PluraResult<BoardView> {
+        self.mutate(|inner, changes| {
+            let path = inner.rename_board(board, name, changes)?;
+            inner.board_view(&path)
+        })
+    }
+
+    pub fn trash_board(&self, board: &str) -> PluraResult<TrashEntry> {
+        self.mutate(|inner, changes| {
+            let path = inner.resolve_board(board)?;
+            inner.trash_file(&path, changes)
+        })
+    }
+
+    pub fn add_to_board(
+        &self,
+        board: &str,
+        draft: &BoardItemDraft,
+    ) -> PluraResult<(BoardView, String)> {
+        self.mutate(|inner, changes| {
+            let (path, item_id) = inner.add_to_board(board, draft, changes)?;
+            Ok((inner.board_view(&path)?, item_id))
+        })
+    }
+
+    pub fn connect_on_board(
+        &self,
+        board: &str,
+        from: &str,
+        to: &str,
+        label: Option<&str>,
+    ) -> PluraResult<(BoardView, String)> {
+        self.mutate(|inner, changes| {
+            let (path, edge_id) = inner.connect_on_board(board, from, to, label, changes)?;
+            Ok((inner.board_view(&path)?, edge_id))
+        })
+    }
+
+    pub fn move_board_items(&self, board: &str, moves: &[BoardMove]) -> PluraResult<BoardView> {
+        self.mutate(|inner, changes| {
+            let path = inner.move_board_items(board, moves, changes)?;
+            inner.board_view(&path)
+        })
+    }
+
+    pub fn remove_from_board(
+        &self,
+        board: &str,
+        items: &[String],
+    ) -> PluraResult<(BoardView, usize)> {
+        self.mutate(|inner, changes| {
+            let (path, removed) = inner.remove_from_board(board, items, changes)?;
+            Ok((inner.board_view(&path)?, removed))
+        })
+    }
+
+    pub fn import_arxiv(
+        &self,
+        source: &dyn ArxivSource,
+        reference: &str,
+    ) -> PluraResult<ImportOutcome> {
+        let arxiv_id = parse_arxiv_reference(reference)?;
+        let existing = self.read(|inner| inner.index.find_by_arxiv_id(&arxiv_id))?;
+        if let Some(existing) = existing {
+            return Ok(ImportOutcome {
+                created: false,
+                object: self.get_object(&existing)?,
+            });
+        }
+        let entry = parse_arxiv_feed(&source.metadata_xml(&arxiv_id)?)?;
+        self.mutate(|inner, changes| {
+            if let Some(existing) = inner.index.find_by_arxiv_id(&entry.arxiv_id)? {
+                return Ok(ImportOutcome {
+                    created: false,
+                    object: inner.detail(&existing)?,
+                });
+            }
+            let id = inner.create_object(draft_from_arxiv(&entry), changes)?;
+            Ok(ImportOutcome {
+                created: true,
+                object: inner.detail(&id)?,
+            })
+        })
+    }
+
+    pub fn download_pdf(&self, source: &dyn ArxivSource, id: &str) -> PluraResult<ObjectDetail> {
+        let id = id.trim();
+        let detail = self.get_object(id)?;
+        let arxiv_id = detail
+            .fields
+            .get("arxiv_id")
+            .and_then(|value| value.as_text())
+            .ok_or_else(|| PluraError::invalid("this object has no arXiv identifier"))?
+            .to_owned();
+        let relative = format!("{ATTACHMENTS_FOLDER}/{}", attachment_name(&arxiv_id));
+        let absolute = self.absolute_path(&relative);
+        if !absolute.is_file() {
+            let bytes = source.pdf(&arxiv_id)?;
+            write_atomic(&absolute, &bytes)?;
+        }
+        self.mutate(|inner, changes| {
+            inner.attach_pdf(id, &relative, changes)?;
+            inner.detail(id)
+        })
+    }
+}
+
+fn is_content_folder(relative: &str) -> bool {
+    let first = relative.split('/').next().unwrap_or(relative);
+    first.eq_ignore_ascii_case(BOARDS_FOLDER) || ObjectType::from_folder(first).is_some()
+}
+
+impl Inner {
+    fn seed(&mut self, language: Language, changes: &mut Vec<VaultChange>) -> PluraResult<()> {
+        for direction in direction_seeds(language) {
+            self.create_object(draft_from_seed(direction), changes)?;
+        }
+        let hypothesis_id =
+            self.create_object(draft_from_seed(hypothesis_seed(language)), changes)?;
+        let hypothesis = self
+            .index
+            .locate(&hypothesis_id)?
+            .ok_or_else(|| PluraError::not_found("seeded hypothesis"))?;
+        self.store_board(
+            &format!("{BOARDS_FOLDER}/{PIPELINE_BOARD}.{BOARD_EXTENSION}"),
+            &pipeline_canvas(language),
+            changes,
+        )?;
+        self.store_board(
+            &format!("{BOARDS_FOLDER}/{HYPOTHESIS_BOARD}.{BOARD_EXTENSION}"),
+            &hypothesis_canvas(language, &hypothesis.path, &hypothesis_id),
+            changes,
+        )?;
+        Ok(())
+    }
+}
