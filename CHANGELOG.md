@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Trash with restore.
 - Optimistic locking by content revision and atomic file writes.
 - Live pickup of changes made by other programs.
-- MCP server `plura-mcp` with 18 tools for objects, search, relations and boards.
+- MCP server `plura-mcp` with 20 tools for objects, search, relations, boards and spaces.
 - The MCP server names the space in every answer, warns when the app is showing another one, and lets the agent list and switch spaces.
 - One-click connection for Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code and Windsurf, each with a reviewable change and a backup.
 - macOS app: three columns, a paper table, an object page with a Markdown editor, boards, quick open with ⌘K.
