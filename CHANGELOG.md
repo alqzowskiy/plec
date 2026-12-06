@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### Added
 
 - PDF reader: read a paper next to its note, highlight in four colors, and turn a highlight into a quote with its page number. Highlights are saved in the PDF itself.
