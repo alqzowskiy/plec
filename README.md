@@ -1,43 +1,113 @@
 # Plura
 
-Plura is an open-source research workspace for papers, concepts, ideas and visual boards. It is local-first: your knowledge base is a folder of plain Markdown and JSON Canvas files that also opens in Obsidian.
+<img src="docs/images/icon.png" width="96" alt="Plura icon">
 
-There is no built-in AI. The only integration is a bundled MCP server, so Claude or any other MCP client can read and edit the knowledge base while you stay in charge of the thinking.
+Plura is an open-source workspace for research: papers, concepts, ideas and visual boards. It is built for the person doing the thinking. You collect what you read, write down what you understand, and lay it out until the connections show.
+
+Your knowledge base is a folder of plain Markdown and [JSON Canvas](https://jsoncanvas.org) files on your disk. It opens in Obsidian as is. There is no account, no cloud and no telemetry.
+
+There is no AI inside the app. Plura ships an MCP server instead, so Claude or any other MCP client can do the mechanical work for you: import papers, fill in fields, arrange a board, search. The writing stays yours.
 
 [Русская версия](README.ru.md)
 
-## Status
+![Plura main window](docs/images/main-window.png)
 
-Early development. The first platform is macOS (native SwiftUI). The core and the MCP server are written in Rust and build on macOS, Windows and Linux.
+## What it does
 
-## Repository layout
+- **Four kinds of objects.** Papers, concepts, ideas and directions, each with the fields that matter for it, plus tags and typed relations: relates to, supports, contradicts, builds on, part of.
+- **Links that work everywhere.** Type `[[` to link to anything. Backlinks appear on their own, and renaming an object rewrites the links that point to it.
+- **Boards.** An infinite canvas with cards, text notes, sections and labeled arrows. Drag objects in from any list.
+- **arXiv import.** Paste a link and get the title, authors, year and abstract. Importing the same paper twice opens the one you have.
+- **Fast search.** Full-text search across everything, and quick open with ⌘K.
+- **Works with Claude.** Connect Claude Desktop from Settings in one click. Changes Claude makes appear in the open window right away.
+- **Safe with other tools.** Edit the same folder in Obsidian, sync it with iCloud Drive or Dropbox, or keep it in git. Plura notices outside changes and never overwrites an edit it has not seen.
 
-| Path | Contents |
+![Pipeline board](docs/images/board.png)
+
+## Install
+
+Plura runs on macOS 26 or newer, on Apple silicon and Intel.
+
+1. Download `Plura-macos-universal.zip` from the [latest release](https://github.com/alqzowskiy/plura/releases/latest).
+2. Unzip it and move `Plura.app` to Applications.
+3. Open it. Plura creates `~/Documents/Plura` with a few starter notes and two boards.
+
+Releases are not notarized by Apple yet, so macOS refuses the first launch. To allow it, open System Settings, go to Privacy & Security, scroll to the message about Plura and press Open Anyway. You only do this once. If you prefer, build the app yourself as described below.
+
+## Connect Claude
+
+1. In Plura, open Settings and choose the Claude tab.
+2. Press Connect to Claude Desktop. Plura shows the exact change to the Claude Desktop configuration, saves a backup and adds one entry.
+3. Restart Claude Desktop.
+
+Then ask Claude things like:
+
+> Import these five arXiv papers and put them in the Diagnosis section of the Pipeline board.
+
+> Which papers in my vault contradict the main hypothesis?
+
+For other MCP clients, press Copy Configuration and paste the entry into the client configuration. The server also runs on its own on Windows and Linux; binaries are attached to every release. All tools are described in [docs/MCP.md](docs/MCP.md).
+
+## Your data
+
+```
+Plura/
+├── Papers/        Markdown files
+├── Concepts/
+├── Ideas/
+├── Directions/
+├── Boards/        JSON Canvas files
+├── Attachments/   PDF files
+└── .plura/        index and trash, safe to delete
+```
+
+Every object is a Markdown file with YAML frontmatter, named after its title. Boards are standard JSON Canvas 1.0 files. The whole format is specified in [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md).
+
+## Keyboard
+
+| Shortcut | Action |
 |---|---|
-| `crates/plura-core` | Models, vault storage, index, search, links, boards, arXiv import |
-| `crates/plura-mcp` | MCP server (stdio) built on `plura-core` |
-| `crates/plura-ffi` | UniFFI wrapper over `plura-core` for native UIs |
-| `apps/macos` | SwiftUI application |
-| `apps/windows` | Plan for the Windows UI |
-| `xtask` | Repository automation, including the no-comments check |
-| `docs` | Documentation |
+| ⌘K | Quick open and search |
+| ⌘N | New object of the current type |
+| ⇧⌘N | New board |
+| ⇧⌘A | Import from arXiv |
+| ⌘1 to ⌘4 | Papers, Concepts, Ideas, Directions |
+| ⌘F | Filter the current list |
+| ⌘⌫ | Move to trash |
 
-## Building
+## Build from source
 
-Requirements: Rust stable. The macOS app also needs Xcode 26 and XcodeGen.
-
-```sh
-cargo build --workspace
-cargo test --workspace
-```
-
-## Code rules
-
-The source code contains no comments. Names carry the meaning, and documentation lives in `docs/` and in this README. The rule is enforced in CI:
+You need Rust stable, Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```sh
-scripts/check-no-comments.sh
+git clone https://github.com/alqzowskiy/plura.git
+cd plura
+scripts/build-macos.sh
+open dist/Plura.app
 ```
+
+To build only the core and the MCP server, on macOS, Windows or Linux:
+
+```sh
+cargo build --release --package plura-mcp
+```
+
+## How it is built
+
+A Rust core holds all the logic. The macOS app is native SwiftUI on top of it, and the MCP server is a thin adapter over the same core. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+One rule is unusual: the code contains no comments. Names carry the meaning, and explanations live in `docs/`. CI enforces it.
+
+## Roadmap
+
+- Native Windows app. The core, the server and the file format already run on Windows; the plan is in [docs/WINDOWS.md](docs/WINDOWS.md).
+- Notarized releases.
+- Reading and annotating PDF files inside the app.
+- Import from sources other than arXiv.
+
+## Contributing
+
+Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
