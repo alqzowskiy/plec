@@ -4,6 +4,9 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
+            Tab("General", systemImage: "gearshape") {
+                GeneralSettingsView()
+            }
             Tab("Vault", systemImage: "folder") {
                 VaultSettingsView()
             }
@@ -13,6 +16,51 @@ struct SettingsView: View {
         }
         .frame(width: 560)
         .scenePadding()
+    }
+}
+
+struct GeneralSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(UpdateModel.self) private var updates
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        @Bindable var updates = updates
+        Form {
+            Section {
+                LabeledContent("Version") {
+                    Text(verbatim: updates.currentVersion)
+                        .monospacedDigit()
+                        .textSelection(.enabled)
+                }
+                Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
+                LabeledContent("Updates") {
+                    HStack {
+                        Button("What’s New") {
+                            openWindow(id: WindowIdentifier.whatsNew)
+                        }
+                        Button("Check Now") {
+                            Task {
+                                await updates.checkNow()
+                            }
+                        }
+                        .disabled(updates.isBusy)
+                    }
+                }
+            } footer: {
+                Text("Checking asks GitHub once a day whether a newer release exists. Nothing about you or your vault is sent. This is the only network use besides arXiv.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("Welcome tour") {
+                    Button("Show Again") {
+                        model.isOnboardingPresented = true
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

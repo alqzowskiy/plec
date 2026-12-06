@@ -2,6 +2,7 @@ mod board;
 mod error;
 mod functions;
 mod types;
+mod updates;
 mod workspace;
 
 pub use board::{
@@ -15,6 +16,10 @@ pub use functions::{
     system_language,
 };
 pub use types::*;
+pub use updates::{
+    ChangelogRelease, ChangelogSection, ReleaseInfo, check_for_update, download_update,
+    is_newer_version, released_changelog,
+};
 pub use workspace::{VaultObserver, Workspace};
 
 uniffi::setup_scaffolding!();

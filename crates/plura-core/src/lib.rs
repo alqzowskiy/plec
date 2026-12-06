@@ -1,5 +1,6 @@
 pub mod arxiv;
 pub mod board;
+pub mod changelog;
 pub mod claude_desktop;
 pub mod clock;
 pub mod error;
@@ -10,6 +11,7 @@ pub mod model;
 pub mod schema;
 pub mod seed;
 pub mod settings;
+pub mod update;
 pub mod vault;
 pub mod watch;
 pub mod workspace;

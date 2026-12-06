@@ -33,6 +33,10 @@ targets:
     sources:
       - path: Sources/Plura
       - path: Resources
+      - path: ../../CHANGELOG.md
+        buildPhase: resources
+      - path: ../../CHANGELOG.ru.md
+        buildPhase: resources
       - path: Helpers/plura-mcp
         buildPhase:
           copyFiles:

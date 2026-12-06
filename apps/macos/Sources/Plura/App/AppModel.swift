@@ -36,6 +36,7 @@ final class AppModel {
     var selectedObjectID: String?
     var isQuickOpenPresented = false
     var isArxivImportPresented = false
+    var isOnboardingPresented = false
     var alertMessage: String?
 
     private var changeTask: Task<Void, Never>?

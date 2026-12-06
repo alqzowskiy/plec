@@ -16,4 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Optimistic locking by content revision and atomic file writes.
 - Live pickup of changes made by other programs.
 - MCP server `plura-mcp` with 18 tools for objects, search, relations and boards.
-- Claude Desktop connection logic with a reviewable change and a backup.
+- Claude Desktop connection with a reviewable change and a backup.
+- macOS app: three columns, a paper table, an object page with a Markdown editor, boards, quick open with ⌘K.
+- Update checks against GitHub releases with one-click installation.
+- A welcome tour on first launch and a What’s New window.

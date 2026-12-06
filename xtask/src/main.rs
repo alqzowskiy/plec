@@ -18,9 +18,36 @@ fn main() -> ExitCode {
                 .unwrap_or_else(workspace_root);
             check_no_comments(&root)
         }
-        _ => {
-            eprintln!("usage: cargo xtask no-comments [repository-root]");
-            ExitCode::from(2)
+        Some("release-notes") => match arguments.next() {
+            Some(version) => print_release_notes(&workspace_root(), &version),
+            None => usage(),
+        },
+        _ => usage(),
+    }
+}
+
+fn usage() -> ExitCode {
+    eprintln!("usage: cargo xtask no-comments [repository-root]");
+    eprintln!("       cargo xtask release-notes <version>");
+    ExitCode::from(2)
+}
+
+fn print_release_notes(root: &Path, version: &str) -> ExitCode {
+    let changelog = match std::fs::read_to_string(root.join("CHANGELOG.md")) {
+        Ok(changelog) => changelog,
+        Err(error) => {
+            eprintln!("cannot read CHANGELOG.md: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    match plura_core::changelog::release_notes_for(&changelog, version) {
+        Some(notes) => {
+            print!("{notes}");
+            ExitCode::SUCCESS
+        }
+        None => {
+            eprintln!("CHANGELOG.md has no entry for version {version}");
+            ExitCode::FAILURE
         }
     }
 }

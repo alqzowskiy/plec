@@ -4,26 +4,40 @@ import SwiftUI
 @main
 struct PluraApp: App {
     @State private var model = AppModel()
+    @State private var updates = UpdateModel()
 
     var body: some Scene {
         Window("Plura", id: "main") {
             RootView()
                 .environment(model)
+                .environment(updates)
         }
         .defaultSize(width: 1280, height: 800)
         .defaultLaunchBehavior(AppEnvironment.isRunningTests ? .suppressed : .presented)
         .commands {
-            PluraCommands(model: model)
+            PluraCommands(model: model, updates: updates)
         }
+        Window("What’s New in Plura", id: WindowIdentifier.whatsNew) {
+            WhatsNewView()
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
         Settings {
             SettingsView()
                 .environment(model)
+                .environment(updates)
         }
     }
 }
 
+nonisolated enum WindowIdentifier {
+    static let whatsNew = "whats-new"
+}
+
 struct PluraCommands: Commands {
     let model: AppModel
+    let updates: UpdateModel
+    @Environment(\.openWindow) private var openWindow
 
     private var newItemTitle: String {
         switch model.selection {
@@ -34,6 +48,24 @@ struct PluraCommands: Commands {
     }
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") {
+                Task {
+                    await updates.checkNow()
+                }
+            }
+            .disabled(updates.isBusy)
+        }
+        CommandGroup(replacing: .help) {
+            Button("Welcome Tour") {
+                model.isOnboardingPresented = true
+            }
+            Button("What’s New") {
+                openWindow(id: WindowIdentifier.whatsNew)
+            }
+            Divider()
+            Link("Plura on GitHub", destination: AppEnvironment.repositoryURL)
+        }
         CommandGroup(replacing: .newItem) {
             Button(newItemTitle) {
                 Task {

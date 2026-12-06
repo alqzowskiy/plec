@@ -3,10 +3,13 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(UpdateModel.self) private var updates
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var model = model
+        @Bindable var updates = updates
         ZStack {
             switch model.phase {
             case .loading:
@@ -46,8 +49,36 @@ struct RootView: View {
         } message: {
             Text(model.alertMessage ?? "")
         }
+        .sheet(isPresented: $model.isOnboardingPresented) {
+            OnboardingView {
+                UserDefaults.standard.set(true, forKey: UpdatePreferences.completedOnboardingKey)
+                model.isOnboardingPresented = false
+            }
+        }
+        .sheet(isPresented: $updates.isSheetPresented) {
+            UpdateSheet(updates: updates)
+        }
         .task {
             await model.start()
+            presentFirstRunScreens()
+            await updates.checkAutomaticallyIfDue()
+        }
+    }
+}
+
+extension RootView {
+    fileprivate func presentFirstRunScreens() {
+        guard !AppEnvironment.isRunningTests, model.phase == .ready else {
+            return
+        }
+        let defaults = UserDefaults.standard
+        let version = updates.currentVersion
+        let previousVersion = defaults.string(forKey: UpdatePreferences.lastRunVersionKey)
+        defaults.set(version, forKey: UpdatePreferences.lastRunVersionKey)
+        if !defaults.bool(forKey: UpdatePreferences.completedOnboardingKey) {
+            model.isOnboardingPresented = true
+        } else if let previousVersion, isNewerVersion(candidate: version, current: previousVersion) {
+            openWindow(id: WindowIdentifier.whatsNew)
         }
     }
 }

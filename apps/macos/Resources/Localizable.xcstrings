@@ -11,6 +11,26 @@
         }
       }
     },
+    "A few keys cover most of the work. Everything is also in the menu bar.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несколько сочетаний клавиш покрывают почти всю работу. Всё остальное есть в строке меню."
+          }
+        }
+      }
+    },
+    "A workspace for your research. Everything you add is saved as plain files in a folder you own, so it also opens in Obsidian and syncs with any service you like.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рабочее место для вашего исследования. Всё, что вы добавляете, сохраняется обычными файлами в вашей папке, поэтому её можно открыть в Obsidian и синхронизировать любым сервисом."
+          }
+        }
+      }
+    },
     "Abstract": {
       "localizations": {
         "ru": {
@@ -47,6 +67,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Добавить тег"
+          }
+        }
+      }
+    },
+    "Added": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавлено"
           }
         }
       }
@@ -101,6 +131,16 @@
         }
       }
     },
+    "Back": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назад"
+          }
+        }
+      }
+    },
     "Board": {
       "localizations": {
         "ru": {
@@ -151,6 +191,76 @@
         }
       }
     },
+    "Changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменено"
+          }
+        }
+      }
+    },
+    "Changes are listed here once a version has been released.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменения появятся здесь после выхода первой версии."
+          }
+        }
+      }
+    },
+    "Check Now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить сейчас"
+          }
+        }
+      }
+    },
+    "Check for Updates…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить обновления…"
+          }
+        }
+      }
+    },
+    "Check for updates automatically": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверять обновления автоматически"
+          }
+        }
+      }
+    },
+    "Checking asks GitHub once a day whether a newer release exists. Nothing about you or your vault is sent. This is the only network use besides arXiv.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раз в сутки приложение спрашивает у GitHub, вышла ли новая версия. Никакие сведения о вас или вашем хранилище не передаются. Кроме arXiv, это единственное обращение к сети."
+          }
+        }
+      }
+    },
+    "Checking for updates…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка обновлений…"
+          }
+        }
+      }
+    },
     "Choose from existing": {
       "localizations": {
         "ru": {
@@ -197,6 +307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сбросить фильтр"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть"
           }
         }
       }
@@ -381,6 +501,16 @@
         }
       }
     },
+    "Deprecated": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устарело"
+          }
+        }
+      }
+    },
     "Description": {
       "localizations": {
         "ru": {
@@ -461,6 +591,16 @@
         }
       }
     },
+    "Drag objects from any list onto a board, group them into sections and connect them with arrows. Double-click empty space to add a note.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перетаскивайте объекты из любого списка на доску, собирайте их в секции и соединяйте стрелками. Двойной щелчок по пустому месту добавляет заметку."
+          }
+        }
+      }
+    },
     "Dropped": {
       "localizations": {
         "ru": {
@@ -531,12 +671,32 @@
         }
       }
     },
+    "Filter the list": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр по списку"
+          }
+        }
+      }
+    },
     "Find an object": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Найти объект"
+          }
+        }
+      }
+    },
+    "Fixed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправлено"
           }
         }
       }
@@ -561,12 +721,32 @@
         }
       }
     },
+    "Four kinds of notes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Четыре типа записей"
+          }
+        }
+      }
+    },
     "Gap discovery": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Обнаружение пробелов"
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Основные"
           }
         }
       }
@@ -641,12 +821,42 @@
         }
       }
     },
+    "Install and Relaunch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить и перезапустить"
+          }
+        }
+      }
+    },
+    "Installed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установлена"
+          }
+        }
+      }
+    },
     "Items to delete: %lld. They are removed from the vault and cannot be restored.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Будет удалено элементов: %lld. Они исчезнут из хранилища, восстановить их нельзя."
+          }
+        }
+      }
+    },
+    "Jump to anything": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти куда угодно"
           }
         }
       }
@@ -661,12 +871,52 @@
         }
       }
     },
+    "Later": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Позже"
+          }
+        }
+      }
+    },
+    "Lay it out on a board": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разложите всё на доске"
+          }
+        }
+      }
+    },
+    "Let Claude do the legwork": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рутину можно поручить Claude"
+          }
+        }
+      }
+    },
     "Link": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Ссылка"
+          }
+        }
+      }
+    },
+    "Link as you write": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связывайте по ходу письма"
           }
         }
       }
@@ -737,6 +987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ещё"
+          }
+        }
+      }
+    },
+    "Move fast": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работайте быстро"
           }
         }
       }
@@ -821,6 +1081,26 @@
         }
       }
     },
+    "New object": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый объект"
+          }
+        }
+      }
+    },
+    "Next": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Далее"
+          }
+        }
+      }
+    },
     "No concepts yet": {
       "localizations": {
         "ru": {
@@ -887,6 +1167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Статей пока нет"
+          }
+        }
+      }
+    },
+    "No release notes yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заметок о версиях пока нет"
           }
         }
       }
@@ -971,6 +1261,16 @@
         }
       }
     },
+    "Open Claude Settings…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть настройки Claude…"
+          }
+        }
+      }
+    },
     "Open Link": {
       "localizations": {
         "ru": {
@@ -1027,6 +1327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Статьи"
+          }
+        }
+      }
+    },
+    "Papers are what you read. Concepts are terms in your own words. Ideas are your hypotheses. Directions are the areas everything is filed under.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статьи: то, что вы читаете. Понятия: термины вашими словами. Идеи: ваши гипотезы. Направления: области, по которым всё разложено."
           }
         }
       }
@@ -1101,6 +1411,16 @@
         }
       }
     },
+    "Plura %@ is available": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступна Plura %@"
+          }
+        }
+      }
+    },
     "Plura adds one entry to the Claude Desktop configuration. Everything else in the file stays as it is, and a backup copy is saved next to it first.": {
       "localizations": {
         "ru": {
@@ -1111,12 +1431,52 @@
         }
       }
     },
+    "Plura cannot replace itself where it is now. Move it to the Applications folder, or download the new version from the release page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plura не может заменить себя там, где находится сейчас. Перенесите приложение в «Программы» или скачайте новую версию со страницы релиза."
+          }
+        }
+      }
+    },
+    "Plura has no AI inside. Connect Claude Desktop and ask it to import papers, fill in fields or arrange a board. Its changes appear here right away. Your own notes stay yours.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Plura нет встроенного AI. Подключите Claude Desktop и попросите его импортировать статьи, заполнить поля или разложить доску. Его изменения сразу появляются здесь, а ваши заметки остаются вашими."
+          }
+        }
+      }
+    },
     "Plura has no built-in AI. Connecting lets Claude read and edit this vault through the bundled MCP server. Restart Claude Desktop after connecting. Use Copy Configuration for any other MCP client.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "В Plura нет встроенного AI. После подключения Claude сможет читать и редактировать это хранилище через встроенный MCP-сервер. Перезапустите Claude Desktop после подключения. Для других MCP-клиентов скопируйте конфигурацию."
+          }
+        }
+      }
+    },
+    "Plura is up to date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У вас последняя версия Plura"
+          }
+        }
+      }
+    },
+    "Plura on GitHub": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plura на GitHub"
           }
         }
       }
@@ -1211,6 +1571,16 @@
         }
       }
     },
+    "Release Page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница релиза"
+          }
+        }
+      }
+    },
     "Remove %@": {
       "localizations": {
         "ru": {
@@ -1227,6 +1597,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Убрать связь"
+          }
+        }
+      }
+    },
+    "Removed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалено"
           }
         }
       }
@@ -1291,12 +1671,42 @@
         }
       }
     },
+    "Security": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Безопасность"
+          }
+        }
+      }
+    },
+    "Show Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать снова"
+          }
+        }
+      }
+    },
     "Show in Finder": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Показать в Finder"
+          }
+        }
+      }
+    },
+    "Skip": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропустить"
           }
         }
       }
@@ -1317,6 +1727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Позиция"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать"
           }
         }
       }
@@ -1387,6 +1807,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "Индекс: кеш поиска и ссылок. Он пересобирается из ваших файлов и не хранит ничего, чего нет в файлах."
+          }
+        }
+      }
+    },
+    "The update check did not work": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось проверить обновления"
+          }
+        }
+      }
+    },
+    "The update contains version %@, which is not the announced one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В обновлении оказалась версия %@, а не объявленная."
+          }
+        }
+      }
+    },
+    "The update could not be unpacked.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось распаковать обновление."
+          }
+        }
+      }
+    },
+    "The update does not contain Plura.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В обновлении нет приложения Plura."
+          }
+        }
+      }
+    },
+    "The update is damaged: its code signature does not verify.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновление повреждено: подпись кода не проходит проверку."
+          }
+        }
+      }
+    },
+    "The update is not a build of this app.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновление не является сборкой этого приложения."
           }
         }
       }
@@ -1481,6 +1961,16 @@
         }
       }
     },
+    "Type two square brackets to link to any object. The other side shows the backlink on its own, and renaming never breaks a link.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наберите две квадратные скобки, чтобы сослаться на любой объект. На другой стороне обратная ссылка появится сама, а переименование ссылки не ломает."
+          }
+        }
+      }
+    },
     "Unknown": {
       "localizations": {
         "ru": {
@@ -1517,6 +2007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Обновить подключение…"
+          }
+        }
+      }
+    },
+    "Updates": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновления"
           }
         }
       }
@@ -1561,6 +2061,86 @@
         }
       }
     },
+    "Version": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия"
+          }
+        }
+      }
+    },
+    "Version %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия %@"
+          }
+        }
+      }
+    },
+    "Version %@ is the newest one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия %@ самая новая."
+          }
+        }
+      }
+    },
+    "Welcome Tour": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Знакомство с Plura"
+          }
+        }
+      }
+    },
+    "Welcome to Plura": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добро пожаловать в Plura"
+          }
+        }
+      }
+    },
+    "Welcome tour": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Знакомство"
+          }
+        }
+      }
+    },
+    "What’s New": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что нового"
+          }
+        }
+      }
+    },
+    "What’s New in Plura": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что нового в Plura"
+          }
+        }
+      }
+    },
     "Write down a hypothesis while it is still rough. You can grow it, test it or drop it later.": {
       "localizations": {
         "ru": {
@@ -1577,6 +2157,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Год"
+          }
+        }
+      }
+    },
+    "You have version %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У вас установлена версия %@."
           }
         }
       }

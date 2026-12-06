@@ -241,6 +241,64 @@ struct SampleVault {
 struct WindowSnapshotTests {
     private static let windowSize = CGSize(width: 1280, height: 800)
 
+    private static var scratchDefaults: UserDefaults {
+        UserDefaults(suiteName: "plura-snapshot-tests") ?? .standard
+    }
+
+    private func snapshotPanel(_ name: String, size: CGSize, content: some View) async {
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let window = SnapshotWindow(size: size, appearance: appearance, content: content)
+            await window.settle(.milliseconds(500))
+            window.write(named: "\(name)-\(suffix)")
+            window.close()
+        }
+    }
+
+    @Test
+    func onboardingUpdatesAndReleaseNotesRender() async throws {
+        let vault = try await SampleVault.make()
+        defer {
+            vault.remove()
+        }
+        await snapshotPanel(
+            "onboarding",
+            size: CGSize(width: 600, height: 520),
+            content: OnboardingView {}.environment(vault.model)
+        )
+        let release = ReleaseInfo(
+            version: "0.2.0",
+            notes: "",
+            sections: [
+                ChangelogSection(
+                    title: "Added",
+                    items: ["Reading and annotating PDF files.", "Import from Semantic Scholar."]
+                ),
+                ChangelogSection(title: "Fixed", items: ["Cards keep their place when a section grows."]),
+            ],
+            pageUrl: "https://example.org",
+            published: "2027-01-15T10:00:00Z",
+            packageUrl: nil,
+            packageChecksum: nil
+        )
+        await snapshotPanel(
+            "release-notes",
+            size: CGSize(width: 480, height: 260),
+            content: ReleaseNotesView(sections: release.sections).padding(20)
+        )
+        await snapshotPanel(
+            "whats-new",
+            size: CGSize(width: 540, height: 560),
+            content: WhatsNewView()
+        )
+        await snapshotPanel(
+            "settings-general",
+            size: CGSize(width: 560, height: 360),
+            content: GeneralSettingsView()
+                .environment(vault.model)
+                .environment(UpdateModel(defaults: Self.scratchDefaults))
+        )
+    }
+
     private func snapshot(
         _ name: String,
         of vault: SampleVault,
@@ -249,7 +307,9 @@ struct WindowSnapshotTests {
         let window = SnapshotWindow(
             size: Self.windowSize,
             appearance: appearance,
-            content: RootView().environment(vault.model)
+            content: RootView()
+                .environment(vault.model)
+                .environment(UpdateModel(defaults: Self.scratchDefaults))
         )
         await window.settle()
         let bitmap = try #require(window.image())

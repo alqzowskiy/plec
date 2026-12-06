@@ -11,6 +11,8 @@ nonisolated enum AppEnvironment {
         ProcessInfo.processInfo.environment[vaultOverrideVariable].flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    static let repositoryURL = URL(string: "https://github.com/alqzowskiy/plura")!
+
     static var bundledServerPath: String {
         Bundle.main.bundleURL
             .appending(path: "Contents", directoryHint: .isDirectory)
