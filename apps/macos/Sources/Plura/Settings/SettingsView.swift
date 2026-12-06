@@ -13,6 +13,9 @@ struct SettingsView: View {
             Tab("Agents", systemImage: "cable.connector") {
                 AgentSettingsView()
             }
+            Tab(CaptureStrings.Settings.tab, systemImage: "tray.and.arrow.down") {
+                CaptureSettingsView()
+            }
         }
         .frame(width: 560)
         .scenePadding()

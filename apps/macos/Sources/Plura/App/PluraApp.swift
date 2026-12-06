@@ -3,11 +3,15 @@ import SwiftUI
 
 @main
 struct PluraApp: App {
-    @State private var model = AppModel()
+    @NSApplicationDelegateAdaptor(CaptureAppDelegate.self) private var appDelegate
+    @State private var model: AppModel
     @State private var updates = UpdateModel()
 
     init() {
         TestWindowConcealer.installIfRunningTests()
+        let model = AppModel()
+        _model = State(initialValue: model)
+        CaptureController.shared.attach(model: model)
     }
 
     var body: some Scene {
@@ -15,6 +19,7 @@ struct PluraApp: App {
             RootView()
                 .environment(model)
                 .environment(updates)
+                .capturesMainWindowOpener()
         }
         .defaultSize(width: 1280, height: 800)
         .defaultLaunchBehavior(AppEnvironment.isRunningTests ? .suppressed : .presented)
@@ -123,6 +128,11 @@ struct PluraCommands: Commands {
             }
             .keyboardShortcut(.delete, modifiers: .command)
             .disabled(!model.canTrashSelection)
+        }
+        CommandGroup(after: .newItem) {
+            Button(CaptureStrings.Menu.newCapture) {
+                CaptureController.shared.toggle()
+            }
         }
         CommandGroup(after: .textEditing) {
             Button("Filter List") {
