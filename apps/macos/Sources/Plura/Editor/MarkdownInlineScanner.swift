@@ -23,7 +23,8 @@ nonisolated enum MarkdownInlineScanner {
     }
 
     static func wikilinkTarget(fromInner inner: String) -> String {
-        let beforeAlias = inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? inner
+        var beforeAlias = inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? inner
+        if beforeAlias.hasSuffix("\\"), beforeAlias.count < inner.count { beforeAlias.removeLast() }
         let beforeHeading = beforeAlias.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? beforeAlias
         return beforeHeading.trimmingCharacters(in: .whitespaces)
     }
@@ -126,6 +127,12 @@ nonisolated private struct ScanState {
                 index = next
                 continue
             }
+            if unit == UTF16Unit.exclamation, index + 1 < end, units[index + 1] == UTF16Unit.openBracket, !isProtected(index + 1),
+                !opensWikilink(at: index + 1), let next = scanImage(at: index)
+            {
+                index = next
+                continue
+            }
             if unit == UTF16Unit.openBracket {
                 if opensWikilink(at: index), let next = scanWikilink(at: index, isEmbed: false) {
                     index = next
@@ -169,6 +176,11 @@ nonisolated private struct ScanState {
             contentStart = pipe + 1
         }
         let rangeStart = isEmbed ? index - 1 : index
+        if isEmbed, let image = MarkdownImageReference.embed(inner: inner) {
+            addSpan(.image(image), rangeStart..<(probe + 2), content: innerStart..<innerEnd)
+            protect(rangeStart..<(probe + 2))
+            return probe + 2
+        }
         addSpan(
             .wikilink(target: MarkdownInlineScanner.wikilinkTarget(fromInner: inner), isEmbed: isEmbed),
             rangeStart..<(probe + 2),
@@ -178,7 +190,7 @@ nonisolated private struct ScanState {
         return probe + 2
     }
 
-    mutating func scanLink(at index: Int) -> Bool {
+    func linkParts(at index: Int, allowsEmptyText: Bool) -> (textEnd: Int, destinationEnd: Int, destination: String)? {
         var probe = index + 1
         var depth = 1
         while probe < end {
@@ -199,35 +211,57 @@ nonisolated private struct ScanState {
             probe += 1
         }
         guard probe + 1 < end, units[probe] == UTF16Unit.closeBracket, units[probe + 1] == UTF16Unit.openParenthesis,
-            probe > index + 1
-        else { return false }
+            allowsEmptyText || probe > index + 1
+        else { return nil }
         let textEnd = probe
         var destinationEnd = probe + 2
         var parentheses = 1
+        var inAngle = false
         while destinationEnd < end {
             let unit = units[destinationEnd]
             if unit == UTF16Unit.backslash {
                 destinationEnd += 2
                 continue
             }
-            if unit == UTF16Unit.openParenthesis { parentheses += 1 }
-            if unit == UTF16Unit.closeParenthesis {
-                parentheses -= 1
-                if parentheses == 0 { break }
+            if unit == 0x3C, destinationEnd == textEnd + 2 { inAngle = true }
+            if unit == UTF16Unit.greaterThan { inAngle = false }
+            if !inAngle {
+                if unit == UTF16Unit.openParenthesis { parentheses += 1 }
+                if unit == UTF16Unit.closeParenthesis {
+                    parentheses -= 1
+                    if parentheses == 0 { break }
+                }
             }
             destinationEnd += 1
         }
-        guard destinationEnd < end, units[destinationEnd] == UTF16Unit.closeParenthesis else { return false }
+        guard destinationEnd < end, units[destinationEnd] == UTF16Unit.closeParenthesis else { return nil }
         let raw = MarkdownInlineScanner.text(units, (textEnd + 2)..<destinationEnd).trimmingCharacters(in: .whitespaces)
-        var destination = raw.split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init) ?? ""
-        if destination.hasPrefix("<"), destination.hasSuffix(">"), destination.count >= 2 {
-            destination = String(destination.dropFirst().dropLast())
+        var destination: String
+        if raw.hasPrefix("<"), let close = raw.firstIndex(of: ">") {
+            destination = String(raw[raw.index(after: raw.startIndex)..<close])
+        } else {
+            destination = raw.split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init) ?? ""
         }
-        guard !destination.isEmpty else { return false }
-        addSpan(.link(destination: destination), index..<(destinationEnd + 1), content: (index + 1)..<textEnd)
+        destination = destination.trimmingCharacters(in: .whitespaces)
+        guard !destination.isEmpty else { return nil }
+        return (textEnd, destinationEnd, destination)
+    }
+
+    mutating func scanLink(at index: Int) -> Bool {
+        guard let parts = linkParts(at: index, allowsEmptyText: false) else { return false }
+        addSpan(.link(destination: parts.destination), index..<(parts.destinationEnd + 1), content: (index + 1)..<parts.textEnd)
         protect(index..<(index + 1))
-        protect(textEnd..<(destinationEnd + 1))
+        protect(parts.textEnd..<(parts.destinationEnd + 1))
         return true
+    }
+
+    mutating func scanImage(at index: Int) -> Int? {
+        guard let parts = linkParts(at: index + 1, allowsEmptyText: true) else { return nil }
+        let alt = MarkdownInlineScanner.text(units, (index + 2)..<parts.textEnd)
+        let reference = MarkdownImageReference.markdown(alt: alt, destination: parts.destination)
+        addSpan(.image(reference), index..<(parts.destinationEnd + 1), content: (index + 2)..<parts.textEnd)
+        protect(index..<(parts.destinationEnd + 1))
+        return parts.destinationEnd + 1
     }
 
     mutating func scanMath(at index: Int) -> Int {

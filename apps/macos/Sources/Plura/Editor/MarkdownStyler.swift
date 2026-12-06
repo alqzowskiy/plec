@@ -13,6 +13,21 @@ struct MarkdownParagraphInput {
     let isLastLine: Bool
     let mathBlock: MarkdownMathBlock?
     let appearance: NSAppearance
+    var table: MarkdownTableRowInput? = nil
+    var containerWidth: CGFloat = Metrics.pageWidth
+    var images: MarkdownImageStore? = nil
+}
+
+struct MarkdownInlineContext {
+    let contentLength: Int
+    let selection: NSRange?
+    let appearance: NSAppearance
+    let baseSize: CGFloat
+    let isHeading: Bool
+    let contentColor: NSColor
+    let containerWidth: CGFloat
+    let images: MarkdownImageStore?
+    let rendersImages: Bool
 }
 
 struct MarkdownStyler {
@@ -29,6 +44,8 @@ struct MarkdownStyler {
         let units = Array(input.string.utf16)
         if input.context.isCode {
             styleCode(result, units: units, input: input)
+        } else if input.context.isTable, input.table != nil {
+            styleTableRow(result, units: units, input: input)
         } else if input.context.isMath {
             styleMathBlock(result, units: units, input: input)
         } else {
@@ -41,7 +58,7 @@ struct MarkdownStyler {
         NSRange(location: 0, length: (input.string as NSString).length)
     }
 
-    private func hide(_ result: NSMutableAttributedString, _ range: NSRange, kern: CGFloat = 0) {
+    func hide(_ result: NSMutableAttributedString, _ range: NSRange, kern: CGFloat = 0) {
         guard range.length > 0 else { return }
         result.addAttributes([.font: theme.hiddenFont, .foregroundColor: NSColor.clear], range: range)
         result.removeAttribute(.underlineStyle, range: range)
@@ -173,17 +190,16 @@ struct MarkdownStyler {
         let revealed = input.selection != nil
         var baseSize = theme.bodySize
         var isHeading = false
-        var headingLevel = 0
         var contentColor = theme.textColor
         var listPrefixEnd: Int?
         var listParagraphBase: (lineHeight: CGFloat, indent: CGFloat)?
+        var contentIndent: CGFloat = 0
 
         switch line.block {
         case .blank, .paragraph, .code, .codeFence, .math:
             break
         case .heading(let level, let marker):
             isHeading = true
-            headingLevel = level
             baseSize = theme.headingSize(level: level)
             let font = theme.font(size: baseSize, weight: .semibold)
             let height = theme.headingLineHeight(level: level)
@@ -214,6 +230,7 @@ struct MarkdownStyler {
                 range: all
             )
             contentColor = theme.secondaryColor
+            contentIndent = indent
             if revealed {
                 dim(result, marker)
             } else {
@@ -231,6 +248,7 @@ struct MarkdownStyler {
             listPrefixEnd = item.contentStart
             listParagraphBase = (theme.lineHeight, 0)
             styleListMarker(result, item: item, input: input)
+            contentIndent = ceil(result.attributedSubstring(from: NSRange(location: 0, length: item.contentStart)).size().width)
             if item.isChecked {
                 contentColor = theme.secondaryColor
                 result.addAttribute(
@@ -244,12 +262,28 @@ struct MarkdownStyler {
         applyInline(
             result,
             spans: line.spans,
-            input: input,
-            baseSize: baseSize,
-            isHeading: isHeading,
-            headingLevel: headingLevel,
-            contentColor: contentColor
+            context: MarkdownInlineContext(
+                contentLength: input.contentLength,
+                selection: input.selection,
+                appearance: input.appearance,
+                baseSize: baseSize,
+                isHeading: isHeading,
+                contentColor: contentColor,
+                containerWidth: input.containerWidth - contentIndent,
+                images: input.images,
+                rendersImages: true
+            )
         )
+        if !revealed, case .paragraph = line.block, line.spans.count == 1, let image = line.spans.first, image.image != nil {
+            let trimmed = MarkdownStructure.trimmedBounds(units: units, start: 0, end: input.contentLength)
+            if image.range.location == trimmed.lowerBound, NSMaxRange(image.range) == trimmed.upperBound {
+                result.addAttribute(
+                    .paragraphStyle,
+                    value: theme.paragraphStyle(lineHeight: theme.lineHeight, spacingBefore: theme.imageSpacing, spacingAfter: theme.imageSpacing),
+                    range: all
+                )
+            }
+        }
 
         if let prefixEnd = listPrefixEnd, let base = listParagraphBase {
             let prefix = result.attributedSubstring(from: NSRange(location: 0, length: prefixEnd))
@@ -311,19 +345,13 @@ struct MarkdownStyler {
         }
     }
 
-    private func applyInline(
-        _ result: NSMutableAttributedString,
-        spans: [MarkdownInlineSpan],
-        input: MarkdownParagraphInput,
-        baseSize: CGFloat,
-        isHeading: Bool,
-        headingLevel: Int,
-        contentColor: NSColor
-    ) {
+    func applyInline(_ result: NSMutableAttributedString, spans: [MarkdownInlineSpan], context: MarkdownInlineContext) {
         guard !spans.isEmpty else { return }
-        let revealed = input.selection != nil
-        var bold = [Bool](repeating: false, count: input.contentLength)
-        var italic = [Bool](repeating: false, count: input.contentLength)
+        let revealed = context.selection != nil
+        let baseSize = context.baseSize
+        let contentColor = context.contentColor
+        var bold = [Bool](repeating: false, count: context.contentLength)
+        var italic = [Bool](repeating: false, count: context.contentLength)
         for span in spans {
             switch span.kind {
             case .strong:
@@ -334,7 +362,7 @@ struct MarkdownStyler {
                 break
             }
         }
-        applyTraits(result, bold: bold, italic: italic, baseSize: baseSize, isHeading: isHeading)
+        applyTraits(result, bold: bold, italic: italic, baseSize: baseSize, isHeading: context.isHeading)
 
         var markers: [NSRange] = []
         var codeMarkers: [NSRange] = []
@@ -367,7 +395,14 @@ struct MarkdownStyler {
                 markers.append(span.leadingMarker)
                 markers.append(span.trailingMarker)
             case .math(let source):
-                styleInlineMath(result, span: span, source: source, input: input, baseSize: baseSize)
+                styleInlineMath(result, span: span, source: source, context: context)
+            case .image(let reference):
+                if revealed {
+                    markers.append(span.leadingMarker)
+                    markers.append(span.trailingMarker)
+                } else {
+                    styleImage(result, span: span, reference: reference, context: context)
+                }
             }
         }
         for marker in markers where marker.length > 0 {
@@ -387,7 +422,7 @@ struct MarkdownStyler {
         }
     }
 
-    private func scaledCodeFont(baseSize: CGFloat) -> NSFont {
+    func scaledCodeFont(baseSize: CGFloat) -> NSFont {
         if baseSize == theme.bodySize { return theme.inlineCodeFont }
         return NSFont.monospacedSystemFont(ofSize: (baseSize * 0.9).rounded(), weight: .regular)
     }
@@ -420,15 +455,54 @@ struct MarkdownStyler {
         }
     }
 
+    private func styleImage(
+        _ result: NSMutableAttributedString,
+        span: MarkdownInlineSpan,
+        reference: MarkdownImageReference,
+        context: MarkdownInlineContext
+    ) {
+        let label = reference.isRemote ? reference.displayName : (reference.alt.isEmpty ? MarkdownImagePath.fileName(of: reference) : reference.alt)
+        var image: NSImage
+        var isPlaceholder = true
+        if reference.isRemote {
+            image = MarkdownImagePlaceholder.image(label: label, style: .remote, appearance: context.appearance)
+        } else if !context.rendersImages || context.images == nil {
+            image = MarkdownImagePlaceholder.image(label: label, style: context.rendersImages ? .missing : .loading, appearance: context.appearance)
+        } else {
+            switch context.images?.state(for: reference, maxWidth: context.containerWidth - 2) ?? .missing {
+            case .ready(let loaded):
+                image = loaded
+                isPlaceholder = false
+            case .loading:
+                image = MarkdownImagePlaceholder.image(label: label, style: .loading, appearance: context.appearance)
+            case .missing:
+                image = MarkdownImagePlaceholder.image(label: label, style: .missing, appearance: context.appearance)
+            }
+        }
+        hide(result, NSRange(location: span.range.location + 1, length: span.range.length - 1))
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        let font = theme.bodyFont
+        let y = isPlaceholder ? ((font.capHeight - image.size.height) / 2).rounded() : font.descender.rounded()
+        attachment.bounds = CGRect(x: 0, y: y, width: image.size.width, height: image.size.height)
+        result.replaceCharacters(
+            in: NSRange(location: span.range.location, length: 1),
+            with: NSAttributedString(
+                string: String(Character(Unicode.Scalar(UTF16Unit.objectReplacement)!)),
+                attributes: [.attachment: attachment, .font: font, .kern: 2]
+            )
+        )
+    }
+
     private func styleInlineMath(
         _ result: NSMutableAttributedString,
         span: MarkdownInlineSpan,
         source: String,
-        input: MarkdownParagraphInput,
-        baseSize: CGFloat
+        context: MarkdownInlineContext
     ) {
+        let baseSize = context.baseSize
         let isInside: Bool
-        if let selection = input.selection {
+        if let selection = context.selection {
             if selection.length == 0 {
                 isInside = selection.location > span.range.location && selection.location < NSMaxRange(span.range)
             } else {
@@ -443,7 +517,7 @@ struct MarkdownStyler {
                 fontSize: baseSize * theme.formulaScale,
                 display: false,
                 color: theme.textColor,
-                appearance: input.appearance
+                appearance: context.appearance
             )
         {
             hide(result, NSRange(location: span.range.location + 1, length: span.range.length - 1))

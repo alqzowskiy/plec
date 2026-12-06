@@ -4,21 +4,33 @@ struct MarkdownEditor: View {
     @Binding private var text: String
     private let linkSuggestions: @Sendable (String) async -> [LinkSuggestion]
     private let onOpenLink: (String) -> Void
+    private let imageBaseURL: URL?
+    private let onImportImage: ((ImageImport) async -> String?)?
 
     init(
         text: Binding<String>,
         linkSuggestions: @escaping @Sendable (String) async -> [LinkSuggestion],
-        onOpenLink: @escaping (String) -> Void
+        onOpenLink: @escaping (String) -> Void,
+        imageBaseURL: URL? = nil,
+        onImportImage: ((ImageImport) async -> String?)? = nil
     ) {
         _text = text
         self.linkSuggestions = linkSuggestions
         self.onOpenLink = onOpenLink
+        self.imageBaseURL = imageBaseURL
+        self.onImportImage = onImportImage
     }
 
     var body: some View {
-        MarkdownEditorRepresentable(text: $text, linkSuggestions: linkSuggestions, onOpenLink: onOpenLink)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+        MarkdownEditorRepresentable(
+            text: $text,
+            linkSuggestions: linkSuggestions,
+            onOpenLink: onOpenLink,
+            imageBaseURL: imageBaseURL,
+            onImportImage: onImportImage
+        )
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
@@ -26,6 +38,8 @@ private struct MarkdownEditorRepresentable: NSViewRepresentable {
     @Binding var text: String
     let linkSuggestions: @Sendable (String) async -> [LinkSuggestion]
     let onOpenLink: (String) -> Void
+    let imageBaseURL: URL?
+    let onImportImage: ((ImageImport) async -> String?)?
 
     func makeCoordinator() -> MarkdownEditorController {
         MarkdownEditorController()
@@ -55,5 +69,7 @@ private struct MarkdownEditorRepresentable: NSViewRepresentable {
         }
         controller.linkSuggestions = linkSuggestions
         controller.onOpenLink = onOpenLink
+        controller.imageBaseURL = imageBaseURL
+        controller.onImportImage = onImportImage
     }
 }

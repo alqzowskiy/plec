@@ -107,6 +107,96 @@ final class MarkdownTextView: NSTextView {
         controller?.toggleEmphasis(.emphasis)
     }
 
+    @objc func insertMarkdownTable(_ sender: Any?) {
+        controller?.insertTable()
+    }
+
+    @objc func addMarkdownTableRow(_ sender: Any?) {
+        controller?.performTableCommand(.addRow)
+    }
+
+    @objc func addMarkdownTableColumn(_ sender: Any?) {
+        controller?.performTableCommand(.addColumn)
+    }
+
+    @objc func deleteMarkdownTableRow(_ sender: Any?) {
+        controller?.performTableCommand(.deleteRow)
+    }
+
+    @objc func deleteMarkdownTableColumn(_ sender: Any?) {
+        controller?.performTableCommand(.deleteColumn)
+    }
+
+    private func tableCommandIsEnabled(_ action: Selector?) -> Bool? {
+        switch action {
+        case #selector(insertMarkdownTable(_:)):
+            return isEditable
+        case #selector(addMarkdownTableRow(_:)), #selector(addMarkdownTableColumn(_:)),
+            #selector(deleteMarkdownTableRow(_:)), #selector(deleteMarkdownTableColumn(_:)):
+            return isEditable && controller?.isSelectionInTable == true
+        default:
+            return nil
+        }
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        tableCommandIsEnabled(item.action) ?? super.validateUserInterfaceItem(item)
+    }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        tableCommandIsEnabled(menuItem.action) ?? super.validateMenuItem(menuItem)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event) ?? NSMenu()
+        guard isEditable else { return menu }
+        menu.addItem(.separator())
+        for command in MarkdownEditorCommand.allCases where command == .insertTable || controller?.isSelectionInTable == true {
+            let item = NSMenuItem(title: command.title, action: command.selector, keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    override func paste(_ sender: Any?) {
+        if isEditable, controller?.importImages(from: .general) == true { return }
+        super.paste(sender)
+    }
+
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        var types = super.acceptableDragTypes
+        if controller?.onImportImage != nil {
+            for type in MarkdownImagePasteboard.draggedTypes where !types.contains(type) {
+                types.append(type)
+            }
+        }
+        return types
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let operation = super.draggingEntered(sender)
+        return acceptsImageDrag(sender) ? .copy : operation
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let operation = super.draggingUpdated(sender)
+        return acceptsImageDrag(sender) ? .copy : operation
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard acceptsImageDrag(sender), let controller else { return super.performDragOperation(sender) }
+        let point = convert(sender.draggingLocation, from: nil)
+        let index = characterIndexForInsertion(at: point)
+        window?.makeFirstResponder(self)
+        setSelectedRange(NSRange(location: min(index, textStorage?.length ?? 0), length: 0))
+        return controller.importImages(from: sender.draggingPasteboard)
+    }
+
+    private func acceptsImageDrag(_ sender: any NSDraggingInfo) -> Bool {
+        isEditable && controller?.canImportImages(from: sender.draggingPasteboard) == true
+    }
+
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if let action = controller?.mouseAction(at: point, event: event) {

@@ -144,6 +144,10 @@ struct ObjectDetailView: View {
                             await editor.flush()
                             await model.openLink(target: target)
                         }
+                    },
+                    imageBaseURL: model.vaultPath.isEmpty ? nil : URL(filePath: model.vaultPath, directoryHint: .isDirectory),
+                    onImportImage: { [model] item in
+                        try? await model.client?.perform { try $0.saveAttachment(suggestedName: item.suggestedFileName, bytes: item.data) }
                     }
                 )
                 .frame(minHeight: 160, alignment: .top)
