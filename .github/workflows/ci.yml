@@ -49,6 +49,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install XcodeGen
         run: brew install xcodegen
+      - name: Test the interface
+        run: scripts/test-macos.sh
       - name: Build Plura.app
         run: scripts/build-macos.sh
 

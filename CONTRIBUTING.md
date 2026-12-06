@@ -49,6 +49,12 @@ cargo test --workspace
 scripts/check-no-comments.sh
 ```
 
+The Swift tests of the macOS app, including window snapshots of the main screens:
+
+```sh
+scripts/test-macos.sh
+```
+
 Timing budgets on a vault of 10 000 objects are checked in release mode:
 
 ```sh
