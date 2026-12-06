@@ -11,7 +11,7 @@ struct SettingsView: View {
                 VaultSettingsView()
             }
             Tab("Agents", systemImage: "cable.connector") {
-                ClaudeSettingsView()
+                AgentSettingsView()
             }
         }
         .frame(width: 560)
@@ -204,13 +204,26 @@ struct SpaceSettingsRow: View {
     }
 }
 
-struct ClaudeSettingsView: View {
+extension AgentClient {
+    var brand: AgentBrand {
+        switch self {
+        case .claudeDesktop, .claudeCode: .claude
+        case .codex: .openai
+        case .geminiCli: .googlegemini
+        case .cursor: .cursor
+        case .visualStudioCode: .githubcopilot
+        case .windsurf: .windsurf
+        }
+    }
+}
+
+struct AgentSettingsView: View {
     @Environment(AppModel.self) private var model
-    @State private var status: ConnectionStatus?
+    @State private var statuses: [AgentStatus] = []
     @State private var plan: ConnectionPlan?
     @State private var outcome: String?
     @State private var failure: String?
-    @State private var didCopy = false
+    @State private var copiedClient: AgentClient?
 
     private var helperPath: String {
         AppEnvironment.bundledServerPath
@@ -219,15 +232,13 @@ struct ClaudeSettingsView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Claude Desktop") {
-                    statusLabel
-                }
-                LabeledContent("Connection") {
-                    HStack {
-                        Button(connectTitle, action: reviewConnection)
-                            .disabled(status?.state == .connected || status?.state == .claudeNotFound)
-                        Button(didCopy ? String(localized: "Copied") : String(localized: "Copy Configuration"), action: copyConfiguration)
-                    }
+                ForEach(statuses, id: \.client) { status in
+                    AgentRow(
+                        status: status,
+                        wasCopied: copiedClient == status.client,
+                        onConnect: { reviewConnection(for: status) },
+                        onCopy: { copyConfiguration(for: status.client) }
+                    )
                 }
                 if let outcome {
                     Label(outcome, systemImage: "checkmark.circle.fill")
@@ -240,118 +251,165 @@ struct ClaudeSettingsView: View {
                         .font(.callout)
                 }
             } footer: {
-                Text("Plura has no built-in AI. Connecting lets Claude read and edit this vault through the bundled MCP server. Restart Claude Desktop after connecting. For Codex, Gemini, Cursor and any other agent that speaks MCP, press Copy Configuration and paste the entry into its settings.")
+                Text("Plura has no built-in AI. Connecting lets an agent read and edit the current space through the bundled MCP server. Plura shows the exact change to the agent's settings file and saves a backup first. Restart the agent afterwards. For any other MCP client, copy the configuration and paste it into its settings.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .task(id: model.vaultPath) {
-            await refreshStatus()
+            await refreshStatuses()
         }
         .sheet(item: $plan) { plan in
-            ConnectionReviewSheet(plan: plan) {
+            ConnectionReviewSheet(plan: plan, clientName: name(of: plan.client)) {
                 apply(plan)
             }
         }
     }
 
-    private var connectTitle: String {
-        status?.state == .connectedDifferently
-            ? String(localized: "Update Connection…")
-            : String(localized: "Connect to Claude Desktop…")
+    private func name(of client: AgentClient) -> String {
+        statuses.first { $0.client == client }?.name ?? ""
     }
 
-    @ViewBuilder
-    private var statusLabel: some View {
-        switch status?.state {
-        case .connected:
-            Label("Connected to this vault", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-        case .connectedDifferently:
-            Label("Connected with other settings", systemImage: "exclamationmark.circle.fill")
-                .foregroundStyle(.orange)
-        case .notConnected:
-            Label("Found, not connected", systemImage: "circle.dashed")
-                .foregroundStyle(.secondary)
-        case .claudeNotFound:
-            Label("Not installed", systemImage: "xmark.circle")
-                .foregroundStyle(.secondary)
-        case .none:
-            ProgressView()
-                .controlSize(.small)
-        }
-    }
-
-    private func refreshStatus() async {
+    private func refreshStatuses() async {
         let helperPath = helperPath
         let vaultPath = model.vaultPath
-        status = try? await Task.detached {
-            try claudeConnectionStatus(helperPath: helperPath, vaultPath: vaultPath)
+        statuses = await Task.detached {
+            agentStatuses(helperPath: helperPath, vaultPath: vaultPath)
         }.value
     }
 
-    private func reviewConnection() {
+    private func reviewConnection(for status: AgentStatus) {
         outcome = nil
         failure = nil
         do {
-            plan = try planClaudeConnection(helperPath: helperPath, vaultPath: model.vaultPath)
+            plan = try planAgentConnection(
+                client: status.client,
+                helperPath: helperPath,
+                vaultPath: model.vaultPath
+            )
         } catch {
             failure = describe(error)
         }
     }
 
     private func apply(_ plan: ConnectionPlan) {
+        let clientName = name(of: plan.client)
         self.plan = nil
         do {
-            let backup = try applyClaudeConnection(plan: plan)
+            let backup = try applyAgentConnection(plan: plan)
             outcome = backup.map {
-                String(localized: "Connected. A backup was saved as \(URL(fileURLWithPath: $0).lastPathComponent). Restart Claude Desktop.")
-            } ?? String(localized: "Connected. Restart Claude Desktop.")
+                String(localized: "Connected. A backup was saved as \(URL(fileURLWithPath: $0).lastPathComponent). Restart \(clientName).")
+            } ?? String(localized: "Connected. Restart \(clientName).")
         } catch {
             failure = describe(error)
         }
         Task {
-            await refreshStatus()
+            await refreshStatuses()
         }
     }
 
-    private func copyConfiguration() {
-        let snippet = claudeConfigurationSnippet(helperPath: helperPath, vaultPath: model.vaultPath)
+    private func copyConfiguration(for client: AgentClient) {
+        let snippet = agentConfigurationSnippet(
+            client: client,
+            helperPath: helperPath,
+            vaultPath: model.vaultPath
+        )
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(snippet, forType: .string)
-        didCopy = true
+        copiedClient = client
         Task {
             try? await Task.sleep(for: .seconds(2))
-            didCopy = false
+            if copiedClient == client {
+                copiedClient = nil
+            }
         }
+    }
+}
+
+struct AgentRow: View {
+    let status: AgentStatus
+    let wasCopied: Bool
+    let onConnect: () -> Void
+    let onCopy: () -> Void
+
+    private var stateText: String {
+        switch status.state {
+        case .connected: String(localized: "Connected to this space")
+        case .connectedDifferently: String(localized: "Connected to another space")
+        case .notConnected: String(localized: "Not connected")
+        case .clientNotFound: String(localized: "Not installed")
+        }
+    }
+
+    private var stateColor: Color {
+        switch status.state {
+        case .connected: .green
+        case .connectedDifferently: .orange
+        case .notConnected, .clientNotFound: .secondary
+        }
+    }
+
+    private var connectTitle: String {
+        status.state == .connectedDifferently
+            ? String(localized: "Update…")
+            : String(localized: "Connect…")
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(status.client.brand.imageName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 20, height: 20)
+                .foregroundStyle(.primary.opacity(status.state == .clientNotFound ? 0.35 : 0.8))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: status.name)
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(stateColor)
+                        .frame(width: 6, height: 6)
+                    Text(stateText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            Button(action: onCopy) {
+                Image(systemName: wasCopied ? "checkmark" : "doc.on.doc")
+            }
+            .help("Copy Configuration")
+            .accessibilityLabel("Copy Configuration")
+            Button(connectTitle, action: onConnect)
+                .disabled(status.state == .connected || status.state == .clientNotFound)
+        }
+        .controlSize(.small)
+        .padding(.vertical, 2)
     }
 }
 
 extension ConnectionPlan: @retroactive Identifiable {
     public var id: String {
-        after
+        configPath + after
     }
 }
 
 struct ConnectionReviewSheet: View {
     let plan: ConnectionPlan
+    let clientName: String
     let onConfirm: () -> Void
     @Environment(\.dismiss) private var dismiss
-
-    private var changedLines: [DiffLine] {
-        plan.diff
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Review the change")
                 .font(.headline)
-            Text("Plura adds one entry to the Claude Desktop configuration. Everything else in the file stays as it is, and a backup copy is saved next to it first.")
+            Text("Plura adds one entry to the \(clientName) settings. Everything else in the file stays as it is, and a backup copy is saved next to it first.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(plan.configPath)
+            Text(verbatim: plan.configPath)
                 .font(.caption.monospaced())
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
@@ -359,7 +417,7 @@ struct ConnectionReviewSheet: View {
                 .textSelection(.enabled)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(changedLines.enumerated()), id: \.offset) { _, line in
+                    ForEach(Array(plan.diff.enumerated()), id: \.offset) { _, line in
                         DiffLineView(line: line)
                     }
                 }
@@ -394,7 +452,7 @@ struct DiffLineView: View {
         switch line.kind {
         case .added: "+"
         case .removed: "-"
-        case .unchanged: " "
+        case .unchanged, .skipped: " "
         }
     }
 
@@ -402,22 +460,26 @@ struct DiffLineView: View {
         switch line.kind {
         case .added: .green
         case .removed: .red
-        case .unchanged: .clear
+        case .unchanged, .skipped: .clear
         }
+    }
+
+    private var isChange: Bool {
+        line.kind == .added || line.kind == .removed
     }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: marker)
-                .foregroundStyle(line.kind == .unchanged ? Color.clear : tint)
-            Text(verbatim: line.text)
-                .foregroundStyle(line.kind == .unchanged ? Color.secondary : Color.primary)
+                .foregroundStyle(isChange ? tint : Color.clear)
+            Text(verbatim: line.kind == .skipped ? "⋯" : line.text)
+                .foregroundStyle(isChange ? Color.primary : Color.secondary)
                 .textSelection(.enabled)
         }
         .font(.system(size: 11.5, design: .monospaced))
         .padding(.horizontal, 10)
         .padding(.vertical, 1)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint.opacity(line.kind == .unchanged ? 0 : 0.13))
+        .background(tint.opacity(isChange ? 0.13 : 0))
     }
 }

@@ -18,9 +18,23 @@ The macOS app ships the server at `Plura.app/Contents/Helpers/plura-mcp`.
 
 ## Connecting a client
 
-In the app, open Settings, then Claude, and press Connect to Claude Desktop. The app shows the exact change, makes a backup of the configuration file and leaves every other entry alone. Restart Claude Desktop afterwards.
+In the app, open Settings and choose the Agents tab. It lists the agents Plura can connect on its own and shows whether each one is installed and connected. Press Connect next to one: the app shows the exact change to that agent's settings file, makes a backup, adds one entry and leaves everything else alone. Restart the agent afterwards.
 
-To connect by hand, or to connect another client, add this entry to the client configuration:
+| Agent | Settings file on macOS | Where the entry goes |
+|---|---|---|
+| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | `mcpServers.plura` |
+| Claude Code | `~/.claude.json` | `mcpServers.plura` |
+| Codex | `~/.codex/config.toml` | `[mcp_servers.plura]` |
+| Gemini CLI | `~/.gemini/settings.json` | `mcpServers.plura` |
+| Cursor | `~/.cursor/mcp.json` | `mcpServers.plura` |
+| Visual Studio Code with GitHub Copilot | `~/Library/Application Support/Code/User/mcp.json` | `servers.plura` |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` | `mcpServers.plura` |
+
+A settings file that contains comments or is otherwise not plain JSON is never rewritten. Plura says so and you can paste the entry yourself: the copy button next to each agent puts the entry on the clipboard in that agent's format.
+
+The connection points at one space. After switching to another space, press Update next to the agent.
+
+To connect any other client by hand, add this entry to its configuration:
 
 ```json
 {
@@ -33,7 +47,15 @@ To connect by hand, or to connect another client, add this entry to the client c
 }
 ```
 
-Claude Desktop keeps its configuration in `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and in `%APPDATA%\Claude\claude_desktop_config.json` on Windows.
+Codex uses TOML instead:
+
+```toml
+[mcp_servers.plura]
+command = "/Applications/Plura.app/Contents/Helpers/plura-mcp"
+args = ["--vault", "/Users/you/Documents/Plura"]
+```
+
+On Windows, Claude Desktop keeps its configuration in `%APPDATA%\Claude\claude_desktop_config.json` and Visual Studio Code in `%APPDATA%\Code\User\mcp.json`. The files under the home folder have the same names on every system.
 
 ## What the server tells the model
 

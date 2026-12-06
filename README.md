@@ -21,7 +21,7 @@ There is no AI inside the app. Plura ships an MCP server instead, so Claude or a
 - **Boards.** An infinite canvas with cards, text notes, sections and labeled arrows. Drag objects in from any list.
 - **arXiv import.** Paste a link and get the title, authors, year and abstract. Importing the same paper twice opens the one you have.
 - **Fast search.** Full-text search across everything, and quick open with ⌘K.
-- **Works with Claude.** Connect Claude Desktop from Settings in one click. Changes Claude makes appear in the open window right away.
+- **Works with your agent.** Connect Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code with Copilot or Windsurf from Settings in one click. Changes an agent makes appear in the open window right away.
 - **Keeps itself current.** Plura checks GitHub for a new release once a day and installs it in one click. What changed is shown before you update and again in the What's New window. The check can be turned off.
 - **Safe with other tools.** Edit the same folder in Obsidian, sync it with iCloud Drive or Dropbox, or keep it in git. Plura notices outside changes and never overwrites an edit it has not seen.
 
@@ -37,19 +37,19 @@ Plura runs on macOS 26 or newer, on Apple silicon and Intel.
 
 Releases are not notarized by Apple yet, so macOS refuses the first launch. To allow it, open System Settings, go to Privacy & Security, scroll to the message about Plura and press Open Anyway. You only do this once. If you prefer, build the app yourself as described below.
 
-## Connect Claude
+## Connect an agent
 
-1. In Plura, open Settings and choose the Claude tab.
-2. Press Connect to Claude Desktop. Plura shows the exact change to the Claude Desktop configuration, saves a backup and adds one entry.
-3. Restart Claude Desktop.
+1. In Plura, open Settings and choose the Agents tab.
+2. Press Connect next to Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code or Windsurf. Plura shows the exact change to that agent's settings file, saves a backup and adds one entry.
+3. Restart the agent.
 
-Then ask Claude things like:
+Then ask it things like:
 
 > Import these five arXiv papers and put them in the Diagnosis section of the Pipeline board.
 
 > Which papers in my vault contradict the main hypothesis?
 
-For other MCP clients, press Copy Configuration and paste the entry into the client configuration. The server also runs on its own on Windows and Linux; binaries are attached to every release. All tools are described in [docs/MCP.md](docs/MCP.md).
+For any other MCP client, use the copy button next to an agent and paste the entry into the client configuration. The server also runs on its own on Windows and Linux; binaries are attached to every release. All tools are described in [docs/MCP.md](docs/MCP.md).
 
 ## Your data
 

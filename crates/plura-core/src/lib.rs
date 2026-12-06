@@ -1,7 +1,7 @@
+pub mod agents;
 pub mod arxiv;
 pub mod board;
 pub mod changelog;
-pub mod claude_desktop;
 pub mod clock;
 pub mod error;
 pub mod frontmatter;

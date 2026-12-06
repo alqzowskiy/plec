@@ -8,7 +8,7 @@ These parts are plain Rust, and CI builds and tests them on `windows-latest` for
 
 - `plura-core`: the vault format, the index, search, links, boards, arXiv import, file watching, the trash;
 - `plura-mcp`: the MCP server. Release builds are published for x86_64 and arm64;
-- the Claude Desktop connection logic, including the Windows location of the configuration file, `%APPDATA%\Claude\claude_desktop_config.json`;
+- the agent connection logic for Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code and Windsurf, including the Windows locations of their settings files;
 - the default vault location, `%USERPROFILE%\Documents\Plura`.
 
 A Windows user can already point Claude Desktop at `plura-mcp.exe` and work with a vault through Claude, and open the same vault in Obsidian.

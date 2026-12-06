@@ -58,7 +58,7 @@ Plura is a small Rust core with thin shells around it. The core owns every rule 
 | `watch` | File watching with batching. |
 | `workspace` | The facade. Opens a vault and exposes every operation. |
 | `settings` | Location of the chosen vault, shared by the app and the server. |
-| `claude_desktop` | Finding the Claude Desktop configuration, planning a change as a diff, applying it with a backup. |
+| `agents` | Where each supported agent keeps its MCP settings and in which format, planning a change as a diff, applying it with a backup. |
 | `update` | Asking GitHub for the latest release, comparing versions, downloading the package and verifying its checksum. |
 | `changelog` | Reading `CHANGELOG.md` into releases and sections. The What's New window, the update sheet and the release workflow all use it. |
 

@@ -21,6 +21,6 @@ Knowing the design helps judge what counts as a vulnerability.
 - An update is installed only if its checksum matches the one published with the release, its bundle identifier and version are the expected ones, and its code signature verifies.
 - Your data is plain files in a folder you choose. Plura does not encrypt them. Protect the folder the way you protect any other documents.
 - The MCP server gives the connected client read and write access to the vault, and to nothing outside it. It cannot delete files permanently. Connect only clients you trust.
-- Connecting to Claude Desktop edits one configuration file, after showing you the exact change and making a backup.
+- Connecting an agent edits that agent's settings file and nothing else, after showing you the exact change and making a backup. A settings file Plura can not parse is left untouched.
 
 Reports of particular interest: a way to read or write files outside the vault through the app or the MCP server, a crafted vault file that executes code or corrupts other data, any network request other than the ones listed above, and a way to make the app install something that is not a genuine release.

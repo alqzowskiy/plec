@@ -1,5 +1,5 @@
 use plura_core as core;
-use plura_core::claude_desktop as claude;
+use plura_core::agents;
 use plura_core::schema;
 
 macro_rules! mirror_enum {
@@ -92,8 +92,33 @@ mirror_enum!(
 );
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum AgentClient {
+    ClaudeDesktop,
+    ClaudeCode,
+    Codex,
+    GeminiCli,
+    Cursor,
+    VisualStudioCode,
+    Windsurf,
+}
+
+mirror_enum!(
+    AgentClient,
+    agents::AgentClient,
+    [
+        ClaudeDesktop,
+        ClaudeCode,
+        Codex,
+        GeminiCli,
+        Cursor,
+        VisualStudioCode,
+        Windsurf
+    ]
+);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum ConnectionState {
-    ClaudeNotFound,
+    ClientNotFound,
     NotConnected,
     ConnectedDifferently,
     Connected,
@@ -101,9 +126,9 @@ pub enum ConnectionState {
 
 mirror_enum!(
     ConnectionState,
-    claude::ConnectionState,
+    agents::ConnectionState,
     [
-        ClaudeNotFound,
+        ClientNotFound,
         NotConnected,
         ConnectedDifferently,
         Connected
@@ -115,9 +140,14 @@ pub enum DiffKind {
     Unchanged,
     Added,
     Removed,
+    Skipped,
 }
 
-mirror_enum!(DiffKind, claude::DiffKind, [Unchanged, Added, Removed]);
+mirror_enum!(
+    DiffKind,
+    agents::DiffKind,
+    [Unchanged, Added, Removed, Skipped]
+);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum FieldValue {
@@ -590,6 +620,7 @@ pub struct DiffLine {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ConnectionPlan {
+    pub client: AgentClient,
     pub config_path: String,
     pub config_existed: bool,
     pub before: String,
@@ -598,10 +629,11 @@ pub struct ConnectionPlan {
     pub changes_anything: bool,
 }
 
-impl From<claude::ConnectionPlan> for ConnectionPlan {
-    fn from(plan: claude::ConnectionPlan) -> Self {
+impl From<agents::ConnectionPlan> for ConnectionPlan {
+    fn from(plan: agents::ConnectionPlan) -> Self {
         Self {
             changes_anything: plan.changes_anything(),
+            client: plan.client.into(),
             config_path: plan.config_path.display().to_string(),
             config_existed: plan.config_existed,
             before: plan.before,
@@ -619,7 +651,9 @@ impl From<claude::ConnectionPlan> for ConnectionPlan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ConnectionStatus {
+pub struct AgentStatus {
+    pub client: AgentClient,
+    pub name: String,
     pub state: ConnectionState,
     pub config_path: String,
 }

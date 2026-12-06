@@ -296,6 +296,11 @@ struct WindowSnapshotTests {
             content: WhatsNewView()
         )
         await snapshotPanel(
+            "settings-agents",
+            size: CGSize(width: 560, height: 520),
+            content: AgentSettingsView().environment(vault.model)
+        )
+        await snapshotPanel(
             "settings-general",
             size: CGSize(width: 560, height: 360),
             content: GeneralSettingsView()

@@ -1,12 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use plura_core as core;
-use plura_core::claude_desktop as claude;
+use plura_core::agents;
 use plura_core::clock::now_timestamp;
 use plura_core::settings;
 
 use crate::error::{PluraFailure, PluraOutcome};
-use crate::types::{ConnectionPlan, ConnectionStatus, FieldSpec, Language, ObjectType, Space};
+use crate::types::{
+    AgentClient, AgentStatus, ConnectionPlan, FieldSpec, Language, ObjectType, Space,
+};
 
 #[uniffi::export]
 pub fn core_version() -> String {
@@ -80,51 +82,63 @@ pub fn new_space_folder(name: String) -> String {
     settings::new_space_folder(&name).display().to_string()
 }
 
-fn claude_config_file() -> PluraOutcome<PathBuf> {
-    claude::default_config_path().ok_or_else(|| PluraFailure::Storage {
-        message: "no configuration folder is available on this system".to_owned(),
+fn config_file_of(client: agents::AgentClient) -> PluraOutcome<PathBuf> {
+    client.config_path().ok_or_else(|| PluraFailure::Storage {
+        message: "no home folder is available on this system".to_owned(),
     })
 }
 
-fn entry_for(helper_path: &str, vault_path: &str) -> claude::ServerEntry {
-    claude::server_entry(Path::new(helper_path), Path::new(vault_path))
+fn entry_for(helper_path: &str, vault_path: &str) -> agents::ServerEntry {
+    agents::server_entry(Path::new(helper_path), Path::new(vault_path))
 }
 
 #[uniffi::export]
-pub fn claude_configuration_snippet(helper_path: String, vault_path: String) -> String {
-    claude::configuration_snippet(&entry_for(&helper_path, &vault_path))
+pub fn agent_statuses(helper_path: String, vault_path: String) -> Vec<AgentStatus> {
+    let entry = entry_for(&helper_path, &vault_path);
+    agents::AgentClient::ALL
+        .into_iter()
+        .filter_map(|client| {
+            let config = client.config_path()?;
+            Some(AgentStatus {
+                client: client.into(),
+                name: client.name().to_owned(),
+                state: agents::connection_state(client, &config, &entry).into(),
+                config_path: config.display().to_string(),
+            })
+        })
+        .collect()
 }
 
 #[uniffi::export]
-pub fn claude_connection_status(
+pub fn agent_configuration_snippet(
+    client: AgentClient,
     helper_path: String,
     vault_path: String,
-) -> PluraOutcome<ConnectionStatus> {
-    let config = claude_config_file()?;
-    Ok(ConnectionStatus {
-        state: claude::connection_state(&config, &entry_for(&helper_path, &vault_path)).into(),
-        config_path: config.display().to_string(),
-    })
+) -> String {
+    agents::configuration_snippet(client.into(), &entry_for(&helper_path, &vault_path))
 }
 
 #[uniffi::export]
-pub fn plan_claude_connection(
+pub fn plan_agent_connection(
+    client: AgentClient,
     helper_path: String,
     vault_path: String,
 ) -> PluraOutcome<ConnectionPlan> {
-    let config = claude_config_file()?;
-    Ok(claude::plan_connection(&config, &entry_for(&helper_path, &vault_path))?.into())
+    let client: agents::AgentClient = client.into();
+    let config = config_file_of(client)?;
+    Ok(agents::plan_connection(client, &config, &entry_for(&helper_path, &vault_path))?.into())
 }
 
 #[uniffi::export]
-pub fn apply_claude_connection(plan: ConnectionPlan) -> PluraOutcome<Option<String>> {
-    let reviewed = claude::ConnectionPlan {
+pub fn apply_agent_connection(plan: ConnectionPlan) -> PluraOutcome<Option<String>> {
+    let reviewed = agents::ConnectionPlan {
+        client: plan.client.into(),
         config_path: PathBuf::from(plan.config_path),
         config_existed: plan.config_existed,
         before: plan.before,
         after: plan.after,
         diff: Vec::new(),
     };
-    let backup = claude::apply_connection(&reviewed, &now_timestamp())?;
+    let backup = agents::apply_connection(&reviewed, &now_timestamp())?;
     Ok(backup.map(|path| path.display().to_string()))
 }
