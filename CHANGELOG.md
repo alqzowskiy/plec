@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Settings button at the bottom of the sidebar and a Settings item in the space menu.
+
+### Fixed
+
+- The note about network use in Settings now mentions doi.org.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

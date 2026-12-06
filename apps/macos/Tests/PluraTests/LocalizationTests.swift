@@ -19,6 +19,8 @@ struct LocalizationTests {
             "Move to Trash": "В корзину",
             "Import Paper…": "Импорт статьи…",
             "Connect…": "Подключить…",
+            "Settings": "Настройки",
+            "Settings…": "Настройки…",
         ]
         for (key, translation) in expectations {
             #expect(russian.localizedString(forKey: key, value: nil, table: nil) == translation)

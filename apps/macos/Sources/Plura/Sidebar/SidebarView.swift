@@ -79,6 +79,9 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            SidebarSettingsButton()
+        }
         .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
         .alert("Rename Board", isPresented: renameIsPresented) {
             TextField("Name", text: $boardName)
@@ -118,5 +121,38 @@ struct SidebarView: View {
                 model.alertMessage = describe(error)
             }
         }
+    }
+}
+
+struct SidebarSettingsButton: View {
+    @Environment(\.openSettings) private var openSettings
+    @State private var isHovered = false
+
+    var body: some View {
+        Button {
+            openSettings()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "gearshape")
+                    .frame(width: 18)
+                Text("Settings")
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(isHovered ? .primary : .secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                .quaternary.opacity(isHovered ? 1 : 0),
+                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
+        .padding(.top, 4)
+        .help("Settings")
+        .accessibilityLabel("Settings")
     }
 }

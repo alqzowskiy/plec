@@ -331,12 +331,12 @@
         }
       }
     },
-    "Checking asks GitHub once a day whether a newer release exists. Nothing about you or your vault is sent. This is the only network use besides arXiv.": {
+    "Checking asks GitHub once a day whether a newer release exists. Nothing about you or your vault is sent. Besides importing papers from arXiv and doi.org, this is the only network use.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Раз в сутки приложение спрашивает у GitHub, вышла ли новая версия. Никакие сведения о вас или вашем хранилище не передаются. Кроме arXiv, это единственное обращение к сети."
+            "value": "Раз в сутки приложение спрашивает у GitHub, вышла ли новая версия. Никакие сведения о вас или вашем хранилище не передаются. Кроме импорта статей с arXiv и doi.org, это единственное обращение к сети."
           }
         }
       }
@@ -2077,6 +2077,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Безопасность"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки"
+          }
+        }
+      }
+    },
+    "Settings…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки…"
           }
         }
       }

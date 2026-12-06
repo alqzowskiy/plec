@@ -51,7 +51,7 @@ struct GeneralSettingsView: View {
                     }
                 }
             } footer: {
-                Text("Checking asks GitHub once a day whether a newer release exists. Nothing about you or your vault is sent. This is the only network use besides arXiv.")
+                Text("Checking asks GitHub once a day whether a newer release exists. Nothing about you or your vault is sent. Besides importing papers from arXiv and doi.org, this is the only network use.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

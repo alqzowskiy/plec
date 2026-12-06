@@ -19,6 +19,7 @@ enum SpaceFolderPicker {
 
 struct SpaceSwitcher: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Menu {
@@ -46,6 +47,10 @@ struct SpaceSwitcher: View {
                         await model.addExistingSpace(at: folder)
                     }
                 }
+            }
+            Divider()
+            Button("Settings…") {
+                openSettings()
             }
         } label: {
             HStack(spacing: 8) {
