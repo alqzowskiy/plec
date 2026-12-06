@@ -152,6 +152,72 @@ struct SampleVault {
                     body: "Use disagreement between annotators as the acquisition signal."
                 )
             )
+            let board = try workspace.readBoard(board: "Pipeline")
+            let metrics = boardMetrics()
+            var nodes = board.nodes
+            var edges = board.edges
+            let cards = [(paper, 0, 0), (second, 0, 1), (idea, 2, 0)]
+            var cardIDs: [String] = []
+            for (object, sectionIndex, row) in cards {
+                let section = board.nodes[sectionIndex]
+                let cardID = newBoardElementId()
+                cardIDs.append(cardID)
+                nodes.append(
+                    BoardNode(
+                        id: cardID,
+                        kind: .object,
+                        x: section.x + metrics.sectionPadding,
+                        y: section.y + metrics.sectionPadding
+                            + Int64(row) * (metrics.objectCardHeight + metrics.cardGap),
+                        width: metrics.objectCardWidth,
+                        height: metrics.objectCardHeight,
+                        color: nil,
+                        text: nil,
+                        file: object.path,
+                        url: nil,
+                        label: nil,
+                        objectId: object.id,
+                        stage: nil,
+                        card: nil
+                    )
+                )
+            }
+            let gaps = board.nodes[1]
+            nodes.append(
+                BoardNode(
+                    id: newBoardElementId(),
+                    kind: .text,
+                    x: gaps.x + metrics.sectionPadding,
+                    y: gaps.y + metrics.sectionPadding,
+                    width: metrics.textCardWidth,
+                    height: metrics.textCardHeight,
+                    color: nil,
+                    text: "Which strategies are missing from the data?",
+                    file: nil,
+                    url: nil,
+                    label: nil,
+                    objectId: nil,
+                    stage: nil,
+                    card: nil
+                )
+            )
+            edges.append(
+                BoardEdge(
+                    id: newBoardElementId(),
+                    fromNode: cardIDs[0],
+                    toNode: cardIDs[2],
+                    fromSide: "right",
+                    toSide: "left",
+                    label: "motivates",
+                    color: nil
+                )
+            )
+            _ = try workspace.saveBoard(
+                board: "Pipeline",
+                nodes: nodes,
+                edges: edges,
+                expectedRevision: board.revision
+            )
             _ = try workspace.linkObjects(sourceId: paper.id, targetId: idea.id, relationType: .supports)
             _ = try workspace.linkObjects(sourceId: second.id, targetId: paper.id, relationType: .buildsOn)
             return (paper.id, concept.id, idea.id)
@@ -242,5 +308,6 @@ struct WindowSnapshotTests {
         let boardPath = try #require(vault.model.boards.first { $0.name == "Pipeline" }?.path)
         vault.model.selection = .board(boardPath)
         try await snapshot("board-light", of: vault, appearance: .aqua)
+        try await snapshot("board-dark", of: vault, appearance: .darkAqua)
     }
 }

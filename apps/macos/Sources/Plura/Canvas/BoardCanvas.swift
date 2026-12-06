@@ -5,7 +5,7 @@ import SwiftUI
 @Observable
 final class BoardCanvasController {
     var zoomScale: CGFloat = 1
-    var isEmpty = true
+    var isEmpty = false
     @ObservationIgnored weak var canvasView: BoardCanvasView?
 
     func zoomIn() {
