@@ -23,6 +23,7 @@ struct HomeScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 header
+                InboxSection()
                 statistics
                 graphCard
                 HStack(alignment: .top, spacing: 28) {
