@@ -21,6 +21,16 @@
         }
       }
     },
+    "A space is a folder for one project: its papers, concepts, ideas and boards. Everything in Plura lives inside a space, and you can have as many as you like.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространство: папка одного проекта со статьями, понятиями, идеями и досками. Всё в Plura живёт внутри пространства, а самих пространств может быть сколько угодно."
+          }
+        }
+      }
+    },
     "A space is a separate folder with its own papers, concepts, ideas and boards. Use one per project.": {
       "localizations": {
         "ru": {
@@ -451,6 +461,26 @@
         }
       }
     },
+    "Create Space": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать пространство"
+          }
+        }
+      }
+    },
+    "Create your first space": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте первое пространство"
+          }
+        }
+      }
+    },
     "Data collection": {
       "localizations": {
         "ru": {
@@ -727,6 +757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Папка не найдена"
+          }
+        }
+      }
+    },
+    "Found on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдено на этом Mac"
           }
         }
       }
@@ -1061,6 +1101,16 @@
         }
       }
     },
+    "Name, for example Thesis": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название, например «Диплом»"
+          }
+        }
+      }
+    },
     "Neutral": {
       "localizations": {
         "ru": {
@@ -1367,6 +1417,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Открыть настройки агентов…"
+          }
+        }
+      }
+    },
+    "Open Existing Folder…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть существующую папку…"
           }
         }
       }
@@ -1801,6 +1861,16 @@
         }
       }
     },
+    "Seven research directions, a main hypothesis and two boards. Leave it off for an empty space.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Семь направлений исследования, главная гипотеза и две доски. Оставьте выключенным, чтобы пространство было пустым."
+          }
+        }
+      }
+    },
     "Show Again": {
       "localizations": {
         "ru": {
@@ -1877,6 +1947,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Начать"
+          }
+        }
+      }
+    },
+    "Start with example research notes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать с примера исследовательских заметок"
           }
         }
       }

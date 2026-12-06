@@ -18,8 +18,8 @@ plura-mcp, the MCP server for a Plura knowledge base
 Usage: plura-mcp [--vault <folder>]
 
 Options:
-  --vault <folder>  Vault folder to serve. Defaults to the folder chosen in the
-                    Plura app, or Documents/Plura when nothing was chosen.
+  --vault <folder>  Space folder to serve. Defaults to the space that is open
+                    in the Plura app.
   --version         Print the version and exit.
   --help            Print this help and exit.
 
@@ -56,7 +56,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> Result<Invoca
 }
 
 async fn serve(vault: Option<PathBuf>) -> Result<(), String> {
-    let folder = resolve_vault_path(vault);
+    let folder = resolve_vault_path(vault).ok_or_else(|| {
+        "no space is open yet: create one in the Plura app or pass --vault <folder>".to_owned()
+    })?;
     let shown_folder = folder.display().to_string();
     let workspace =
         tokio::task::spawn_blocking(move || Workspace::open(folder, Language::system()))

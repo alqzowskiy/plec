@@ -20,7 +20,7 @@ Plura/
     └── trash/
 ```
 
-The default location is `~/Documents/Plura` on macOS and `%USERPROFILE%\Documents\Plura` on Windows. Any folder can be chosen instead.
+A vault can be any folder. The app creates new ones under `~/Documents/Plura Spaces` on macOS and `%USERPROFILE%\Documents\Plura Spaces` on Windows.
 
 Subfolders inside the four object folders are allowed. The type of a file without a `type` key comes from its top-level folder. Files and folders whose name starts with a dot are ignored.
 
@@ -166,4 +166,6 @@ The Plura app, the MCP server and any other editor may change the vault at the s
 
 ## Starter data
 
-When Plura opens an empty folder it creates seven direction files, the idea with the main hypothesis, and the boards `Pipeline` and `Hypothesis`. Texts and section labels follow the system language, English or Russian. A folder that already contains anything visible is never seeded.
+A new space is empty unless you ask for the example research notes when creating it. The example consists of seven direction files, the idea with the main hypothesis, and the boards `Pipeline` and `Hypothesis`. Texts and section labels follow the system language, English or Russian.
+
+The MCP server adds the same example when it is pointed with `--vault` at a folder that is completely empty. A folder that already contains anything visible is never seeded.

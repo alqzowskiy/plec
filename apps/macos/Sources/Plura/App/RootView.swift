@@ -6,6 +6,7 @@ struct RootView: View {
     @Environment(UpdateModel.self) private var updates
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
+    @State private var hasPresentedFirstRunScreens = false
 
     var body: some View {
         @Bindable var model = model
@@ -15,6 +16,8 @@ struct RootView: View {
             case .loading:
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .needsSpace:
+                FirstSpaceView()
             case .failed(let message):
                 EmptyStateView(
                     symbol: "externaldrive.badge.exclamationmark",
@@ -63,17 +66,22 @@ struct RootView: View {
         }
         .task {
             await model.start()
-            presentFirstRunScreens()
             await updates.checkAutomaticallyIfDue()
+        }
+        .onChange(of: model.phase, initial: true) { _, phase in
+            if phase == .ready {
+                presentFirstRunScreens()
+            }
         }
     }
 }
 
 extension RootView {
     fileprivate func presentFirstRunScreens() {
-        guard !AppEnvironment.isRunningTests, model.phase == .ready else {
+        guard !AppEnvironment.isRunningTests, !hasPresentedFirstRunScreens else {
             return
         }
+        hasPresentedFirstRunScreens = true
         let defaults = UserDefaults.standard
         let version = updates.currentVersion
         let previousVersion = defaults.string(forKey: UpdatePreferences.lastRunVersionKey)

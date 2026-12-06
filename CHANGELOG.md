@@ -22,5 +22,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - macOS app: three columns, a paper table, an object page with a Markdown editor, boards, quick open with ⌘K.
 - Update checks against GitHub releases with one-click installation.
 - A welcome tour on first launch and a What’s New window.
-- Spaces: a separate folder per project, switched from the sidebar.
+- Spaces: a separate folder per project, switched from the sidebar. The app starts by creating the first one.
 - A home page for each space with counts, recent changes and a graph of connections.

@@ -12,7 +12,7 @@
 plura-mcp --vault "/path/to/Plura"
 ```
 
-Without `--vault` the server uses the folder chosen in the Plura app, and `Documents/Plura` if none was chosen. An empty folder is filled with the starter data.
+Without `--vault` the server uses the space that is open in the Plura app, and stops with a message if no space has been created yet. A completely empty folder passed with `--vault` is filled with the example research notes.
 
 The macOS app ships the server at `Plura.app/Contents/Helpers/plura-mcp`.
 

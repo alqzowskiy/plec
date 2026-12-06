@@ -14,6 +14,7 @@ enum SidebarSelection: Hashable {
 final class AppModel {
     enum Phase: Equatable {
         case loading
+        case needsSpace
         case ready
         case failed(String)
     }
@@ -48,9 +49,28 @@ final class AppModel {
         guard !AppEnvironment.isRunningTests, client == nil else {
             return
         }
-        let path = AppEnvironment.vaultOverride ?? savedVaultPath() ?? defaultVaultPath()
-        await openVault(at: path)
+        let saved = AppEnvironment.vaultOverride ?? savedVaultPath()
+        guard let saved, FileManager.default.fileExists(atPath: saved) else {
+            showFirstSpaceScreen()
+            return
+        }
+        await openVault(at: saved)
     }
+
+    private func showFirstSpaceScreen() {
+        changeTask?.cancel()
+        if let previous = client?.workspace {
+            previous.stopWatching()
+            previous.unsubscribeAll()
+        }
+        client = nil
+        vaultPath = ""
+        selectedObjectID = nil
+        refreshSpaces()
+        phase = .needsSpace
+    }
+
+    private(set) var foundSpaces: [Space] = []
 
     var currentSpaceName: String {
         spaces.first { $0.path == vaultPath }?.name
@@ -59,6 +79,7 @@ final class AppModel {
 
     func refreshSpaces() {
         spaces = listSpaces()
+        foundSpaces = foundSpaceFolders()
     }
 
     func switchSpace(to space: Space) async {
@@ -68,7 +89,7 @@ final class AppModel {
         await chooseVault(at: space.path)
     }
 
-    func createSpace(named name: String) async {
+    func createSpace(named name: String, withStarterData: Bool = false) async {
         let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else {
             return
@@ -81,7 +102,7 @@ final class AppModel {
             alertMessage = describe(error)
             return
         }
-        await openVault(at: folder, seedsStarterData: false)
+        await openVault(at: folder, seedsStarterData: withStarterData)
     }
 
     func addExistingSpace(at folder: String) async {
@@ -99,10 +120,14 @@ final class AppModel {
         } catch {
             alertMessage = describe(error)
         }
-        if space.path == vaultPath {
-            await openVault(at: defaultVaultPath())
-        } else {
+        guard space.path == vaultPath else {
             refreshSpaces()
+            return
+        }
+        if let next = listSpaces().first(where: { $0.isAvailable }) {
+            await chooseVault(at: next.path)
+        } else {
+            showFirstSpaceScreen()
         }
     }
 

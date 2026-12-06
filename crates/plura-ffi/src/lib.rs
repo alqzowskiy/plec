@@ -11,9 +11,9 @@ pub use board::{
 };
 pub use error::{PluraFailure, PluraOutcome};
 pub use functions::{
-    agent_configuration_snippet, agent_statuses, apply_agent_connection, core_version,
-    default_vault_path, field_specs, forget_space, list_spaces, new_space_folder,
-    plan_agent_connection, register_space, save_vault_path, saved_vault_path, system_language,
+    agent_configuration_snippet, agent_statuses, apply_agent_connection, core_version, field_specs,
+    forget_space, found_space_folders, list_spaces, new_space_folder, plan_agent_connection,
+    register_space, save_vault_path, saved_vault_path, system_language,
 };
 pub use types::*;
 pub use updates::{

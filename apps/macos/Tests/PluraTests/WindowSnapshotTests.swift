@@ -296,6 +296,11 @@ struct WindowSnapshotTests {
             content: WhatsNewView()
         )
         await snapshotPanel(
+            "first-space",
+            size: CGSize(width: 900, height: 640),
+            content: FirstSpaceView().environment(AppModel())
+        )
+        await snapshotPanel(
             "settings-agents",
             size: CGSize(width: 560, height: 520),
             content: AgentSettingsView().environment(vault.model)

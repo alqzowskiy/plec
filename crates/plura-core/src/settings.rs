@@ -35,19 +35,15 @@ pub fn space_name_for(path: &Path) -> String {
 }
 
 impl AppSettings {
-    pub fn current_vault(&self) -> PathBuf {
-        self.vault_path.clone().unwrap_or_else(default_vault_path)
-    }
-
     pub fn known_spaces(&self) -> Vec<Space> {
         let mut spaces = self.spaces.clone();
-        for path in [default_vault_path(), self.current_vault()] {
-            if !spaces.iter().any(|space| space.path == path) {
-                spaces.push(Space {
-                    name: space_name_for(&path),
-                    path,
-                });
-            }
+        if let Some(path) = &self.vault_path
+            && !spaces.iter().any(|space| &space.path == path)
+        {
+            spaces.push(Space {
+                name: space_name_for(path),
+                path: path.clone(),
+            });
         }
         spaces
     }
@@ -71,17 +67,13 @@ impl AppSettings {
     pub fn forget_space(&mut self, path: &Path) {
         self.spaces.retain(|space| space.path != path);
         if self.vault_path.as_deref() == Some(path) {
-            self.vault_path = None;
+            self.vault_path = self.spaces.first().map(|space| space.path.clone());
         }
     }
 }
 
 pub fn new_space_folder(name: &str) -> PathBuf {
-    let parent = default_vault_path()
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(SPACES_FOLDER_NAME);
+    let parent = documents_folder().join(SPACES_FOLDER_NAME);
     let stem = crate::vault::file_stem_for_title(name);
     let first = parent.join(&stem);
     if !first.exists() {
@@ -132,22 +124,41 @@ pub fn save_settings(settings: &AppSettings) -> PluraResult<()> {
     save_settings_to(&file, settings)
 }
 
-pub fn default_vault_path() -> PathBuf {
-    let documents = UserDirs::new().map(|directories| {
-        directories
-            .document_dir()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| directories.home_dir().join("Documents"))
-    });
-    documents
+fn documents_folder() -> PathBuf {
+    UserDirs::new()
+        .map(|directories| {
+            directories
+                .document_dir()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| directories.home_dir().join("Documents"))
+        })
         .unwrap_or_else(|| PathBuf::from("."))
-        .join(APPLICATION_NAME)
 }
 
-pub fn resolve_vault_path(explicit: Option<PathBuf>) -> PathBuf {
-    explicit
-        .or_else(|| load_settings().vault_path)
-        .unwrap_or_else(default_vault_path)
+pub fn spaces_folder() -> PathBuf {
+    documents_folder().join(SPACES_FOLDER_NAME)
+}
+
+pub fn unregistered_space_folders(settings: &AppSettings) -> Vec<PathBuf> {
+    let mut candidates = vec![documents_folder().join(APPLICATION_NAME)];
+    if let Ok(entries) = fs::read_dir(spaces_folder()) {
+        let mut found: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .collect();
+        found.sort();
+        candidates.extend(found);
+    }
+    let known = settings.known_spaces();
+    candidates
+        .into_iter()
+        .filter(|folder| folder.join(".plura").is_dir())
+        .filter(|folder| !known.iter().any(|space| &space.path == folder))
+        .collect()
+}
+
+pub fn resolve_vault_path(explicit: Option<PathBuf>) -> Option<PathBuf> {
+    explicit.or_else(|| load_settings().vault_path)
 }
 
 #[cfg(test)]
@@ -179,13 +190,9 @@ mod tests {
     }
 
     #[test]
-    fn default_vault_lives_in_a_plura_folder() {
-        assert!(default_vault_path().ends_with("Plura"));
-    }
-
-    #[test]
     fn spaces_are_registered_renamed_and_forgotten() {
         let mut settings = AppSettings::default();
+        assert!(settings.known_spaces().is_empty());
         let first = PathBuf::from("/tmp/spaces/Thesis");
         let second = PathBuf::from("/tmp/spaces/Side project");
         settings.register_space("Thesis", &first);
@@ -199,15 +206,14 @@ mod tests {
         assert_eq!(names, vec!["PhD thesis", "Side project"]);
 
         settings.vault_path = Some(second.clone());
-        let known = settings.known_spaces();
-        assert_eq!(known.len(), 3);
-        assert_eq!(known[2].path, default_vault_path());
-        assert_eq!(known[2].name, "Plura");
+        assert_eq!(settings.known_spaces().len(), 2);
 
         settings.forget_space(&second);
         assert_eq!(settings.spaces.len(), 1);
+        assert_eq!(settings.vault_path, Some(first.clone()));
+        settings.forget_space(&first);
         assert_eq!(settings.vault_path, None);
-        assert_eq!(settings.current_vault(), default_vault_path());
+        assert!(settings.known_spaces().is_empty());
     }
 
     #[test]
@@ -217,31 +223,24 @@ mod tests {
             spaces: Vec::new(),
         };
         let known = settings.known_spaces();
-        assert_eq!(known.len(), 2);
-        assert!(known.iter().any(|space| space.name == "Notes"));
+        assert_eq!(known.len(), 1);
+        assert_eq!(known[0].name, "Notes");
     }
 
     #[test]
-    fn new_spaces_live_next_to_the_default_vault() {
+    fn new_spaces_live_in_the_spaces_folder() {
         let folder = new_space_folder("Side: project?");
         let name = folder
             .file_name()
             .map(|name| name.to_string_lossy().into_owned());
         assert!(name.is_some_and(|name| name.starts_with("Side project")));
-        assert!(
-            folder
-                .parent()
-                .is_some_and(|parent| parent.ends_with("Plura Spaces"))
-        );
-        assert_eq!(
-            folder.parent().and_then(Path::parent),
-            default_vault_path().parent()
-        );
+        assert_eq!(folder.parent(), Some(spaces_folder().as_path()));
+        assert!(spaces_folder().ends_with("Plura Spaces"));
     }
 
     #[test]
     fn explicit_vault_path_wins() {
         let explicit = PathBuf::from("/tmp/explicit-vault");
-        assert_eq!(resolve_vault_path(Some(explicit.clone())), explicit);
+        assert_eq!(resolve_vault_path(Some(explicit.clone())), Some(explicit));
     }
 }

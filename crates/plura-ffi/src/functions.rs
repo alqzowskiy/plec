@@ -29,11 +29,6 @@ pub fn field_specs(object_type: ObjectType) -> Vec<FieldSpec> {
 }
 
 #[uniffi::export]
-pub fn default_vault_path() -> String {
-    settings::default_vault_path().display().to_string()
-}
-
-#[uniffi::export]
 pub fn saved_vault_path() -> Option<String> {
     settings::load_settings()
         .vault_path
@@ -50,15 +45,29 @@ pub fn save_vault_path(path: String) -> PluraOutcome<()> {
 #[uniffi::export]
 pub fn list_spaces() -> Vec<Space> {
     let current = settings::load_settings();
-    let current_vault = current.current_vault();
+    let current_vault = current.vault_path.clone();
     current
         .known_spaces()
         .into_iter()
         .map(|space| Space {
-            is_current: space.path == current_vault,
+            is_current: Some(&space.path) == current_vault.as_ref(),
             is_available: space.path.is_dir(),
             name: space.name,
             path: space.path.display().to_string(),
+        })
+        .collect()
+}
+
+#[uniffi::export]
+pub fn found_space_folders() -> Vec<Space> {
+    let current = settings::load_settings();
+    settings::unregistered_space_folders(&current)
+        .into_iter()
+        .map(|folder| Space {
+            name: settings::space_name_for(&folder),
+            path: folder.display().to_string(),
+            is_current: false,
+            is_available: true,
         })
         .collect()
 }

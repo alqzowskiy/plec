@@ -33,7 +33,7 @@ Plura runs on macOS 26 or newer, on Apple silicon and Intel.
 
 1. Download `Plura-macos-universal.zip` from the [latest release](https://github.com/alqzowskiy/plura/releases/latest).
 2. Unzip it and move `Plura.app` to Applications.
-3. Open it. Plura creates `~/Documents/Plura` with a few starter notes and two boards.
+3. Open it and create your first space. A space is a folder for one project; new ones go to `~/Documents/Plura Spaces`. You can start empty or with example research notes.
 
 Releases are not notarized by Apple yet, so macOS refuses the first launch. To allow it, open System Settings, go to Privacy & Security, scroll to the message about Plura and press Open Anyway. You only do this once. If you prefer, build the app yourself as described below.
 

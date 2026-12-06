@@ -127,19 +127,12 @@ struct VaultSettingsView: View {
     }
 
     private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = String(localized: "Use This Folder")
-        panel.directoryURL = URL(fileURLWithPath: model.vaultPath)
-        guard panel.runModal() == .OK, let folder = panel.url else {
+        guard let folder = SpaceFolderPicker.chooseFolder() else {
             return
         }
         rebuildSummary = nil
         Task {
-            await model.addExistingSpace(at: folder.path(percentEncoded: false))
+            await model.addExistingSpace(at: folder)
         }
     }
 
