@@ -1,0 +1,248 @@
+# MCP server
+
+`plura-mcp` exposes a Plura vault to Claude and to any other client of the [Model Context Protocol](https://modelcontextprotocol.io). It is the only integration Plura has. There is no AI inside the app.
+
+- Transport: standard input and output, one JSON message per line.
+- Server name: `plura`.
+- Logs go to standard error. Standard output carries protocol messages only.
+
+## Running it
+
+```sh
+plura-mcp --vault "/path/to/Plura"
+```
+
+Without `--vault` the server uses the folder chosen in the Plura app, and `Documents/Plura` if none was chosen. An empty folder is filled with the starter data.
+
+The macOS app ships the server at `Plura.app/Contents/Helpers/plura-mcp`.
+
+## Connecting a client
+
+In the app, open Settings, then Claude, and press Connect to Claude Desktop. The app shows the exact change, makes a backup of the configuration file and leaves every other entry alone. Restart Claude Desktop afterwards.
+
+To connect by hand, or to connect another client, add this entry to the client configuration:
+
+```json
+{
+  "mcpServers": {
+    "plura": {
+      "command": "/Applications/Plura.app/Contents/Helpers/plura-mcp",
+      "args": ["--vault", "/Users/you/Documents/Plura"]
+    }
+  }
+}
+```
+
+Claude Desktop keeps its configuration in `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and in `%APPDATA%\Claude\claude_desktop_config.json` on Windows.
+
+## What the server tells the model
+
+The `instructions` sent at start describe the object types and their fields, the two starter boards, and the working rules:
+
+- Do not write the body of a concept or an idea unless the user explicitly asks. Importing, fields, tags, relations and board layout are fine.
+- `update_object` needs the revision from the latest read.
+- Look for an existing object before creating one.
+- Nothing is deleted permanently through MCP.
+
+## Answers and errors
+
+Every answer is one text item with compact JSON. Lists are paged and never return more than 100 entries. Paged answers carry `total`, `offset` and `has_more`.
+
+A failed call returns `isError: true` and this shape:
+
+```json
+{"error":{"code":"revision_conflict","message":"revision conflict, current revision is 9f2c…","current_revision":"9f2c…"}}
+```
+
+| Code | Meaning |
+|---|---|
+| `not_found` | No object, board, section or board item matches. The message names what was looked for and, where it helps, what exists. |
+| `invalid_argument` | A value is missing, malformed or not allowed. The message lists the allowed values. |
+| `revision_conflict` | The file changed after it was read. `current_revision` holds the revision to retry with. |
+| `network_error` | arXiv could not be reached. |
+| `parse_error`, `io_error`, `index_error` | A file could not be read or written. |
+
+## Tools
+
+### Reading
+
+#### `search`
+
+Full-text search across titles, bodies, fields and tags. Word prefixes match.
+
+```json
+{"query": "mode collapse", "types": ["paper"], "limit": 20}
+```
+
+```json
+{"count":1,"results":[{"id":"6f0c…","type":"paper","title":"Homogenization of creative writing","snippet":"…reduces the diversity of ideas…"}]}
+```
+
+#### `list_objects`
+
+Filters: `type`, `direction` (title or id), `tag`, `status`, `stance`. Sorting: `sort` is one of `title`, `year`, `created`, `updated`, `status`, `stance`, `directions`, and `descending` reverses it. Paging: `limit` up to 100, default 50, and `offset`.
+
+```json
+{"type": "paper", "direction": "Mode Collapse", "status": "to_read", "sort": "year", "descending": true}
+```
+
+```json
+{"total":1,"offset":0,"has_more":false,"items":[{"id":"6f0c…","type":"paper","title":"…","revision":"41ab…","updated":"2026-12-06T11:30:00Z","fields":{"year":2024,"stance":"unknown","status":"to_read"},"tags":["diversity"]}]}
+```
+
+Long text fields such as `abstract` are left out of list items.
+
+#### `get_object`
+
+```json
+{"id": "6f0c…"}
+```
+
+Returns the whole object: `id`, `type`, `title`, `path`, `revision`, `created`, `updated`, `tags`, `fields`, `body`, `relations` with the title of each target, `links` found in the body with what they resolve to, `backlinks`, and `boards` the object is on.
+
+#### `list_tags`
+
+```json
+{}
+```
+
+```json
+{"total":2,"offset":0,"has_more":false,"tags":[{"tag":"diversity","count":3},{"tag":"survey","count":1}]}
+```
+
+### Writing objects
+
+#### `create_object`
+
+Creates one to twenty objects in order.
+
+```json
+{"objects": [
+  {"type": "paper", "title": "Homogenization of creative writing",
+   "fields": {"authors": ["Ada Lovelace"], "year": 2024, "directions": ["AI Homogenization"]},
+   "tags": ["diversity"]},
+  {"type": "concept", "title": "Output diversity"}
+]}
+```
+
+```json
+{"created":[{"id":"6f0c…","type":"paper","title":"Homogenization of creative writing","path":"Papers/Homogenization of creative writing.md","revision":"41ab…"},{"id":"b7d1…","type":"concept","title":"Output diversity","path":"Concepts/Output diversity.md","revision":"c0de…"}]}
+```
+
+If an object in the batch is rejected, the ones before it stay created and the answer adds `failed_index` and `error`.
+
+Field values are text, an integer or a list of strings. The field names of each type are listed in [DATA_FORMAT.md](DATA_FORMAT.md).
+
+#### `import_arxiv`
+
+```json
+{"reference": "https://arxiv.org/abs/1706.03762"}
+```
+
+Accepts `arxiv.org/abs/…`, `arxiv.org/pdf/…` and bare identifiers, with or without a version. Fills title, authors, year, venue, url and abstract. Importing the same paper again returns the existing object with `"created": false`.
+
+```json
+{"created":true,"object":{"id":"…","type":"paper","title":"Attention Is All You Need","path":"Papers/Attention Is All You Need.md","revision":"…","fields":{"authors":["Ashish Vaswani","…"],"year":2017,"arxiv_id":"1706.03762","stance":"unknown","status":"to_read"},"tags":[]}}
+```
+
+#### `update_object`
+
+Changes only what is passed. `expected_revision` is required. In `fields`, a key set to `null` clears that field. `tags` and `body` replace the whole value. A new `title` renames the file and rewrites links to it.
+
+```json
+{"id": "6f0c…", "expected_revision": "41ab…", "fields": {"stance": "supports", "venue": null}, "tags": ["diversity", "writing"]}
+```
+
+Returns the object without its body, with the new `revision`.
+
+#### `trash_object` and `restore_object`
+
+```json
+{"id": "6f0c…"}
+```
+
+`trash_object` moves the file to the trash and `restore_object` brings it back with the same id. There is no permanent delete through MCP.
+
+#### `link_objects` and `unlink_objects`
+
+```json
+{"source_id": "6f0c…", "target_id": "b7d1…", "relation": "supports"}
+```
+
+Relations: `relates_to`, `supports`, `contradicts`, `builds_on`, `part_of`. The relation is stored in the source object. `unlink_objects` without `relation` removes every relation between the two. Both return the relations of the source and its new revision.
+
+### Boards
+
+A board is addressed by name (`Pipeline`) or by path (`Boards/Pipeline.canvas`).
+
+#### `list_boards`
+
+```json
+{"total":2,"offset":0,"has_more":false,"boards":[{"name":"Hypothesis","path":"Boards/Hypothesis.canvas","object_cards":1},{"name":"Pipeline","path":"Boards/Pipeline.canvas","object_cards":0}]}
+```
+
+#### `get_board`
+
+```json
+{"board": "Pipeline"}
+```
+
+```json
+{"name":"Pipeline","path":"Boards/Pipeline.canvas","revision":"…","sections":[{"id":"f8ac…","label":"Diagnosis","stage":"diagnose","x":0,"y":0,"width":380,"height":640}],"items":[{"id":"9a41…","kind":"object","x":24,"y":24,"width":300,"height":130,"section":"f8ac…","object":{"id":"6f0c…","type":"paper","title":"…"}}],"edges":[{"id":"e01f…","from":"f8ac…","to":"210d…"}],"total_items":1,"total_edges":4,"offset":0,"has_more":false}
+```
+
+Item kinds: `object`, `text`, `link` and `file`. An object card whose file is gone has `"missing": true`. `limit` and `offset` page items and edges together.
+
+#### `create_board`
+
+```json
+{"name": "Reading plan", "sections": ["Now", "Later"]}
+```
+
+#### `add_to_board`
+
+Pass either `object_id` or `text`. With `section`, the server finds a free spot inside that section and grows the section when it is full. A section is named by its label, its id or its pipeline stage key, in English or Russian. With `x` and `y`, the card goes exactly there. With neither, it goes below everything else.
+
+```json
+{"board": "Pipeline", "object_id": "6f0c…", "section": "Диагностика"}
+```
+
+```json
+{"board":"Boards/Pipeline.canvas","revision":"…","item":{"id":"9a41…","kind":"object","x":24,"y":24,"width":300,"height":130,"section":"f8ac…","object":{"id":"6f0c…","type":"paper","title":"…"}}}
+```
+
+Adding an object that is already on the board moves its card and does not create a second one.
+
+#### `connect_on_board`
+
+```json
+{"board": "Pipeline", "from": "6f0c…", "to": "9c33…", "label": "extends"}
+```
+
+`from` and `to` take a board item id, an object id or a section label.
+
+#### `move_board_items`
+
+```json
+{"board": "Pipeline", "moves": [{"id": "9a41…", "x": 400, "y": 80}, {"id": "f8ac…", "width": 500}]}
+```
+
+Up to 100 moves per call. Moving a section carries the cards inside it.
+
+#### `remove_from_board`
+
+```json
+{"board": "Pipeline", "items": ["9a41…"]}
+```
+
+Takes cards, notes, sections or arrows off the board. Arrows attached to a removed item go with it. The objects stay in the vault.
+
+## Trying it from a terminal
+
+```sh
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"terminal","version":"0"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_boards","arguments":{}}}' \
+  | plura-mcp --vault /tmp/plura-demo
+```

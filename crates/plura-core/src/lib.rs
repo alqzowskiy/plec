@@ -1,5 +1,6 @@
 pub mod arxiv;
 pub mod board;
+pub mod claude_desktop;
 pub mod clock;
 pub mod error;
 pub mod frontmatter;

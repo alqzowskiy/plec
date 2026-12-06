@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Vault format: papers, concepts, ideas and directions as Markdown files with YAML frontmatter, boards as JSON Canvas files. The vault opens in Obsidian.
+- Index with full-text search, typed relations, `[[links]]` and backlinks, rebuilt from the files at any time.
+- Starter data in English and Russian: seven directions, the main hypothesis, the Pipeline and Hypothesis boards.
+- arXiv import by link or identifier without duplicates, and PDF download into the vault.
+- Trash with restore.
+- Optimistic locking by content revision and atomic file writes.
+- Live pickup of changes made by other programs.
+- MCP server `plura-mcp` with 18 tools for objects, search, relations and boards.
+- Claude Desktop connection logic with a reviewable change and a backup.

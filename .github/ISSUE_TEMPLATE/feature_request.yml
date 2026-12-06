@@ -1,0 +1,30 @@
+name: Feature request
+description: An idea that would make Plura better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: The situation in your research work where Plura falls short. A concrete example helps more than a general wish.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help
+      description: How you imagine it working.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      description: Plura has no built-in AI and no cloud service by design. Reading and annotating PDF files inside the app is outside version 1.
+      options:
+        - label: This idea keeps the data in plain local files
+          required: true
