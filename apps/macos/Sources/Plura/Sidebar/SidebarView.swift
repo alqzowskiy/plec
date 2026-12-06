@@ -7,8 +7,25 @@ struct SidebarView: View {
     @State private var boardName = ""
 
     var body: some View {
+        VStack(spacing: 0) {
+            sidebarList
+            Divider()
+                .padding(.horizontal, 12)
+            SidebarSettingsButton()
+        }
+        .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
+        .alert("Rename Board", isPresented: renameIsPresented) {
+            TextField("Name", text: $boardName)
+            Button("Rename") {
+                renameBoard()
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var sidebarList: some View {
         @Bindable var model = model
-        List(selection: $model.selection) {
+        return List(selection: $model.selection) {
             Section {
                 SpaceSwitcher()
                     .selectionDisabled()
@@ -79,17 +96,6 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            SidebarSettingsButton()
-        }
-        .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
-        .alert("Rename Board", isPresented: renameIsPresented) {
-            TextField("Name", text: $boardName)
-            Button("Rename") {
-                renameBoard()
-            }
-            Button("Cancel", role: .cancel) {}
-        }
     }
 
     private var renameIsPresented: Binding<Bool> {
@@ -150,8 +156,7 @@ struct SidebarSettingsButton: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .padding(.horizontal, 10)
-        .padding(.bottom, 8)
-        .padding(.top, 4)
+        .padding(.vertical, 6)
         .help("Settings")
         .accessibilityLabel("Settings")
     }
