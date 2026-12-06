@@ -35,7 +35,7 @@ struct RootView: View {
         }
         .frame(minWidth: 900, minHeight: 560)
         .sheet(isPresented: $model.isArxivImportPresented) {
-            ArxivImportSheet()
+            PaperImportSheet()
         }
         .alert(
             "Something went wrong",
@@ -104,6 +104,12 @@ struct MainSplitView: View {
             } detail: {
                 BoardScreen(path: path, client: client)
                     .id(path)
+            }
+        } else if model.selection == .activity {
+            NavigationSplitView {
+                SidebarView()
+            } detail: {
+                ActivityScreen()
             }
         } else if model.selection == .home || model.selection == nil {
             NavigationSplitView {

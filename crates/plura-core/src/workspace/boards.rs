@@ -105,6 +105,7 @@ impl Inner {
     ) -> PluraResult<String> {
         let text = render_canvas(canvas)?;
         let absolute = self.paths.absolute(path);
+        self.note(&absolute);
         write_atomic(&absolute, text.as_bytes())?;
         let revision = revision_of(text.as_bytes());
         let stamp = stamp_of(&absolute).unwrap_or_default();
@@ -394,7 +395,11 @@ impl Inner {
                 "a board named '{name}' already exists"
             )));
         }
-        fs::rename(self.paths.absolute(&path), self.paths.absolute(&renamed))?;
+        let source = self.paths.absolute(&path);
+        let target = self.paths.absolute(&renamed);
+        self.note(&source);
+        self.note(&target);
+        fs::rename(source, target)?;
         self.forget_file(&path, changes)?;
         self.refresh_file(&renamed, changes)?;
         Ok(renamed)

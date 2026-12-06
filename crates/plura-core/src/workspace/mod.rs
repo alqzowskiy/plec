@@ -1,4 +1,6 @@
 mod boards;
+mod import;
+mod journal;
 mod objects;
 mod sync;
 mod trash;
@@ -9,8 +11,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::activity::{ActivityAction, ActivityEntry, UndoSummary};
 use crate::arxiv::{ArxivSource, attachment_name, parse_arxiv_feed, parse_arxiv_reference};
 use crate::board::Canvas;
+use crate::doi::{DoiSource, arxiv_id_of_doi, parse_doi_metadata, parse_doi_reference};
 use crate::error::{PluraError, PluraResult};
 use crate::index::{
     BoardSummary, GraphData, Index, ListQuery, ObjectPage, ObjectSummary, SearchHit, Suggestion,
@@ -23,16 +27,19 @@ use crate::seed::{
 };
 use crate::vault::{
     ATTACHMENTS_FOLDER, BOARD_EXTENSION, BOARDS_FOLDER, PLURA_FOLDER, TRASH_FOLDER, VaultPaths,
-    classify, is_effectively_empty, relative_to, write_atomic,
+    classify, file_stem_for_title, is_effectively_empty, relative_to, unique_relative_path,
+    write_atomic,
 };
 use crate::watch::{WatchHandle, watch_folder};
 
-use objects::{draft_from_arxiv, draft_from_seed};
+use import::draft_from_arxiv;
+use objects::draft_from_seed;
 use sync::Inner;
 
 pub use views::{
-    BoardItemDraft, BoardMove, BoardView, EdgeView, ImportOutcome, ItemView, ObjectDetail,
-    ObjectDraft, ObjectPatch, RelationView, SectionView, TrashEntry, VaultChange, VaultObserver,
+    BibtexFailure, BibtexImport, BoardItemDraft, BoardMove, BoardView, EdgeView, ImportOutcome,
+    ItemView, ObjectDetail, ObjectDraft, ObjectPatch, RelationView, SectionView, TrashEntry,
+    VaultChange, VaultObserver,
 };
 
 pub struct Workspace {
@@ -41,6 +48,13 @@ pub struct Workspace {
     inner: Mutex<Inner>,
     observers: Mutex<Vec<Arc<dyn VaultObserver>>>,
     watcher: Mutex<Option<WatchHandle>>,
+    actor: Mutex<Option<Actor>>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Actor {
+    pub name: String,
+    pub session: String,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -87,6 +101,7 @@ impl Workspace {
             index: open_index(&paths)?,
             paths,
             known: HashMap::new(),
+            touched: None,
         };
         inner.load_known()?;
         let mut unobserved = Vec::new();
@@ -100,6 +115,7 @@ impl Workspace {
             inner: Mutex::new(inner),
             observers: Mutex::new(Vec::new()),
             watcher: Mutex::new(None),
+            actor: Mutex::new(None),
         }))
     }
 
@@ -156,13 +172,66 @@ impl Workspace {
         &self,
         work: impl FnOnce(&mut Inner, &mut Vec<VaultChange>) -> PluraResult<T>,
     ) -> PluraResult<T> {
+        self.mutate_recorded(None, work)
+    }
+
+    fn mutate_as<T>(
+        &self,
+        action: ActivityAction,
+        work: impl FnOnce(&mut Inner, &mut Vec<VaultChange>) -> PluraResult<T>,
+    ) -> PluraResult<T> {
+        self.mutate_recorded(Some(action), work)
+    }
+
+    fn mutate_recorded<T>(
+        &self,
+        action: Option<ActivityAction>,
+        work: impl FnOnce(&mut Inner, &mut Vec<VaultChange>) -> PluraResult<T>,
+    ) -> PluraResult<T> {
+        let recorded =
+            action.and_then(|action| lock(&self.actor).clone().map(|actor| (action, actor)));
         let mut changes = Vec::new();
         let result = {
             let mut inner = lock(&self.inner);
-            work(&mut inner, &mut changes)
+            if recorded.is_some() {
+                inner.touched = Some(Vec::new());
+            }
+            let result = work(&mut inner, &mut changes);
+            let touched = inner.touched.take();
+            if let (Some((action, actor)), Some(touched)) = (recorded, touched) {
+                let _ = inner.record_activity(action, &actor, touched);
+            }
+            result
         };
         self.notify(changes);
         result
+    }
+
+    pub fn set_actor(&self, name: &str, session: &str) {
+        *lock(&self.actor) = Some(Actor {
+            name: name.trim().to_owned(),
+            session: session.to_owned(),
+        });
+    }
+
+    pub fn list_activity(&self, limit: u32) -> PluraResult<Vec<ActivityEntry>> {
+        self.read(|inner| Ok(inner.activity_log().list(limit as usize)))
+    }
+
+    pub fn undo_activity(&self, id: &str) -> PluraResult<ActivityEntry> {
+        self.mutate(|inner, changes| inner.undo_activity(id.trim(), changes))
+    }
+
+    pub fn undo_activity_session(&self, session: &str) -> PluraResult<UndoSummary> {
+        let entries = self.read(|inner| Ok(inner.activity_log().session_newest_first(session)))?;
+        let mut summary = UndoSummary::default();
+        for entry in entries.iter().filter(|entry| !entry.undone) {
+            match self.undo_activity(&entry.id) {
+                Ok(_) => summary.undone += 1,
+                Err(_) => summary.skipped += 1,
+            }
+        }
+        Ok(summary)
     }
 
     fn read<T>(&self, work: impl FnOnce(&Inner) -> PluraResult<T>) -> PluraResult<T> {
@@ -225,7 +294,7 @@ impl Workspace {
     }
 
     pub fn create_object(&self, draft: ObjectDraft) -> PluraResult<ObjectDetail> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::Created, |inner, changes| {
             let id = inner.create_object(draft, changes)?;
             inner.detail(&id)
         })
@@ -241,7 +310,7 @@ impl Workspace {
         patch: ObjectPatch,
         expected_revision: &str,
     ) -> PluraResult<ObjectDetail> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::Updated, |inner, changes| {
             inner.update_object(id.trim(), patch, expected_revision, changes)?;
             inner.detail(id.trim())
         })
@@ -253,7 +322,7 @@ impl Workspace {
         target_id: &str,
         relation_type: RelationType,
     ) -> PluraResult<ObjectDetail> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::Linked, |inner, changes| {
             inner.link_objects(source_id.trim(), target_id.trim(), relation_type, changes)?;
             inner.detail(source_id.trim())
         })
@@ -265,7 +334,7 @@ impl Workspace {
         target_id: &str,
         relation_type: Option<RelationType>,
     ) -> PluraResult<ObjectDetail> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::Unlinked, |inner, changes| {
             inner.unlink_objects(source_id.trim(), target_id.trim(), relation_type, changes)?;
             inner.detail(source_id.trim())
         })
@@ -316,11 +385,13 @@ impl Workspace {
     }
 
     pub fn trash_object(&self, id: &str) -> PluraResult<TrashEntry> {
-        self.mutate(|inner, changes| inner.trash_object(id.trim(), changes))
+        self.mutate_as(ActivityAction::Trashed, |inner, changes| {
+            inner.trash_object(id.trim(), changes)
+        })
     }
 
     pub fn restore_object(&self, id: &str) -> PluraResult<ObjectDetail> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::Restored, |inner, changes| {
             let restored = inner.restore_object(id.trim(), changes)?;
             inner.detail(&restored)
         })
@@ -364,28 +435,28 @@ impl Workspace {
         canvas: &Canvas,
         expected_revision: &str,
     ) -> PluraResult<String> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::BoardChanged, |inner, changes| {
             let path = inner.resolve_board(board)?;
             inner.save_board(&path, canvas, expected_revision, changes)
         })
     }
 
     pub fn create_board(&self, name: &str, sections: &[String]) -> PluraResult<BoardView> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::BoardCreated, |inner, changes| {
             let path = inner.create_board(name, sections, changes)?;
             inner.board_view(&path)
         })
     }
 
     pub fn rename_board(&self, board: &str, name: &str) -> PluraResult<BoardView> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::BoardRenamed, |inner, changes| {
             let path = inner.rename_board(board, name, changes)?;
             inner.board_view(&path)
         })
     }
 
     pub fn trash_board(&self, board: &str) -> PluraResult<TrashEntry> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::BoardTrashed, |inner, changes| {
             let path = inner.resolve_board(board)?;
             inner.trash_file(&path, changes)
         })
@@ -396,7 +467,7 @@ impl Workspace {
         board: &str,
         draft: &BoardItemDraft,
     ) -> PluraResult<(BoardView, String)> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::BoardChanged, |inner, changes| {
             let (path, item_id) = inner.add_to_board(board, draft, changes)?;
             Ok((inner.board_view(&path)?, item_id))
         })
@@ -409,14 +480,14 @@ impl Workspace {
         to: &str,
         label: Option<&str>,
     ) -> PluraResult<(BoardView, String)> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::BoardChanged, |inner, changes| {
             let (path, edge_id) = inner.connect_on_board(board, from, to, label, changes)?;
             Ok((inner.board_view(&path)?, edge_id))
         })
     }
 
     pub fn move_board_items(&self, board: &str, moves: &[BoardMove]) -> PluraResult<BoardView> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::BoardChanged, |inner, changes| {
             let path = inner.move_board_items(board, moves, changes)?;
             inner.board_view(&path)
         })
@@ -427,7 +498,7 @@ impl Workspace {
         board: &str,
         items: &[String],
     ) -> PluraResult<(BoardView, usize)> {
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::BoardChanged, |inner, changes| {
             let (path, removed) = inner.remove_from_board(board, items, changes)?;
             Ok((inner.board_view(&path)?, removed))
         })
@@ -447,7 +518,7 @@ impl Workspace {
             });
         }
         let entry = parse_arxiv_feed(&source.metadata_xml(&arxiv_id)?)?;
-        self.mutate(|inner, changes| {
+        self.mutate_as(ActivityAction::Imported, |inner, changes| {
             if let Some(existing) = inner.index.find_by_arxiv_id(&entry.arxiv_id)? {
                 return Ok(ImportOutcome {
                     created: false,
@@ -460,6 +531,93 @@ impl Workspace {
                 object: inner.detail(&id)?,
             })
         })
+    }
+
+    pub fn import_doi(
+        &self,
+        source: &dyn DoiSource,
+        reference: &str,
+    ) -> PluraResult<ImportOutcome> {
+        let doi = parse_doi_reference(reference)?;
+        let existing = self.read(|inner| inner.index.find_by_doi(&doi))?;
+        if let Some(existing) = existing {
+            return Ok(ImportOutcome {
+                created: false,
+                object: self.get_object(&existing)?,
+            });
+        }
+        let entry = parse_doi_metadata(&source.metadata_json(&doi)?, &doi)?;
+        self.mutate_as(ActivityAction::Imported, |inner, changes| {
+            inner.import_doi_entry(&entry, changes)
+        })
+    }
+
+    pub fn import_reference(
+        &self,
+        arxiv: &dyn ArxivSource,
+        doi: &dyn DoiSource,
+        reference: &str,
+    ) -> PluraResult<ImportOutcome> {
+        match parse_doi_reference(reference) {
+            Ok(found) => match arxiv_id_of_doi(&found) {
+                Some(arxiv_id) => self.import_arxiv(arxiv, arxiv_id),
+                None => self.import_doi(doi, &found),
+            },
+            Err(_) => self
+                .import_arxiv(arxiv, reference)
+                .map_err(|error| match error {
+                    PluraError::InvalidArgument(_) => PluraError::invalid(format!(
+                        "'{}' is neither an arXiv reference nor a DOI",
+                        reference.trim()
+                    )),
+                    other => other,
+                }),
+        }
+    }
+
+    pub fn import_bibtex(&self, text: &str) -> PluraResult<BibtexImport> {
+        self.mutate_as(ActivityAction::Imported, |inner, changes| {
+            inner.import_bibtex(text, changes)
+        })
+    }
+
+    pub fn export_bibtex(&self, ids: Option<&[String]>) -> PluraResult<String> {
+        self.read(|inner| inner.export_bibtex(ids))
+    }
+
+    pub fn citation(&self, id: &str) -> PluraResult<String> {
+        self.read(|inner| inner.citation(id))
+    }
+
+    pub fn export_html(&self, title: &str, language: Language) -> PluraResult<String> {
+        self.read(|inner| inner.export_html(title, language))
+    }
+
+    pub fn save_attachment(&self, suggested_name: &str, bytes: &[u8]) -> PluraResult<String> {
+        if bytes.is_empty() {
+            return Err(PluraError::invalid("the attachment is empty"));
+        }
+        let name = suggested_name.rsplit(['/', '\\']).next().unwrap_or("");
+        let (stem, extension) = match name.rsplit_once('.') {
+            Some((stem, extension))
+                if !extension.is_empty()
+                    && extension.len() <= 8
+                    && extension.bytes().all(|byte| byte.is_ascii_alphanumeric()) =>
+            {
+                (stem, extension.to_lowercase())
+            }
+            _ => return Err(PluraError::invalid("the attachment needs a file extension")),
+        };
+        let stem = if stem.trim().is_empty() {
+            "attachment".to_owned()
+        } else {
+            file_stem_for_title(stem)
+        };
+        let relative = unique_relative_path(ATTACHMENTS_FOLDER, &stem, &extension, |candidate| {
+            self.absolute_path(candidate).exists()
+        });
+        write_atomic(&self.absolute_path(&relative), bytes)?;
+        Ok(relative)
     }
 
     pub fn download_pdf(&self, source: &dyn ArxivSource, id: &str) -> PluraResult<ObjectDetail> {

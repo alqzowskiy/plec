@@ -51,6 +51,9 @@ final class LinkCompletionPopup {
         if !panel.isVisible {
             panel.alphaValue = 0
             panel.orderFront(nil)
+            guard !AppEnvironment.isRunningTests else {
+                return
+            }
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.12
                 panel.animator().alphaValue = 1

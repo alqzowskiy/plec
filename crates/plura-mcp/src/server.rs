@@ -2,23 +2,30 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use plura_core::arxiv::HttpArxivSource;
+use plura_core::doi::HttpDoiSource;
 use plura_core::settings::{Space, find_space, load_settings, name_of_space, same_folder};
 use plura_core::{
     BoardItemDraft, BoardMove, Language, ListQuery, ObjectDraft, ObjectPatch, ObjectType,
     PluraError, PluraResult, Workspace,
 };
+use rmcp::handler::server::router::prompt::PromptRouter;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
-use rmcp::{ErrorData, ServerHandler, tool, tool_handler, tool_router};
+use rmcp::model::{
+    CallToolResult, ContentBlock, Implementation, InitializeRequestParams, InitializeResult,
+    ServerCapabilities, ServerConfig,
+};
+use rmcp::service::RequestContext;
+use rmcp::{ErrorData, RoleServer, ServerHandler, prompt_handler, tool, tool_handler, tool_router};
 use serde_json::{Value, json};
 
 use crate::instructions::{SERVER_INSTRUCTIONS, SERVER_NAME};
 use crate::params::{
     AddToBoardParameters, ConnectOnBoardParameters, CreateBoardParameters, CreateObjectParameters,
-    GetBoardParameters, ImportArxivParameters, LinkObjectsParameters, ListObjectsParameters,
-    MoveBoardItemsParameters, ObjectIdParameters, PageParameters, RemoveFromBoardParameters,
-    SearchParameters, SwitchSpaceParameters, UnlinkObjectsParameters, UpdateObjectParameters,
+    ExportBibtexParameters, GetBoardParameters, ImportArxivParameters, ImportBibtexParameters,
+    ImportDoiParameters, LinkObjectsParameters, ListObjectsParameters, MoveBoardItemsParameters,
+    ObjectIdParameters, PageParameters, RemoveFromBoardParameters, SearchParameters,
+    SwitchSpaceParameters, UnlinkObjectsParameters, UpdateObjectParameters,
 };
 use crate::render::{
     LARGEST_PAGE, board_item_json, board_json, brief_json, error_json, field_map, field_patch,
@@ -32,6 +39,7 @@ const DEFAULT_LIST_LIMIT: u32 = 50;
 #[derive(Default)]
 struct ArxivClient {
     source: OnceLock<HttpArxivSource>,
+    doi: OnceLock<HttpDoiSource>,
 }
 
 impl ArxivClient {
@@ -41,6 +49,14 @@ impl ArxivClient {
         }
         let created = HttpArxivSource::new()?;
         Ok(self.source.get_or_init(|| created))
+    }
+
+    fn doi_source(&self) -> PluraResult<&HttpDoiSource> {
+        if let Some(source) = self.doi.get() {
+            return Ok(source);
+        }
+        let created = HttpDoiSource::new()?;
+        Ok(self.doi.get_or_init(|| created))
     }
 }
 
@@ -90,10 +106,52 @@ impl ActiveSpace {
     }
 }
 
+#[derive(Clone)]
+struct Agent {
+    name: Arc<RwLock<Option<String>>>,
+    session: String,
+}
+
+impl Agent {
+    fn new() -> Self {
+        Self {
+            name: Arc::new(RwLock::new(None)),
+            session: uuid::Uuid::new_v4().to_string(),
+        }
+    }
+
+    fn introduce(&self, client: &Implementation) {
+        let shown = client
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|title| !title.is_empty())
+            .unwrap_or(match client.name.trim() {
+                "claude-ai" => "Claude Desktop",
+                "claude-code" => "Claude Code",
+                "" => "Agent",
+                other => other,
+            })
+            .to_owned();
+        *self.name.write().unwrap_or_else(PoisonError::into_inner) = Some(shown);
+    }
+
+    fn sign(&self, workspace: &Workspace) {
+        let name = self
+            .name
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        workspace.set_actor(name.as_deref().unwrap_or("Agent"), &self.session);
+    }
+}
+
 pub struct PluraServer {
     active: Arc<RwLock<ActiveSpace>>,
     arxiv: Arc<ArxivClient>,
+    agent: Agent,
     tool_router: ToolRouter<Self>,
+    prompt_router: PromptRouter<Self>,
 }
 
 fn current(active: &RwLock<ActiveSpace>) -> ActiveSpace {
@@ -123,10 +181,14 @@ fn tool_result(
 
 impl PluraServer {
     pub fn new(space: ActiveSpace) -> Self {
+        let agent = Agent::new();
+        agent.sign(&space.workspace);
         Self {
             active: Arc::new(RwLock::new(space)),
             arxiv: Arc::new(ArxivClient::default()),
+            agent,
             tool_router: Self::tool_router(),
+            prompt_router: Self::prompt_router(),
         }
     }
 
@@ -239,9 +301,11 @@ impl PluraServer {
         Parameters(parameters): Parameters<SwitchSpaceParameters>,
     ) -> Result<CallToolResult, ErrorData> {
         let active = Arc::clone(&self.active);
+        let agent = self.agent.clone();
         let (space, outcome) =
             tokio::task::spawn_blocking(move || match switched_space(&parameters.space) {
                 Ok(opened) => {
+                    agent.sign(&opened.workspace);
                     let counts = opened.workspace.counts();
                     *active.write().unwrap_or_else(PoisonError::into_inner) = opened.clone();
                     let summary = counts.map(|counts| {
@@ -376,6 +440,68 @@ impl PluraServer {
             Ok(json!({
                 "created": outcome.created,
                 "object": saved_json(&outcome.object),
+            }))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Import a paper by DOI or DOI link, for example 10.1145/3635636.3656204 or https://doi.org/10.1145/3635636.3656204. arXiv links and identifiers are accepted too. Fills title, authors, year, venue, url and abstract. Returns the existing paper instead of creating a duplicate."
+    )]
+    async fn import_doi(
+        &self,
+        Parameters(parameters): Parameters<ImportDoiParameters>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.answer(move |workspace, sources| {
+            let outcome = workspace.import_reference(
+                sources.source()?,
+                sources.doi_source()?,
+                &parameters.reference,
+            )?;
+            Ok(json!({
+                "created": outcome.created,
+                "object": saved_json(&outcome.object),
+            }))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Import papers from BibTeX text. Entries that match an existing paper by DOI, arXiv identifier or title are not duplicated. Returns what was created, what already existed and which entries failed."
+    )]
+    async fn import_bibtex(
+        &self,
+        Parameters(parameters): Parameters<ImportBibtexParameters>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.answer(move |workspace, _| {
+            let import = workspace.import_bibtex(&parameters.bibtex)?;
+            let brief = |summaries: &[plura_core::ObjectSummary]| -> Vec<Value> {
+                summaries
+                    .iter()
+                    .map(|summary| json!({"id": summary.id, "title": summary.title}))
+                    .collect()
+            };
+            Ok(json!({
+                "created": brief(&import.created),
+                "existing": brief(&import.existing),
+                "failed": import.failed,
+            }))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Export papers as BibTeX. Pass the ids of the papers, or nothing to export every paper in the space."
+    )]
+    async fn export_bibtex(
+        &self,
+        Parameters(parameters): Parameters<ExportBibtexParameters>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.answer(move |workspace, _| {
+            let bibtex = workspace.export_bibtex(parameters.ids.as_deref())?;
+            Ok(json!({
+                "count": bibtex.matches("\n@").count() + usize::from(bibtex.starts_with('@')),
+                "bibtex": bibtex,
             }))
         })
         .await
@@ -653,10 +779,27 @@ impl PluraServer {
 }
 
 #[tool_handler(router = self.tool_router)]
+#[prompt_handler(router = self.prompt_router)]
 impl ServerHandler for PluraServer {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new(SERVER_NAME, env!("CARGO_PKG_VERSION")))
-            .with_instructions(SERVER_INSTRUCTIONS)
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_prompts()
+                .build(),
+        )
+        .with_server_info(Implementation::new(SERVER_NAME, env!("CARGO_PKG_VERSION")))
+        .with_instructions(SERVER_INSTRUCTIONS)
+    }
+
+    async fn initialize(
+        &self,
+        request: InitializeRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<InitializeResult, ErrorData> {
+        self.agent.introduce(&request.client_info);
+        self.agent.sign(&current(&self.active).workspace);
+        context.peer.set_peer_info(request.clone());
+        self.negotiate_initialize(&request)
     }
 }

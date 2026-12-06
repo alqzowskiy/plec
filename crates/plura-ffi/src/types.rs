@@ -538,6 +538,114 @@ impl From<core::BoardSummary> for BoardSummary {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum ActivityAction {
+    Created,
+    Imported,
+    Updated,
+    Linked,
+    Unlinked,
+    Trashed,
+    Restored,
+    BoardCreated,
+    BoardChanged,
+    BoardRenamed,
+    BoardTrashed,
+}
+
+mirror_enum!(
+    ActivityAction,
+    core::ActivityAction,
+    [
+        Created,
+        Imported,
+        Updated,
+        Linked,
+        Unlinked,
+        Trashed,
+        Restored,
+        BoardCreated,
+        BoardChanged,
+        BoardRenamed,
+        BoardTrashed
+    ]
+);
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ActivityEntry {
+    pub id: String,
+    pub time: String,
+    pub actor: String,
+    pub session: String,
+    pub action: ActivityAction,
+    pub subject: String,
+    pub object_type: Option<ObjectType>,
+    pub object_id: Option<String>,
+    pub path: String,
+    pub file_count: u32,
+    pub undone: bool,
+}
+
+impl From<core::ActivityEntry> for ActivityEntry {
+    fn from(entry: core::ActivityEntry) -> Self {
+        Self {
+            object_type: match entry.subject_kind {
+                core::SubjectKind::Paper => Some(ObjectType::Paper),
+                core::SubjectKind::Concept => Some(ObjectType::Concept),
+                core::SubjectKind::Idea => Some(ObjectType::Idea),
+                core::SubjectKind::Direction => Some(ObjectType::Direction),
+                core::SubjectKind::Board => None,
+            },
+            id: entry.id,
+            time: entry.time,
+            actor: entry.actor,
+            session: entry.session,
+            action: entry.action.into(),
+            subject: entry.subject,
+            object_id: entry.object_id,
+            path: entry.path,
+            file_count: entry.file_count,
+            undone: entry.undone,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct UndoSummary {
+    pub undone: u32,
+    pub skipped: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BibtexFailure {
+    pub key: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BibtexImport {
+    pub created: Vec<ObjectSummary>,
+    pub existing: Vec<ObjectSummary>,
+    pub failed: Vec<BibtexFailure>,
+}
+
+impl From<core::BibtexImport> for BibtexImport {
+    fn from(import: core::BibtexImport) -> Self {
+        Self {
+            created: import.created.into_iter().map(Into::into).collect(),
+            existing: import.existing.into_iter().map(Into::into).collect(),
+            failed: import
+                .failed
+                .into_iter()
+                .map(|failure| BibtexFailure {
+                    key: failure.key,
+                    message: failure.message,
+                })
+                .collect(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TrashEntry {
     pub trash_path: String,

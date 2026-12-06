@@ -665,6 +665,38 @@ impl Index {
             .optional()?)
     }
 
+    pub fn find_by_doi(&self, doi: &str) -> PluraResult<Option<String>> {
+        Ok(self
+            .connection
+            .prepare_cached(
+                "SELECT id FROM objects WHERE object_type = 'paper' \
+                 AND lower(json_extract(fields_json, '$.doi')) = ?1 ORDER BY row_id LIMIT 1",
+            )?
+            .query_row(params![doi.trim().to_lowercase()], |row| row.get(0))
+            .optional()?)
+    }
+
+    pub fn find_paper_by_title(&self, title: &str) -> PluraResult<Option<String>> {
+        Ok(self
+            .connection
+            .prepare_cached(
+                "SELECT id FROM objects WHERE object_type = 'paper' AND title_key = ?1 \
+                 ORDER BY row_id LIMIT 1",
+            )?
+            .query_row(params![normalize_key(title)], |row| row.get(0))
+            .optional()?)
+    }
+
+    pub fn ids_by_title(&self, object_type: ObjectType) -> PluraResult<Vec<String>> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT id FROM objects WHERE object_type = ?1 ORDER BY title_key, row_id",
+        )?;
+        let ids = statement
+            .query_map(params![object_type.as_str()], |row| row.get(0))?
+            .collect::<Result<Vec<String>, _>>()?;
+        Ok(ids)
+    }
+
     pub fn list(&self, query: &ListQuery) -> PluraResult<ObjectPage> {
         let mut conditions: Vec<&str> = Vec::new();
         let mut values: Vec<SqlValue> = Vec::new();
