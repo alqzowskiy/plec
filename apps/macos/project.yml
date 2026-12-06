@@ -53,6 +53,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Plura
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_NSHumanReadableCopyright: "MIT License. Plura contributors."
+        INFOPLIST_FILE: Support/Info.plist
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         ENABLE_HARDENED_RUNTIME: YES
@@ -63,3 +64,31 @@ targets:
         SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
         GCC_TREAT_WARNINGS_AS_ERRORS: YES
         SWIFT_EMIT_LOC_STRINGS: YES
+  PluraTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/PluraTests
+    dependencies:
+      - target: Plura
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.alqzowskiy.plura.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Plura.app/Contents/MacOS/Plura"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+schemes:
+  Plura:
+    build:
+      targets:
+        Plura: all
+        PluraTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - PluraTests
