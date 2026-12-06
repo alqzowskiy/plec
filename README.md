@@ -4,7 +4,7 @@
 
 Plura is an open-source workspace for research: papers, concepts, ideas and visual boards. It is built for the person doing the thinking. You collect what you read, write down what you understand, and lay it out until the connections show.
 
-Your knowledge base is a folder of plain Markdown and [JSON Canvas](https://jsoncanvas.org) files on your disk. It opens in Obsidian as is. There is no account, no cloud and no telemetry.
+Your knowledge base is a folder of plain Markdown and [JSON Canvas](https://jsoncanvas.org) files on your disk. It opens in Obsidian as is. There is no account, no cloud and no telemetry. The only network use is arXiv import and a daily check for a new release.
 
 There is no AI inside the app. Plura ships an MCP server instead, so Claude or any other MCP client can do the mechanical work for you: import papers, fill in fields, arrange a board, search. The writing stays yours.
 
@@ -20,6 +20,7 @@ There is no AI inside the app. Plura ships an MCP server instead, so Claude or a
 - **arXiv import.** Paste a link and get the title, authors, year and abstract. Importing the same paper twice opens the one you have.
 - **Fast search.** Full-text search across everything, and quick open with ⌘K.
 - **Works with Claude.** Connect Claude Desktop from Settings in one click. Changes Claude makes appear in the open window right away.
+- **Keeps itself current.** Plura checks GitHub for a new release once a day and installs it in one click. What changed is shown before you update and again in the What's New window. The check can be turned off.
 - **Safe with other tools.** Edit the same folder in Obsidian, sync it with iCloud Drive or Dropbox, or keep it in git. Plura notices outside changes and never overwrites an edit it has not seen.
 
 ![Pipeline board](docs/images/board.png)

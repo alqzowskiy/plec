@@ -187,25 +187,25 @@ mod tests {
         assert_eq!(sections[0].items, vec!["One", "Two"]);
     }
 
+    fn outline(releases: &[ChangelogRelease]) -> Vec<String> {
+        releases
+            .iter()
+            .flat_map(|release| {
+                let heading = format!("{} {:?}", release.version, release.date);
+                let sections = release
+                    .sections
+                    .iter()
+                    .map(|section| format!("{} x{}", section.title, section.items.len()));
+                std::iter::once(heading).chain(sections).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     #[test]
     fn translated_changelog_mirrors_the_original() {
         let original = parse_changelog(include_str!("../../../CHANGELOG.md"));
         let translated = parse_changelog(include_str!("../../../CHANGELOG.ru.md"));
-        let shape =
-            |releases: &[ChangelogRelease]| -> Vec<(String, Option<String>, Vec<(String, usize)>)> {
-                releases
-                    .iter()
-                    .map(|release| {
-                        let sections = release
-                            .sections
-                            .iter()
-                            .map(|section| (section.title.clone(), section.items.len()))
-                            .collect();
-                        (release.version.clone(), release.date.clone(), sections)
-                    })
-                    .collect()
-            };
-        assert_eq!(shape(&translated), shape(&original));
+        assert_eq!(outline(&translated), outline(&original));
     }
 
     #[test]

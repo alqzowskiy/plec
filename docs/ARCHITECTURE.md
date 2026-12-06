@@ -25,7 +25,7 @@ Plura is a small Rust core with thin shells around it. The core owns every rule 
 ## Principles
 
 - **Files are the source of truth.** Objects are Markdown with YAML frontmatter and boards are JSON Canvas. The SQLite index is a cache that is rebuilt from the files. See [DATA_FORMAT.md](DATA_FORMAT.md).
-- **Local-first.** No account, no cloud, no telemetry. The network is used only for arXiv.
+- **Local-first.** No account, no cloud, no telemetry. The network is used only for arXiv and for the update check.
 - **No AI inside.** Claude and other clients connect from outside through MCP. See [MCP.md](MCP.md).
 - **Logic lives in the core.** Anything both the app and the server need is written once, in Rust, with tests that run on macOS, Windows and Linux.
 - **No comments in code.** Names carry the meaning and explanations live in this folder. See [CONTRIBUTING.md](../CONTRIBUTING.md).
@@ -59,6 +59,8 @@ Plura is a small Rust core with thin shells around it. The core owns every rule 
 | `workspace` | The facade. Opens a vault and exposes every operation. |
 | `settings` | Location of the chosen vault, shared by the app and the server. |
 | `claude_desktop` | Finding the Claude Desktop configuration, planning a change as a diff, applying it with a backup. |
+| `update` | Asking GitHub for the latest release, comparing versions, downloading the package and verifying its checksum. |
+| `changelog` | Reading `CHANGELOG.md` into releases and sections. The What's New window, the update sheet and the release workflow all use it. |
 
 ### Workspace
 
@@ -121,6 +123,7 @@ SwiftUI, with AppKit where SwiftUI is not enough: the canvas and the Markdown ed
 | `Editor` | Markdown editor with live rendering and link completion |
 | `Canvas`, `Board` | The board canvas and the screen that hosts it |
 | `QuickOpen`, `Import`, `Trash`, `Settings` | The remaining screens |
+| `Updates`, `WhatsNew`, `Onboarding` | Update check and installation, release notes, the welcome tour |
 | `Theme`, `Shared` | Colors, metrics and small reusable views |
 
 State lives in observable models on the main actor. `AppModel` owns the open vault and the navigation state. Each screen has a small model of its own that loads through `VaultClient`, which hops to a background task for every core call.
@@ -144,6 +147,14 @@ The generated Swift bindings are compiled into a separate static library target,
 Generated files are copied only when their content changed, so a change to Rust code that does not alter the API does not recompile Swift.
 
 `scripts/test-macos.sh` runs the Swift tests. They include window snapshot tests that render the main screens in light and dark appearance.
+
+### Updates
+
+The core asks the GitHub API for the latest release of the repository named in `Cargo.toml` and compares its tag with the running version. When a newer one exists, the app shows its notes, which are the matching section of `CHANGELOG.md`.
+
+Installing downloads `Plura-macos-universal.zip`, checks it against `checksums.txt` from the same release, unpacks it, verifies bundle identifier, version and code signature, swaps the new bundle into the place of the running one and relaunches. If the app can not write to its own location, for instance while macOS runs it from a quarantine location, it offers the release page instead.
+
+`CHANGELOG.md` and its Russian translation are bundled with the app. A core test keeps the two in the same shape.
 
 ## Tests
 
