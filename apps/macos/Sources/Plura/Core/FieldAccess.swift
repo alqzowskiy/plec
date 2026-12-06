@@ -86,6 +86,7 @@ nonisolated enum DisplayText {
         case "venue": String(localized: "Venue")
         case "url": String(localized: "Link")
         case "arxiv_id": String(localized: "arXiv")
+        case "doi": String(localized: "DOI")
         case "abstract": String(localized: "Abstract")
         case "pdf": String(localized: "PDF")
         case "directions": String(localized: "Directions")

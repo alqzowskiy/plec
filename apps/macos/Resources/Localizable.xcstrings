@@ -121,6 +121,16 @@
         }
       }
     },
+    "Agent Activity": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действия агентов"
+          }
+        }
+      }
+    },
     "Agents": {
       "localizations": {
         "ru": {
@@ -137,6 +147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Синонимы"
+          }
+        }
+      }
+    },
+    "Already here: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уже есть: %lld"
           }
         }
       }
@@ -161,16 +181,6 @@
         }
       }
     },
-    "Asking arXiv…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запрос к arXiv…"
-          }
-        }
-      }
-    },
     "Authors": {
       "localizations": {
         "ru": {
@@ -187,6 +197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Назад"
+          }
+        }
+      }
+    },
+    "BibTeX File…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл BibTeX…"
           }
         }
       }
@@ -251,12 +271,32 @@
         }
       }
     },
+    "Changed board": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменена доска"
+          }
+        }
+      }
+    },
     "Changes are listed here once a version has been released.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Изменения появятся здесь после выхода первой версии."
+          }
+        }
+      }
+    },
+    "Changes: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменений: %lld"
           }
         }
       }
@@ -471,6 +511,36 @@
         }
       }
     },
+    "Created": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создано"
+          }
+        }
+      }
+    },
+    "Created board": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создана доска"
+          }
+        }
+      }
+    },
+    "DOI": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOI"
+          }
+        }
+      }
+    },
     "Data collection": {
       "localizations": {
         "ru": {
@@ -591,6 +661,16 @@
         }
       }
     },
+    "Done": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
+          }
+        }
+      }
+    },
     "Download PDF": {
       "localizations": {
         "ru": {
@@ -657,6 +737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Очистить корзину?"
+          }
+        }
+      }
+    },
+    "Everything agents changed in this space, newest first. Undo puts the files back exactly as they were.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё, что агенты изменили в этом пространстве, сначала новое. Отмена возвращает файлы точно в прежнее состояние."
           }
         }
       }
@@ -861,6 +951,16 @@
         }
       }
     },
+    "Import Paper": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт статьи"
+          }
+        }
+      }
+    },
     "Import from arXiv": {
       "localizations": {
         "ru": {
@@ -877,6 +977,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Импорт с arXiv…"
+          }
+        }
+      }
+    },
+    "Imported": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировано"
+          }
+        }
+      }
+    },
+    "Imported: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировано: %lld"
           }
         }
       }
@@ -991,12 +1111,32 @@
         }
       }
     },
+    "Linked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связано"
+          }
+        }
+      }
+    },
     "Linked from": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Ссылаются сюда"
+          }
+        }
+      }
+    },
+    "Looking it up…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищем…"
           }
         }
       }
@@ -1077,6 +1217,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "В корзину"
+          }
+        }
+      }
+    },
+    "Moved board to Trash": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска перемещена в корзину"
+          }
+        }
+      }
+    },
+    "Moved to Trash": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перемещено в корзину"
           }
         }
       }
@@ -1207,6 +1367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Далее"
+          }
+        }
+      }
+    },
+    "No agent activity yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты пока ничего не меняли"
           }
         }
       }
@@ -1521,22 +1691,22 @@
         }
       }
     },
-    "Paste a link or an identifier. Title, authors, year and abstract are filled in for you.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вставьте ссылку или идентификатор. Название, авторы, год и аннотация заполнятся сами."
-          }
-        }
-      }
-    },
     "Paste an arXiv link to import a paper with its authors and abstract, or add one by hand.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Вставьте ссылку на arXiv, чтобы импортировать статью с авторами и аннотацией, или добавьте её вручную."
+          }
+        }
+      }
+    },
+    "Paste an arXiv link, an arXiv identifier or a DOI. Title, authors, year and abstract are filled in for you. A BibTeX file brings in a whole library at once.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставьте ссылку на arXiv, идентификатор arXiv или DOI. Название, авторы, год и аннотация заполнятся сами. Файл BibTeX позволяет перенести сразу всю библиотеку."
           }
         }
       }
@@ -1811,6 +1981,16 @@
         }
       }
     },
+    "Renamed board": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименована доска"
+          }
+        }
+      }
+    },
     "Rename…": {
       "localizations": {
         "ru": {
@@ -1827,6 +2007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Восстановить"
+          }
+        }
+      }
+    },
+    "Restored": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановлено"
           }
         }
       }
@@ -1907,6 +2097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Пропустить"
+          }
+        }
+      }
+    },
+    "Skipped: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропущено: %lld"
           }
         }
       }
@@ -2021,6 +2221,16 @@
         }
       }
     },
+    "The PDF file could not be written.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось записать файл PDF."
+          }
+        }
+      }
+    },
     "The file is removed from the vault and cannot be restored.": {
       "localizations": {
         "ru": {
@@ -2037,6 +2247,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Индекс: кеш поиска и ссылок. Он пересобирается из ваших файлов и не хранит ничего, чего нет в файлах."
+          }
+        }
+      }
+    },
+    "The report could not be prepared for PDF.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось подготовить отчёт для PDF."
           }
         }
       }
@@ -2111,12 +2331,32 @@
         }
       }
     },
+    "There are no papers to export yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока нет статей для экспорта."
+          }
+        }
+      }
+    },
     "This board cannot be opened": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось открыть доску"
+          }
+        }
+      }
+    },
+    "This file could not be read as text.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать файл как текст."
           }
         }
       }
@@ -2201,12 +2441,72 @@
         }
       }
     },
+    "Undo": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        }
+      }
+    },
+    "Undo All": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить всё"
+          }
+        }
+      }
+    },
+    "Undo: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить: %@"
+          }
+        }
+      }
+    },
+    "Undone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменено"
+          }
+        }
+      }
+    },
+    "Undone: %lld. Left as they are: %lld, because the files changed afterwards.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменено: %1$lld. Оставлено как есть: %2$lld, потому что файлы потом менялись."
+          }
+        }
+      }
+    },
     "Unknown": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Неизвестно"
+          }
+        }
+      }
+    },
+    "Unlinked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связь убрана"
           }
         }
       }
@@ -2357,6 +2657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Что нового в Plura"
+          }
+        }
+      }
+    },
+    "When an agent connected through MCP creates or changes something in this space, it is listed here and can be undone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда агент, подключённый через MCP, что-то создаёт или меняет в этом пространстве, это появляется здесь, и изменение можно отменить."
           }
         }
       }

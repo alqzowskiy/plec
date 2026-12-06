@@ -19,6 +19,9 @@ struct SnapshotWindow {
             defer: false
         )
         window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.hasShadow = false
         window.appearance = NSAppearance(named: appearance)
         window.contentView = hosting
         window.setContentSize(size)

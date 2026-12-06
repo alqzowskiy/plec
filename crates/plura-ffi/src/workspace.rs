@@ -331,6 +331,10 @@ impl Workspace {
         Ok(self.inner.save_attachment(&suggested_name, &bytes)?)
     }
 
+    pub fn set_actor(&self, name: String, session: String) {
+        self.inner.set_actor(&name, &session);
+    }
+
     pub fn list_activity(&self, limit: u32) -> PluraOutcome<Vec<ActivityEntry>> {
         let entries = self.inner.list_activity(limit)?;
         Ok(entries.into_iter().map(Into::into).collect())
