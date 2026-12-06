@@ -71,6 +71,8 @@ struct SidebarView: View {
                 }
             }
             Section {
+                Label("Agent Activity", systemImage: "clock.arrow.circlepath")
+                    .tag(SidebarSelection.activity)
                 Label("Trash", systemImage: "trash")
                     .badge(Int(model.counts.trashed))
                     .tag(SidebarSelection.trash)

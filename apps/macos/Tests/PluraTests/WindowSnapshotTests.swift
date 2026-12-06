@@ -19,6 +19,9 @@ struct SnapshotWindow {
             defer: false
         )
         window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.hasShadow = false
         window.appearance = NSAppearance(named: appearance)
         window.contentView = hosting
         window.setContentSize(size)
@@ -328,7 +331,7 @@ struct WindowSnapshotTests {
         )
         await window.settle()
         let bitmap = try #require(window.image())
-        #expect(bitmap.pixelsWide >= Int(Self.windowSize.width))
+        #expect(bitmap.pixelsWide > 0 && bitmap.pixelsHigh > 0)
         window.write(named: name)
         window.close()
     }

@@ -2,7 +2,6 @@ use std::fs;
 
 use serde_yaml::Mapping;
 
-use crate::arxiv::{ArxivEntry, abstract_url};
 use crate::clock::now_timestamp;
 use crate::error::{PluraError, PluraResult};
 use crate::frontmatter::new_object_id;
@@ -17,8 +16,6 @@ use crate::vault::{
 
 use super::sync::Inner;
 use super::views::{ObjectDetail, ObjectDraft, ObjectPatch, RelationView, VaultChange};
-
-const DEFAULT_VENUE: &str = "arXiv";
 
 pub(crate) fn clean_title(title: &str) -> PluraResult<String> {
     let cleaned = title.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -55,33 +52,6 @@ pub(crate) fn draft_from_seed(seed: SeedObject) -> ObjectDraft {
         fields: seed.fields,
         tags: Vec::new(),
         body: seed.body,
-        relations: Vec::new(),
-    }
-}
-
-pub(crate) fn draft_from_arxiv(entry: &ArxivEntry) -> ObjectDraft {
-    let mut fields = FieldMap::new();
-    fields.insert("authors".into(), FieldValue::List(entry.authors.clone()));
-    if let Some(year) = entry.year {
-        fields.insert("year".into(), FieldValue::Integer(year));
-    }
-    let venue = entry
-        .venue
-        .clone()
-        .unwrap_or_else(|| DEFAULT_VENUE.to_owned());
-    fields.insert("venue".into(), FieldValue::Text(venue));
-    fields.insert(
-        "url".into(),
-        FieldValue::Text(abstract_url(&entry.arxiv_id)),
-    );
-    fields.insert("arxiv_id".into(), FieldValue::Text(entry.arxiv_id.clone()));
-    fields.insert("abstract".into(), FieldValue::Text(entry.summary.clone()));
-    ObjectDraft {
-        object_type: ObjectType::Paper,
-        title: entry.title.clone(),
-        fields,
-        tags: Vec::new(),
-        body: String::new(),
         relations: Vec::new(),
     }
 }
@@ -251,10 +221,11 @@ impl Inner {
                 OBJECT_EXTENSION,
                 |candidate| !same_path(candidate, previous_path) && self.is_taken(candidate),
             );
-            fs::rename(
-                self.paths.absolute(previous_path),
-                self.paths.absolute(&candidate),
-            )?;
+            let source = self.paths.absolute(previous_path);
+            let target = self.paths.absolute(&candidate);
+            self.note(&source);
+            self.note(&target);
+            fs::rename(source, target)?;
             self.known.remove(previous_path);
             candidate
         };

@@ -63,6 +63,7 @@ const PAPER_FIELDS: &[FieldSpec] = &[
     plain("venue", FieldKind::Text),
     plain("url", FieldKind::Text),
     plain("arxiv_id", FieldKind::Text),
+    plain("doi", FieldKind::Text),
     plain("abstract", FieldKind::LongText),
     plain("pdf", FieldKind::Text),
     plain("directions", FieldKind::List),

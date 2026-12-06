@@ -6,6 +6,10 @@ struct PluraApp: App {
     @State private var model = AppModel()
     @State private var updates = UpdateModel()
 
+    init() {
+        TestWindowConcealer.installIfRunningTests()
+    }
+
     var body: some Scene {
         Window("Plura", id: "main") {
             RootView()

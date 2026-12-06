@@ -12,15 +12,19 @@ use serde_json::{Value, json};
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
 const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
+const CLIENT_NAME: &str = "plura-integration-test";
 const PROTOCOL_VERSION: &str = "2025-11-25";
-const EXPECTED_TOOLS: [&str; 20] = [
+const EXPECTED_TOOLS: [&str; 23] = [
     "add_to_board",
     "connect_on_board",
     "create_board",
     "create_object",
+    "export_bibtex",
     "get_board",
     "get_object",
     "import_arxiv",
+    "import_bibtex",
+    "import_doi",
     "link_objects",
     "list_boards",
     "list_objects",
@@ -91,7 +95,7 @@ impl McpSession {
             json!({
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
-                "clientInfo": {"name": "plura-integration-test", "version": "0.0.0"}
+                "clientInfo": {"name": CLIENT_NAME, "version": "0.0.0"}
             }),
         );
         session.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
@@ -557,6 +561,146 @@ fn every_answer_names_the_space_and_the_agent_can_switch() {
     );
     assert_eq!(back["space"], "Thesis");
     assert!(back["notice"].is_string(), "{back}");
+    session.finish();
+}
+
+#[test]
+fn prompts_are_listed_and_filled_with_arguments() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let (mut session, initialized) = McpSession::start(&directory.path().join("Vault"));
+    assert!(initialized["result"]["capabilities"]["prompts"].is_object());
+
+    let listed = session.request("prompts/list", json!({}));
+    let prompts = listed["result"]["prompts"].as_array().expect("prompts");
+    let mut names: Vec<&str> = prompts
+        .iter()
+        .filter_map(|prompt| prompt["name"].as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        vec![
+            "arrange_pipeline",
+            "challenge_hypothesis",
+            "fill_paper_fields",
+            "find_connections",
+            "import_reading_list",
+            "literature_table",
+            "triage_inbox",
+            "weekly_review",
+        ]
+    );
+    for prompt in prompts {
+        assert!(
+            prompt["description"]
+                .as_str()
+                .is_some_and(|text| !text.is_empty()),
+            "{prompt}"
+        );
+    }
+    let table = prompts
+        .iter()
+        .find(|prompt| prompt["name"] == "literature_table")
+        .expect("literature_table");
+    assert_eq!(table["arguments"][0]["name"], "direction");
+    assert_eq!(table["arguments"][0]["required"], true);
+
+    let filled = session.request(
+        "prompts/get",
+        json!({"name": "literature_table", "arguments": {"direction": "Mode Collapse"}}),
+    );
+    let messages = filled["result"]["messages"].as_array().expect("messages");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0]["role"], "user");
+    let text = messages[0]["content"]["text"].as_str().expect("text");
+    assert!(text.contains("Direction: Mode Collapse"), "{text}");
+    assert!(text.contains("Change nothing"), "{text}");
+    assert!(!text.contains('\u{2014}'));
+
+    let plain = session.request("prompts/get", json!({"name": "weekly_review"}));
+    assert!(
+        plain["result"]["messages"][0]["content"]["text"].is_string(),
+        "{plain}"
+    );
+
+    let missing = session.request("prompts/get", json!({"name": "literature_table"}));
+    assert!(missing.get("error").is_some(), "{missing}");
+    session.finish();
+}
+
+#[test]
+fn changes_made_through_the_server_are_journaled_under_the_client_name() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let vault = directory.path().join("Vault");
+    let (mut session, _) = McpSession::start(&vault);
+    let created = session.succeed(
+        "create_object",
+        json!({"objects": [{"type": "idea", "title": "Journaled idea"}]}),
+    );
+    session.succeed("list_objects", json!({"type": "idea"}));
+    session.succeed("trash_object", json!({"id": created["created"][0]["id"]}));
+    session.finish();
+
+    let workspace =
+        plura_core::Workspace::open_with_starter_data(&vault, plura_core::Language::English, false)
+            .expect("open");
+    let entries = workspace.list_activity(10).expect("activity");
+    assert_eq!(entries.len(), 2, "{entries:?}");
+    assert_eq!(entries[0].action, plura_core::ActivityAction::Trashed);
+    assert_eq!(entries[1].action, plura_core::ActivityAction::Created);
+    assert_eq!(entries[1].subject, "Journaled idea");
+    assert_eq!(entries[0].actor, CLIENT_NAME);
+    assert_eq!(entries[0].session, entries[1].session);
+
+    let summary = workspace
+        .undo_activity_session(&entries[0].session)
+        .expect("undo");
+    assert_eq!(summary.undone, 2);
+    assert!(!vault.join("Ideas").join("Journaled idea.md").exists());
+    assert!(workspace.list_activity(10).expect("activity").len() == 2);
+}
+
+#[test]
+fn bibtex_goes_in_and_out_through_the_server() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let (mut session, _) = McpSession::start(&directory.path().join("Vault"));
+    let library = "@article{lovelace1843, title = {Notes on the Analytical Engine}, \
+                   author = {Lovelace, Ada}, year = {1843}, journal = {Scientific Memoirs}, \
+                   doi = {10.1000/notes.1843}}\n@misc{nameless, year = {2020}}";
+    let imported = session.succeed("import_bibtex", json!({"bibtex": library}));
+    assert_eq!(imported["created"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        imported["created"][0]["title"],
+        "Notes on the Analytical Engine"
+    );
+    assert_eq!(imported["existing"].as_array().map(Vec::len), Some(0));
+    assert_eq!(imported["failed"][0]["key"], "nameless");
+
+    let again = session.succeed("import_bibtex", json!({"bibtex": library}));
+    assert_eq!(again["created"].as_array().map(Vec::len), Some(0));
+    assert_eq!(again["existing"].as_array().map(Vec::len), Some(1));
+
+    let exported = session.succeed("export_bibtex", json!({}));
+    assert_eq!(exported["count"], 1);
+    let bibtex = exported["bibtex"].as_str().expect("bibtex");
+    assert!(
+        bibtex.starts_with("@article{lovelace1843notes,"),
+        "{bibtex}"
+    );
+    assert!(bibtex.contains("author = {Lovelace, Ada}"), "{bibtex}");
+    assert!(bibtex.contains("doi = {10.1000/notes.1843}"), "{bibtex}");
+
+    let one = session.succeed(
+        "export_bibtex",
+        json!({"ids": [imported["created"][0]["id"]]}),
+    );
+    assert_eq!(one["count"], 1);
+    let none = session.fail("export_bibtex", json!({"ids": ["missing"]}));
+    assert_eq!(none["code"], "not_found");
+    let empty = session.fail("import_bibtex", json!({"bibtex": "nothing here"}));
+    assert_eq!(empty["code"], "invalid_argument");
+    let malformed = session.fail("import_doi", json!({"reference": "not a reference"}));
+    assert_eq!(malformed["code"], "invalid_argument");
     session.finish();
 }
 

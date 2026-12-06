@@ -4,6 +4,7 @@ use std::io;
 
 use sha2::{Digest, Sha256};
 
+use crate::activity::FileState;
 use crate::board::{NODE_FILE, parse_canvas};
 use crate::clock::timestamp_from_unix_nanoseconds;
 use crate::error::{PluraError, PluraResult};
@@ -30,10 +31,16 @@ pub(crate) struct LoadedObject {
     pub persisted: bool,
 }
 
+pub(crate) struct Touched {
+    pub path: String,
+    pub before: FileState,
+}
+
 pub(crate) struct Inner {
     pub paths: VaultPaths,
     pub index: Index,
     pub known: HashMap<String, KnownEntry>,
+    pub touched: Option<Vec<Touched>>,
 }
 
 pub(crate) fn path_based_id(relative: &str) -> String {
@@ -355,6 +362,7 @@ impl Inner {
     ) -> PluraResult<String> {
         let text = render_object(document)?;
         let absolute = self.paths.absolute(relative);
+        self.note(&absolute);
         write_atomic(&absolute, text.as_bytes())?;
         let revision = revision_of(text.as_bytes());
         let stamp = stamp_of(&absolute).unwrap_or_default();

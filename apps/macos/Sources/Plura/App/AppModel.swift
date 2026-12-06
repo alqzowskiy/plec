@@ -7,6 +7,7 @@ enum SidebarSelection: Hashable {
     case objects(ObjectType)
     case board(String)
     case tag(String)
+    case activity
     case trash
 }
 
@@ -269,7 +270,7 @@ final class AppModel {
             await createObject(of: type)
         case .board:
             await createBoard()
-        case .home, .tag, .trash, .none:
+        case .home, .tag, .activity, .trash, .none:
             await createObject(of: .paper)
         }
     }

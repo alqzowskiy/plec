@@ -88,7 +88,7 @@ struct ContentColumn: View {
         case .objects(let type): type.pluralTitle
         case .tag(let tag): "#\(tag)"
         case .trash: String(localized: "Trash")
-        case .home, .board, .none: ""
+        case .home, .board, .activity, .none: ""
         }
     }
 
