@@ -365,14 +365,14 @@ enum CardRenderer {
     }
 }
 
-final class CanvasImageCache<Key: Hashable> {
+final class CanvasImageCache {
     private struct Entry {
         var image: CGImage
         var cost: Int
         var stamp: UInt64
     }
 
-    private var entries: [Key: Entry] = [:]
+    private var entries: [AnyHashable: Entry] = [:]
     private var totalCost = 0
     private var clock: UInt64 = 0
     let budget: Int
@@ -385,7 +385,8 @@ final class CanvasImageCache<Key: Hashable> {
         entries.count
     }
 
-    func image(for key: Key) -> CGImage? {
+    func image(for key: some Hashable) -> CGImage? {
+        let key = AnyHashable(key)
         guard var entry = entries[key] else { return nil }
         clock += 1
         entry.stamp = clock
@@ -393,7 +394,8 @@ final class CanvasImageCache<Key: Hashable> {
         return entry.image
     }
 
-    func insert(_ image: CGImage, for key: Key) {
+    func insert(_ image: CGImage, for key: some Hashable) {
+        let key = AnyHashable(key)
         clock += 1
         let cost = image.bytesPerRow * image.height
         if let previous = entries[key] {

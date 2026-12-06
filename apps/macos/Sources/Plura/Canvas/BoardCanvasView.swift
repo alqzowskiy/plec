@@ -51,8 +51,8 @@ final class BoardCanvasView: NSView {
     var labelSizes: [LabelImageKey: CGSize] = [:]
 
     var palette: CanvasPalette
-    let cardImages = CanvasImageCache<CardImageKey>(budget: 192 << 20)
-    let labelImages = CanvasImageCache<LabelImageKey>(budget: 24 << 20)
+    let cardImages = CanvasImageCache(budget: 192 << 20)
+    let labelImages = CanvasImageCache(budget: 24 << 20)
     var pendingRenders: Set<String> = []
     var lastZoomChange: CFTimeInterval = 0
     var zoomIsSettled = true
