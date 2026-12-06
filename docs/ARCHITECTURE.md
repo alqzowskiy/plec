@@ -129,6 +129,10 @@ SwiftUI, with AppKit where SwiftUI is not enough: the canvas and the Markdown ed
 | `QuickOpen`, `Import`, `Trash`, `Settings` | The remaining screens |
 | `Updates`, `WhatsNew`, `Onboarding` | Update check and installation, release notes, the welcome tour |
 | `Home` | The home page of a space and the graph of connections |
+| `Reader` | The PDF reader: highlights written into the PDF, quotes sent to the open note |
+| `Capture` | Quick capture: the global shortcut, the floating panel, the menu bar item, the inbox |
+| `Activity` | The list of changes made by agents, with undo |
+| `Export` | Saving a space as a web page, a PDF or BibTeX |
 | `Theme`, `Shared` | Colors, metrics and small reusable views |
 
 State lives in observable models on the main actor. `AppModel` owns the open vault and the navigation state. Each screen has a small model of its own that loads through `VaultClient`, which hops to a background task for every core call.

@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- PDF reader: read a paper next to its note, highlight in four colors, and turn a highlight into a quote with its page number. Highlights are saved in the PDF itself.
+- Tables and images in notes: Markdown tables with Tab between cells, pasted and dropped images saved inside the space.
+- Quick capture: a global shortcut opens a small panel over any app, and captured items wait in the inbox on the home page.
+- Agent Activity: everything an agent changed, with undo for one change or a whole session.
+- Import by DOI and from BibTeX files, export of papers as BibTeX, and a one-click citation.
+- Export of a whole space as a web page or a PDF.
+- MCP server: `import_doi`, `import_bibtex`, `export_bibtex` and eight ready-made prompts.
+
+### Changed
+
+- Papers have a `doi` field.
+- Import from arXiv became Import Paper and accepts arXiv references, DOIs and BibTeX.
+
+### Fixed
+
+- The interface tests no longer show windows on screen while they run.
+
 ## [0.1.0] - 2026-12-06
 
 ### Added
