@@ -139,7 +139,7 @@ struct OnboardingView: View {
         switch page {
         case .welcome:
             VStack(spacing: 14) {
-                Image(nsImage: NSApplication.shared.applicationIconImage)
+                Image("Logo")
                     .resizable()
                     .frame(width: 104, height: 104)
                 if !model.vaultPath.isEmpty {
@@ -180,7 +180,7 @@ struct OnboardingView: View {
                         .foregroundStyle(.secondary)
                         .tracking(0.6)
                 }
-                Image(nsImage: NSApplication.shared.applicationIconImage)
+                Image("Logo")
                     .resizable()
                     .frame(width: 56, height: 56)
             }

@@ -244,7 +244,7 @@ struct AgentSettingsView: View {
                         .font(.callout)
                 }
             } footer: {
-                Text("Plura has no built-in AI. Connecting lets an agent read and edit the current space through the bundled MCP server. Plura shows the exact change to the agent's settings file and saves a backup first. Restart the agent afterwards. For any other MCP client, copy the configuration and paste it into its settings.")
+                Text("Plura has no built-in AI. Connecting lets an agent read and edit your spaces through the bundled MCP server. The agent starts in the space that is open here, names the space in every answer and switches to another one when you ask. Plura shows the exact change to the agent's settings file and saves a backup first. Restart the agent afterwards. For any other MCP client, copy the configuration and paste it into its settings.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -266,9 +266,8 @@ struct AgentSettingsView: View {
 
     private func refreshStatuses() async {
         let helperPath = helperPath
-        let vaultPath = model.vaultPath
         statuses = await Task.detached {
-            agentStatuses(helperPath: helperPath, vaultPath: vaultPath)
+            agentStatuses(helperPath: helperPath)
         }.value
     }
 
@@ -276,11 +275,7 @@ struct AgentSettingsView: View {
         outcome = nil
         failure = nil
         do {
-            plan = try planAgentConnection(
-                client: status.client,
-                helperPath: helperPath,
-                vaultPath: model.vaultPath
-            )
+            plan = try planAgentConnection(client: status.client, helperPath: helperPath)
         } catch {
             failure = describe(error)
         }
@@ -303,11 +298,7 @@ struct AgentSettingsView: View {
     }
 
     private func copyConfiguration(for client: AgentClient) {
-        let snippet = agentConfigurationSnippet(
-            client: client,
-            helperPath: helperPath,
-            vaultPath: model.vaultPath
-        )
+        let snippet = agentConfigurationSnippet(client: client, helperPath: helperPath)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(snippet, forType: .string)
         copiedClient = client
@@ -328,8 +319,8 @@ struct AgentRow: View {
 
     private var stateText: String {
         switch status.state {
-        case .connected: String(localized: "Connected to this space")
-        case .connectedDifferently: String(localized: "Connected to another space")
+        case .connected: String(localized: "Connected")
+        case .connectedDifferently: String(localized: "Needs an update")
         case .notConnected: String(localized: "Not connected")
         case .clientNotFound: String(localized: "Not installed")
         }

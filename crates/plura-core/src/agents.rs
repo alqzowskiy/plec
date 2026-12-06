@@ -156,7 +156,14 @@ impl AgentClient {
     }
 }
 
-pub fn server_entry(helper: &Path, vault: &Path) -> ServerEntry {
+pub fn server_entry(helper: &Path) -> ServerEntry {
+    ServerEntry {
+        command: helper.display().to_string(),
+        args: Vec::new(),
+    }
+}
+
+pub fn pinned_server_entry(helper: &Path, vault: &Path) -> ServerEntry {
     ServerEntry {
         command: helper.display().to_string(),
         args: vec!["--vault".to_owned(), vault.display().to_string()],
@@ -560,7 +567,7 @@ mod tests {
     const EXISTING_TOML: &str = "# my settings\nmodel = \"gpt\"\n\n[mcp_servers.other]\ncommand = \"/bin/other\" # keep me\nargs = [\"--flag\"]\n";
 
     fn entry() -> ServerEntry {
-        server_entry(
+        pinned_server_entry(
             Path::new("/Applications/Plura.app/Contents/Helpers/plura-mcp"),
             Path::new("/Users/someone/Documents/Plura"),
         )
@@ -684,7 +691,7 @@ mod tests {
                 .changes_anything()
         );
 
-        let moved = server_entry(Path::new("/new/plura-mcp"), Path::new("/new/vault"));
+        let moved = pinned_server_entry(Path::new("/new/plura-mcp"), Path::new("/new/vault"));
         assert_eq!(
             connection_state(client, &config, &moved),
             ConnectionState::ConnectedDifferently
@@ -695,6 +702,34 @@ mod tests {
         assert_eq!(rewritten.matches("[mcp_servers.plura]").count(), 1);
         assert!(rewritten.contains("command = \"/new/plura-mcp\""));
         assert!(rewritten.contains("# keep me"));
+    }
+
+    #[test]
+    fn an_entry_pinned_to_one_space_is_replaced_by_a_free_one() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let helper = Path::new("/Applications/Plura.app/Contents/Helpers/plura-mcp");
+        let free = server_entry(helper);
+        assert!(free.args.is_empty());
+        for (client, name) in [
+            (AgentClient::Cursor, "mcp.json"),
+            (AgentClient::Codex, "config.toml"),
+        ] {
+            let config = config_file(directory.path(), name);
+            let pinned = plan_connection(client, &config, &entry()).expect("plan");
+            apply_connection(&pinned, "pinned").expect("apply");
+            assert_eq!(
+                connection_state(client, &config, &free),
+                ConnectionState::ConnectedDifferently
+            );
+            let update = plan_connection(client, &config, &free).expect("plan");
+            apply_connection(&update, "free").expect("apply");
+            let written = fs::read_to_string(&config).expect("read");
+            assert!(!written.contains("--vault"), "{written}");
+            assert_eq!(
+                connection_state(client, &config, &free),
+                ConnectionState::Connected
+            );
+        }
     }
 
     #[test]

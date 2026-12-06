@@ -361,22 +361,12 @@
         }
       }
     },
-    "Connected to another space": {
+    "Connected": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Подключён к другому пространству"
-          }
-        }
-      }
-    },
-    "Connected to this space": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Подключён к этому пространству"
+            "value": "Подключён"
           }
         }
       }
@@ -1111,6 +1101,16 @@
         }
       }
     },
+    "Needs an update": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Требуется обновление"
+          }
+        }
+      }
+    },
     "Neutral": {
       "localizations": {
         "ru": {
@@ -1611,12 +1611,12 @@
         }
       }
     },
-    "Plura has no built-in AI. Connecting lets an agent read and edit the current space through the bundled MCP server. Plura shows the exact change to the agent's settings file and saves a backup first. Restart the agent afterwards. For any other MCP client, copy the configuration and paste it into its settings.": {
+    "Plura has no built-in AI. Connecting lets an agent read and edit your spaces through the bundled MCP server. The agent starts in the space that is open here, names the space in every answer and switches to another one when you ask. Plura shows the exact change to the agent's settings file and saves a backup first. Restart the agent afterwards. For any other MCP client, copy the configuration and paste it into its settings.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В Plura нет встроенного AI. После подключения агент сможет читать и редактировать текущее пространство через встроенный MCP-сервер. Plura покажет точное изменение в файле настроек агента и сначала сохранит резервную копию. После подключения перезапустите агента. Для любого другого MCP-клиента скопируйте конфигурацию и вставьте её в его настройки."
+            "value": "В Plura нет встроенного AI. После подключения агент сможет читать и редактировать ваши пространства через встроенный MCP-сервер. Агент начинает в пространстве, которое открыто здесь, называет пространство в каждом ответе и переключается на другое по вашей просьбе. Plura покажет точное изменение в файле настроек агента и сначала сохранит резервную копию. После подключения перезапустите агента. Для любого другого MCP-клиента скопируйте конфигурацию и вставьте её в его настройки."
           }
         }
       }

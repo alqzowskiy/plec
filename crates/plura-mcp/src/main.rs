@@ -7,10 +7,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use plura_core::settings::resolve_vault_path;
-use plura_core::{Language, Workspace};
 use rmcp::ServiceExt;
 
-use server::PluraServer;
+use server::{ActiveSpace, PluraServer};
 
 const USAGE: &str = "\
 plura-mcp, the MCP server for a Plura knowledge base
@@ -56,20 +55,17 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> Result<Invoca
 }
 
 async fn serve(vault: Option<PathBuf>) -> Result<(), String> {
+    let seeds_starter_data = vault.is_some();
     let folder = resolve_vault_path(vault).ok_or_else(|| {
         "no space is open yet: create one in the Plura app or pass --vault <folder>".to_owned()
     })?;
     let shown_folder = folder.display().to_string();
-    let workspace =
-        tokio::task::spawn_blocking(move || Workspace::open(folder, Language::system()))
-            .await
-            .map_err(|failure| format!("cannot open the vault: {failure}"))?
-            .map_err(|error| format!("cannot open the vault at {shown_folder}: {error}"))?;
-    if let Err(error) = workspace.start_watching() {
-        eprintln!("plura-mcp: file watching is off, {error}");
-    }
+    let space = tokio::task::spawn_blocking(move || ActiveSpace::open(folder, seeds_starter_data))
+        .await
+        .map_err(|failure| format!("cannot open the space: {failure}"))?
+        .map_err(|error| format!("cannot open the space at {shown_folder}: {error}"))?;
     eprintln!("plura-mcp: serving {shown_folder}");
-    let running = PluraServer::new(workspace)
+    let running = PluraServer::new(space)
         .serve(rmcp::transport::stdio())
         .await
         .map_err(|error| format!("cannot start the MCP session: {error}"))?;

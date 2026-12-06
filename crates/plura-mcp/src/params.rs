@@ -215,6 +215,12 @@ pub struct UnlinkObjectsParameters {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct SwitchSpaceParameters {
+    #[schemars(description = "Name of the space as shown by list_spaces, or its folder path.")]
+    pub space: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct PageParameters {
     #[serde(default)]
     #[schemars(description = "Page size, 1 to 100. Defaults to 100.")]

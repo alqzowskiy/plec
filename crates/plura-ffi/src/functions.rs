@@ -97,13 +97,13 @@ fn config_file_of(client: agents::AgentClient) -> PluraOutcome<PathBuf> {
     })
 }
 
-fn entry_for(helper_path: &str, vault_path: &str) -> agents::ServerEntry {
-    agents::server_entry(Path::new(helper_path), Path::new(vault_path))
+fn entry_for(helper_path: &str) -> agents::ServerEntry {
+    agents::server_entry(Path::new(helper_path))
 }
 
 #[uniffi::export]
-pub fn agent_statuses(helper_path: String, vault_path: String) -> Vec<AgentStatus> {
-    let entry = entry_for(&helper_path, &vault_path);
+pub fn agent_statuses(helper_path: String) -> Vec<AgentStatus> {
+    let entry = entry_for(&helper_path);
     agents::AgentClient::ALL
         .into_iter()
         .filter_map(|client| {
@@ -119,23 +119,18 @@ pub fn agent_statuses(helper_path: String, vault_path: String) -> Vec<AgentStatu
 }
 
 #[uniffi::export]
-pub fn agent_configuration_snippet(
-    client: AgentClient,
-    helper_path: String,
-    vault_path: String,
-) -> String {
-    agents::configuration_snippet(client.into(), &entry_for(&helper_path, &vault_path))
+pub fn agent_configuration_snippet(client: AgentClient, helper_path: String) -> String {
+    agents::configuration_snippet(client.into(), &entry_for(&helper_path))
 }
 
 #[uniffi::export]
 pub fn plan_agent_connection(
     client: AgentClient,
     helper_path: String,
-    vault_path: String,
 ) -> PluraOutcome<ConnectionPlan> {
     let client: agents::AgentClient = client.into();
     let config = config_file_of(client)?;
-    Ok(agents::plan_connection(client, &config, &entry_for(&helper_path, &vault_path))?.into())
+    Ok(agents::plan_connection(client, &config, &entry_for(&helper_path))?.into())
 }
 
 #[uniffi::export]

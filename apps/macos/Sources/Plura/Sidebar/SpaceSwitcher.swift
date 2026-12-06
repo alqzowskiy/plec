@@ -182,7 +182,7 @@ struct FirstSpaceView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                Image(nsImage: NSApplication.shared.applicationIconImage)
+                Image("Logo")
                     .resizable()
                     .frame(width: 84, height: 84)
                 VStack(spacing: 8) {

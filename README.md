@@ -21,7 +21,7 @@ There is no AI inside the app. Plura ships an MCP server instead, so Claude or a
 - **Boards.** An infinite canvas with cards, text notes, sections and labeled arrows. Drag objects in from any list.
 - **arXiv import.** Paste a link and get the title, authors, year and abstract. Importing the same paper twice opens the one you have.
 - **Fast search.** Full-text search across everything, and quick open with ⌘K.
-- **Works with your agent.** Connect Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code with Copilot or Windsurf from Settings in one click. Changes an agent makes appear in the open window right away.
+- **Works with your agent.** Connect Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code with Copilot or Windsurf from Settings in one click. Changes an agent makes appear in the open window right away, and the agent always says which space it is working in.
 - **Keeps itself current.** Plura checks GitHub for a new release once a day and installs it in one click. What changed is shown before you update and again in the What's New window. The check can be turned off.
 - **Safe with other tools.** Edit the same folder in Obsidian, sync it with iCloud Drive or Dropbox, or keep it in git. Plura notices outside changes and never overwrites an edit it has not seen.
 

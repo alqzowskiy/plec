@@ -115,7 +115,7 @@ struct UpdateSheet: View {
     @ViewBuilder
     private func offer(_ release: ReleaseInfo, isDownloading: Bool) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(nsImage: NSApplication.shared.applicationIconImage)
+            Image("Logo")
                 .resizable()
                 .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 3) {

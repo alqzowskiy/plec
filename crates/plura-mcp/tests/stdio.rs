@@ -5,12 +5,15 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use plura_core::settings::{
+    AppSettings, CONFIG_DIRECTORY_VARIABLE, load_settings_from, save_settings_to,
+};
 use serde_json::{Value, json};
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
 const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const PROTOCOL_VERSION: &str = "2025-11-25";
-const EXPECTED_TOOLS: [&str; 18] = [
+const EXPECTED_TOOLS: [&str; 20] = [
     "add_to_board",
     "connect_on_board",
     "create_board",
@@ -21,11 +24,13 @@ const EXPECTED_TOOLS: [&str; 18] = [
     "link_objects",
     "list_boards",
     "list_objects",
+    "list_spaces",
     "list_tags",
     "move_board_items",
     "remove_from_board",
     "restore_object",
     "search",
+    "switch_space",
     "trash_object",
     "unlink_objects",
     "update_object",
@@ -41,9 +46,17 @@ struct McpSession {
 
 impl McpSession {
     fn start(vault: &Path) -> (Self, Value) {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_plura-mcp"))
-            .arg("--vault")
-            .arg(vault)
+        let config = vault.with_extension("config");
+        Self::start_with(&config, Some(vault))
+    }
+
+    fn start_with(config: &Path, vault: Option<&Path>) -> (Self, Value) {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_plura-mcp"));
+        command.env(CONFIG_DIRECTORY_VARIABLE, config);
+        if let Some(vault) = vault {
+            command.arg("--vault").arg(vault);
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -448,6 +461,117 @@ fn malformed_calls_do_not_break_the_session() {
     assert_eq!(ideas["items"].as_array().map(Vec::len), Some(1));
     assert_eq!(ideas["has_more"], false);
     session.finish();
+}
+
+fn show_in_app(config: &Path, folder: &Path) {
+    let file = config.join("settings.json");
+    let mut settings = load_settings_from(&file);
+    settings.vault_path = Some(folder.to_path_buf());
+    save_settings_to(&file, &settings).expect("save settings");
+}
+
+#[test]
+fn every_answer_names_the_space_and_the_agent_can_switch() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let config = directory.path().join("config");
+    let thesis = directory.path().join("Thesis folder");
+    let side = directory.path().join("Side folder");
+    for folder in [&config, &thesis, &side] {
+        std::fs::create_dir_all(folder).expect("folder");
+    }
+    let mut settings = AppSettings::default();
+    settings.register_space("Thesis", &thesis);
+    settings.register_space("Side project", &side);
+    settings.vault_path = Some(thesis.clone());
+    save_settings_to(&config.join("settings.json"), &settings).expect("save settings");
+
+    let (mut session, initialized) = McpSession::start_with(&config, None);
+    let instructions = initialized["result"]["instructions"]
+        .as_str()
+        .expect("instructions");
+    assert!(instructions.contains("switch_space"), "{instructions}");
+
+    let listed = session.succeed("list_spaces", json!({}));
+    assert_eq!(listed["space"], "Thesis");
+    assert!(listed.get("notice").is_none(), "{listed}");
+    let spaces = listed["spaces"].as_array().expect("spaces");
+    assert_eq!(spaces.len(), 2);
+    assert_eq!(spaces[0]["name"], "Thesis");
+    assert_eq!(spaces[0]["current"], true);
+    assert_eq!(spaces[0]["shown_in_app"], true);
+    assert_eq!(spaces[1]["current"], false);
+    assert_eq!(spaces[1]["available"], true);
+
+    let created = session.succeed(
+        "create_object",
+        json!({"objects": [{"type": "idea", "title": "Written in thesis"}]}),
+    );
+    assert_eq!(created["space"], "Thesis");
+    assert!(created.get("notice").is_none(), "{created}");
+    let thesis_file = thesis.join(created["created"][0]["path"].as_str().expect("path"));
+    assert!(thesis_file.is_file());
+
+    show_in_app(&config, &side);
+    let warned = session.succeed("list_objects", json!({"type": "idea"}));
+    assert_eq!(warned["space"], "Thesis");
+    assert_eq!(warned["total"], 1);
+    let notice = warned["notice"].as_str().expect("notice");
+    assert!(notice.contains("'Side project'"), "{notice}");
+    assert!(notice.contains("'Thesis'"), "{notice}");
+    assert!(notice.contains("switch_space"), "{notice}");
+
+    let missing = session.fail("get_object", json!({"id": "no-such-object"}));
+    assert_eq!(missing["code"], "not_found");
+    let (failed, _) = session.call("get_object", json!({"id": "no-such-object"}));
+    assert_eq!(failed["space"], "Thesis");
+    assert!(failed["notice"].is_string(), "{failed}");
+
+    let unknown = session.fail("switch_space", json!({"space": "Nowhere"}));
+    assert_eq!(unknown["code"], "not_found");
+    let message = unknown["message"].as_str().expect("message");
+    assert!(message.contains("Thesis, Side project"), "{message}");
+
+    let switched = session.succeed("switch_space", json!({"space": "side PROJECT"}));
+    assert_eq!(switched["switched"], true);
+    assert_eq!(switched["space"], "Side project");
+    assert!(switched.get("notice").is_none(), "{switched}");
+
+    let empty = session.succeed("list_objects", json!({"type": "idea"}));
+    assert_eq!(empty["space"], "Side project");
+    assert_eq!(empty["total"], 0);
+    let other = session.succeed(
+        "create_object",
+        json!({"objects": [{"type": "idea", "title": "Written in side"}]}),
+    );
+    let side_file = side.join(other["created"][0]["path"].as_str().expect("path"));
+    assert!(side_file.is_file());
+    assert!(!thesis.join("Ideas").join("Written in side.md").exists());
+
+    let after = session.succeed("list_spaces", json!({}));
+    assert_eq!(after["spaces"][1]["current"], true);
+    assert_eq!(after["spaces"][0]["current"], false);
+
+    let back = session.succeed(
+        "switch_space",
+        json!({"space": thesis.display().to_string()}),
+    );
+    assert_eq!(back["space"], "Thesis");
+    assert!(back["notice"].is_string(), "{back}");
+    session.finish();
+}
+
+#[test]
+fn without_a_space_the_server_explains_and_exits() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let output = Command::new(env!("CARGO_BIN_EXE_plura-mcp"))
+        .env(CONFIG_DIRECTORY_VARIABLE, directory.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("run");
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(message.contains("no space is open yet"), "{message}");
 }
 
 #[test]

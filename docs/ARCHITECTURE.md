@@ -151,7 +151,7 @@ Generated files are copied only when their content changed, so a change to Rust 
 
 ### Spaces and the graph
 
-A space is simply a vault folder. The list of known spaces and the current one are kept in the shared settings file, next to the chosen vault path, so the MCP server follows the app when it is started without `--vault`. There is no built-in default: the app begins by asking for a first space, and a new space starts empty unless the example research notes are requested.
+A space is simply a vault folder. The list of known spaces and the current one are kept in the shared settings file, next to the chosen vault path, so the MCP server starts in the space the app is showing when it is launched without `--vault`. It does not follow later switches on its own: it names its space in every answer, warns when the app is showing another one, and moves only when the agent calls `switch_space`. There is no built-in default: the app begins by asking for a first space, and a new space starts empty unless the example research notes are requested.
 
 The graph on the home page comes from one core call that returns every object with its degree and every connection: links in text, typed relations and direction membership. For large vaults it returns the most connected objects up to a limit. The layout is a force-directed simulation computed off the main thread and drawn with a SwiftUI canvas.
 

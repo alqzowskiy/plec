@@ -1,9 +1,11 @@
-use std::sync::{Arc, OnceLock};
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use plura_core::arxiv::HttpArxivSource;
+use plura_core::settings::{Space, find_space, load_settings, name_of_space, same_folder};
 use plura_core::{
-    BoardItemDraft, BoardMove, ListQuery, ObjectDraft, ObjectPatch, ObjectType, PluraError,
-    PluraResult, Workspace,
+    BoardItemDraft, BoardMove, Language, ListQuery, ObjectDraft, ObjectPatch, ObjectType,
+    PluraError, PluraResult, Workspace,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -16,7 +18,7 @@ use crate::params::{
     AddToBoardParameters, ConnectOnBoardParameters, CreateBoardParameters, CreateObjectParameters,
     GetBoardParameters, ImportArxivParameters, LinkObjectsParameters, ListObjectsParameters,
     MoveBoardItemsParameters, ObjectIdParameters, PageParameters, RemoveFromBoardParameters,
-    SearchParameters, UnlinkObjectsParameters, UpdateObjectParameters,
+    SearchParameters, SwitchSpaceParameters, UnlinkObjectsParameters, UpdateObjectParameters,
 };
 use crate::render::{
     LARGEST_PAGE, board_item_json, board_json, brief_json, error_json, field_map, field_patch,
@@ -42,16 +44,87 @@ impl ArxivClient {
     }
 }
 
+#[derive(Clone)]
+pub struct ActiveSpace {
+    pub name: String,
+    pub path: PathBuf,
+    pub workspace: Arc<Workspace>,
+}
+
+impl ActiveSpace {
+    pub fn open(path: PathBuf, seeds_starter_data: bool) -> PluraResult<Self> {
+        let workspace =
+            Workspace::open_with_starter_data(&path, Language::system(), seeds_starter_data)?;
+        if let Err(error) = workspace.start_watching() {
+            eprintln!("plura-mcp: file watching is off, {error}");
+        }
+        Ok(Self {
+            name: name_of_space(&load_settings(), &path),
+            path,
+            workspace,
+        })
+    }
+
+    fn notice_about_the_app(&self) -> Option<String> {
+        let settings = load_settings();
+        let shown = settings.vault_path.as_deref()?;
+        if same_folder(shown, &self.path) {
+            return None;
+        }
+        Some(format!(
+            "The Plura app is showing the space '{}', but you are working in '{}'. Tell the user, \
+             and call switch_space if they want you to work in the other one.",
+            name_of_space(&settings, shown),
+            self.name
+        ))
+    }
+
+    fn label(&self, mut value: Value) -> Value {
+        if let Value::Object(fields) = &mut value {
+            fields.insert("space".to_owned(), Value::from(self.name.as_str()));
+            if let Some(notice) = self.notice_about_the_app() {
+                fields.insert("notice".to_owned(), Value::from(notice));
+            }
+        }
+        value
+    }
+}
+
 pub struct PluraServer {
-    workspace: Arc<Workspace>,
+    active: Arc<RwLock<ActiveSpace>>,
     arxiv: Arc<ArxivClient>,
     tool_router: ToolRouter<Self>,
 }
 
+fn current(active: &RwLock<ActiveSpace>) -> ActiveSpace {
+    active
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+fn storage_task_failed(failure: tokio::task::JoinError) -> ErrorData {
+    ErrorData::internal_error(format!("storage task failed: {failure}"), None)
+}
+
+fn tool_result(
+    space: &ActiveSpace,
+    outcome: PluraResult<Value>,
+) -> Result<CallToolResult, ErrorData> {
+    match outcome {
+        Ok(value) => Ok(CallToolResult::success(vec![ContentBlock::json(
+            space.label(value),
+        )?])),
+        Err(error) => Ok(CallToolResult::error(vec![ContentBlock::json(
+            space.label(error_json(&error)),
+        )?])),
+    }
+}
+
 impl PluraServer {
-    pub fn new(workspace: Arc<Workspace>) -> Self {
+    pub fn new(space: ActiveSpace) -> Self {
         Self {
-            workspace,
+            active: Arc::new(RwLock::new(space)),
             arxiv: Arc::new(ArxivClient::default()),
             tool_router: Self::tool_router(),
         }
@@ -61,20 +134,70 @@ impl PluraServer {
         &self,
         work: impl FnOnce(&Workspace, &ArxivClient) -> PluraResult<Value> + Send + 'static,
     ) -> Result<CallToolResult, ErrorData> {
-        let workspace = Arc::clone(&self.workspace);
+        let active = Arc::clone(&self.active);
         let arxiv = Arc::clone(&self.arxiv);
-        let outcome = tokio::task::spawn_blocking(move || work(&workspace, &arxiv))
-            .await
-            .map_err(|failure| {
-                ErrorData::internal_error(format!("storage task failed: {failure}"), None)
-            })?;
-        match outcome {
-            Ok(value) => Ok(CallToolResult::success(vec![ContentBlock::json(&value)?])),
-            Err(error) => Ok(CallToolResult::error(vec![ContentBlock::json(
-                error_json(&error),
-            )?])),
-        }
+        let (space, outcome) = tokio::task::spawn_blocking(move || {
+            let space = current(&active);
+            let outcome = work(&space.workspace, &arxiv);
+            (space, outcome)
+        })
+        .await
+        .map_err(storage_task_failed)?;
+        tool_result(&space, outcome)
     }
+}
+
+fn spaces_json(active: &ActiveSpace) -> Value {
+    let settings = load_settings();
+    let mut spaces = settings.known_spaces();
+    if !spaces
+        .iter()
+        .any(|space| same_folder(&space.path, &active.path))
+    {
+        spaces.push(Space {
+            name: active.name.clone(),
+            path: active.path.clone(),
+        });
+    }
+    let listed: Vec<Value> = spaces
+        .iter()
+        .map(|space| {
+            json!({
+                "name": space.name,
+                "path": space.path.display().to_string(),
+                "current": same_folder(&space.path, &active.path),
+                "shown_in_app": settings
+                    .vault_path
+                    .as_deref()
+                    .is_some_and(|shown| same_folder(shown, &space.path)),
+                "available": space.path.is_dir(),
+            })
+        })
+        .collect();
+    json!({ "spaces": listed })
+}
+
+fn switched_space(reference: &str) -> PluraResult<ActiveSpace> {
+    let settings = load_settings();
+    let space = find_space(&settings, reference).ok_or_else(|| {
+        let names: Vec<String> = settings
+            .known_spaces()
+            .into_iter()
+            .map(|space| space.name)
+            .collect();
+        PluraError::not_found(format!(
+            "space '{}', available spaces: {}",
+            reference.trim(),
+            names.join(", ")
+        ))
+    })?;
+    if !space.path.is_dir() {
+        return Err(PluraError::not_found(format!(
+            "the folder of the space '{}'",
+            space.name
+        )));
+    }
+    ActiveSpace::open(space.path, false)
 }
 
 fn create_one(workspace: &Workspace, object: crate::params::NewObject) -> PluraResult<Value> {
@@ -93,6 +216,50 @@ fn create_one(workspace: &Workspace, object: crate::params::NewObject) -> PluraR
 
 #[tool_router]
 impl PluraServer {
+    #[tool(
+        description = "List the spaces registered in the Plura app. Each space is a separate knowledge base for one project. Shows which one you are working in and which one the app is showing."
+    )]
+    async fn list_spaces(&self) -> Result<CallToolResult, ErrorData> {
+        let active = Arc::clone(&self.active);
+        let (space, listing) = tokio::task::spawn_blocking(move || {
+            let space = current(&active);
+            let listing = spaces_json(&space);
+            (space, listing)
+        })
+        .await
+        .map_err(storage_task_failed)?;
+        tool_result(&space, Ok(listing))
+    }
+
+    #[tool(
+        description = "Work in another space from now on, chosen by name or folder. Ids and revisions from the previous space no longer apply."
+    )]
+    async fn switch_space(
+        &self,
+        Parameters(parameters): Parameters<SwitchSpaceParameters>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let active = Arc::clone(&self.active);
+        let (space, outcome) =
+            tokio::task::spawn_blocking(move || match switched_space(&parameters.space) {
+                Ok(opened) => {
+                    let counts = opened.workspace.counts();
+                    *active.write().unwrap_or_else(PoisonError::into_inner) = opened.clone();
+                    let summary = counts.map(|counts| {
+                        json!({
+                            "switched": true,
+                            "path": opened.path.display().to_string(),
+                            "counts": counts,
+                        })
+                    });
+                    (opened, summary)
+                }
+                Err(error) => (current(&active), Err(error)),
+            })
+            .await
+            .map_err(storage_task_failed)?;
+        tool_result(&space, outcome)
+    }
+
     #[tool(
         description = "Full-text search across titles, bodies, fields and tags. Returns id, type, title and a snippet for each hit."
     )]

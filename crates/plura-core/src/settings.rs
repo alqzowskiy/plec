@@ -72,6 +72,36 @@ impl AppSettings {
     }
 }
 
+pub fn same_folder(first: &Path, second: &Path) -> bool {
+    first == second
+        || match (fs::canonicalize(first), fs::canonicalize(second)) {
+            (Ok(first), Ok(second)) => first == second,
+            _ => false,
+        }
+}
+
+pub fn find_space(settings: &AppSettings, reference: &str) -> Option<Space> {
+    let wanted = reference.trim();
+    let spaces = settings.known_spaces();
+    spaces
+        .iter()
+        .find(|space| space.path == Path::new(wanted))
+        .or_else(|| {
+            spaces
+                .iter()
+                .find(|space| space.name.to_lowercase() == wanted.to_lowercase())
+        })
+        .cloned()
+}
+
+pub fn name_of_space(settings: &AppSettings, path: &Path) -> String {
+    settings
+        .known_spaces()
+        .into_iter()
+        .find(|space| same_folder(&space.path, path))
+        .map_or_else(|| space_name_for(path), |space| space.name)
+}
+
 pub fn new_space_folder(name: &str) -> PathBuf {
     let parent = documents_folder().join(SPACES_FOLDER_NAME);
     let stem = crate::vault::file_stem_for_title(name);
@@ -214,6 +244,27 @@ mod tests {
         settings.forget_space(&first);
         assert_eq!(settings.vault_path, None);
         assert!(settings.known_spaces().is_empty());
+    }
+
+    #[test]
+    fn spaces_are_found_by_name_or_folder() {
+        let mut settings = AppSettings::default();
+        let thesis = PathBuf::from("/tmp/spaces/Thesis folder");
+        settings.register_space("Thesis", &thesis);
+        assert_eq!(
+            find_space(&settings, " thesis ").map(|space| space.path),
+            Some(thesis.clone())
+        );
+        assert_eq!(
+            find_space(&settings, "/tmp/spaces/Thesis folder").map(|space| space.name),
+            Some("Thesis".to_owned())
+        );
+        assert_eq!(find_space(&settings, "Other"), None);
+        assert_eq!(name_of_space(&settings, &thesis), "Thesis");
+        assert_eq!(
+            name_of_space(&settings, Path::new("/tmp/Unregistered")),
+            "Unregistered"
+        );
     }
 
     #[test]

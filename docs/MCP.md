@@ -9,10 +9,16 @@
 ## Running it
 
 ```sh
-plura-mcp --vault "/path/to/Plura"
+plura-mcp
 ```
 
-Without `--vault` the server uses the space that is open in the Plura app, and stops with a message if no space has been created yet. A completely empty folder passed with `--vault` is filled with the example research notes.
+The server starts in the space that is open in the Plura app, and stops with a message if no space has been created yet.
+
+```sh
+plura-mcp --vault "/path/to/folder"
+```
+
+With `--vault` it starts in that folder instead. A completely empty folder passed this way is filled with the example research notes.
 
 The macOS app ships the server at `Plura.app/Contents/Helpers/plura-mcp`.
 
@@ -32,7 +38,7 @@ In the app, open Settings and choose the Agents tab. It lists the agents Plura c
 
 A settings file that contains comments or is otherwise not plain JSON is never rewritten. Plura says so and you can paste the entry yourself: the copy button next to each agent puts the entry on the clipboard in that agent's format.
 
-The connection points at one space. After switching to another space, press Update next to the agent.
+The entry does not name a space, so one connection serves all of them. An entry written by an earlier build that pins one folder with `--vault` is shown as needing an update.
 
 To connect any other client by hand, add this entry to its configuration:
 
@@ -41,7 +47,7 @@ To connect any other client by hand, add this entry to its configuration:
   "mcpServers": {
     "plura": {
       "command": "/Applications/Plura.app/Contents/Helpers/plura-mcp",
-      "args": ["--vault", "/Users/you/Documents/Plura"]
+      "args": []
     }
   }
 }
@@ -52,10 +58,21 @@ Codex uses TOML instead:
 ```toml
 [mcp_servers.plura]
 command = "/Applications/Plura.app/Contents/Helpers/plura-mcp"
-args = ["--vault", "/Users/you/Documents/Plura"]
+args = []
 ```
 
 On Windows, Claude Desktop keeps its configuration in `%APPDATA%\Claude\claude_desktop_config.json` and Visual Studio Code in `%APPDATA%\Code\User\mcp.json`. The files under the home folder have the same names on every system.
+
+## Spaces
+
+The app keeps each project in its own space. The server works in one space at a time and never changes it behind the model's back:
+
+- It starts in the space that is open in the app when the agent launches the server.
+- Every answer, including errors, carries `space` with the name of the space the call ran in.
+- When the app is showing a different space, the answer also carries `notice`, which says so and asks the model to tell the user. This is what happens after the user switches spaces in the app while an agent session is running.
+- `list_spaces` shows the registered spaces, and `switch_space` moves the session to another one.
+
+Ids and revisions belong to one space and mean nothing in another.
 
 ## What the server tells the model
 
@@ -65,10 +82,11 @@ The `instructions` sent at start describe the object types and their fields, the
 - `update_object` needs the revision from the latest read.
 - Look for an existing object before creating one.
 - Nothing is deleted permanently through MCP.
+- If a `notice` says the app is showing another space, ask the user which one they mean before writing.
 
 ## Answers and errors
 
-Every answer is one text item with compact JSON. Lists are paged and never return more than 100 entries. Paged answers carry `total`, `offset` and `has_more`.
+Every answer is one text item with compact JSON. Each one has `space`, and `notice` when the app is showing a different space; the examples below leave both out. Lists are paged and never return more than 100 entries. Paged answers carry `total`, `offset` and `has_more`.
 
 A failed call returns `isError: true` and this shape:
 
@@ -85,6 +103,32 @@ A failed call returns `isError: true` and this shape:
 | `parse_error`, `io_error`, `index_error` | A file could not be read or written. |
 
 ## Tools
+
+### Spaces
+
+#### `list_spaces`
+
+```json
+{}
+```
+
+```json
+{"spaces":[{"name":"Thesis","path":"/Users/you/Documents/Plura Spaces/Thesis","current":true,"shown_in_app":false,"available":true},{"name":"Side project","path":"/Users/you/Documents/Plura Spaces/Side project","current":false,"shown_in_app":true,"available":true}],"space":"Thesis","notice":"The Plura app is showing the space 'Side project', but you are working in 'Thesis'. Tell the user, and call switch_space if they want you to work in the other one."}
+```
+
+`current` marks the space this session works in, `shown_in_app` the one open in the app, and `available` is false when the folder is missing, for example on an unplugged disk.
+
+#### `switch_space`
+
+```json
+{"space": "Side project"}
+```
+
+Takes the name from `list_spaces`, in any letter case, or the folder path. Returns the object counts of the new space. The session stays in the old space if the new one can not be opened.
+
+```json
+{"switched":true,"path":"/Users/you/Documents/Plura Spaces/Side project","counts":{"papers":12,"concepts":4,"ideas":3,"directions":7,"boards":2},"space":"Side project"}
+```
 
 ### Reading
 

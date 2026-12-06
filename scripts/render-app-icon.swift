@@ -270,3 +270,27 @@ let manifestData = try JSONSerialization.data(
 )
 try manifestData.write(to: outputFolder.appending(path: "Contents.json"))
 print("rendered \(slots.count) icon images into \(outputFolder.path)")
+
+let markPoints = 256
+let markFolder = outputFolder.deletingLastPathComponent().appending(path: "Logo.imageset")
+try FileManager.default.createDirectory(at: markFolder, withIntermediateDirectories: true)
+var markEntries: [[String: String]] = []
+for scale in [1, 2] {
+    let fileName = scale == 1 ? "logo.png" : "logo@\(scale)x.png"
+    guard let png = renderIcon(logo, pixels: markPoints * scale) else {
+        FileHandle.standardError.write(Data("cannot render \(fileName)\n".utf8))
+        exit(1)
+    }
+    try png.write(to: markFolder.appending(path: fileName))
+    markEntries.append(["idiom": "universal", "scale": "\(scale)x", "filename": fileName])
+}
+let markManifest: [String: Any] = [
+    "images": markEntries,
+    "info": ["author": "xcode", "version": 1],
+]
+let markManifestData = try JSONSerialization.data(
+    withJSONObject: markManifest,
+    options: [.prettyPrinted, .sortedKeys]
+)
+try markManifestData.write(to: markFolder.appending(path: "Contents.json"))
+print("rendered the in-app logo into \(markFolder.path)")
