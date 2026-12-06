@@ -211,6 +211,38 @@ Accepts `arxiv.org/abs/…`, `arxiv.org/pdf/…` and bare identifiers, with or w
 {"created":true,"object":{"id":"…","type":"paper","title":"Attention Is All You Need","path":"Papers/Attention Is All You Need.md","revision":"…","fields":{"authors":["Ashish Vaswani","…"],"year":2017,"arxiv_id":"1706.03762","stance":"unknown","status":"to_read"},"tags":[]}}
 ```
 
+#### `import_doi`
+
+```json
+{"reference": "https://doi.org/10.1145/3635636.3656204"}
+```
+
+Accepts a DOI, `doi:…` or a `doi.org` link, and also everything `import_arxiv` accepts. Metadata comes from doi.org, so it works for any registered DOI. Fills title, authors, year, venue, url, doi and, when the publisher provides it, the abstract. Answers in the same shape as `import_arxiv`, and a DOI that is already in the space returns the existing paper.
+
+#### `import_bibtex`
+
+```json
+{"bibtex": "@article{lovelace1843, title = {Notes on the Analytical Engine}, author = {Lovelace, Ada}, year = {1843}}"}
+```
+
+```json
+{"created":[{"id":"…","title":"Notes on the Analytical Engine"}],"existing":[],"failed":[]}
+```
+
+An entry is matched against existing papers by DOI, then by arXiv identifier, then by title, so importing the same library twice creates nothing new. Entries without a title end up in `failed` with their key and a reason.
+
+#### `export_bibtex`
+
+```json
+{"ids": ["6f0c…"]}
+```
+
+```json
+{"count":1,"bibtex":"@article{anderson2024homogenization,\n  title = {…},\n  author = {Anderson, Barrett R. and Kreminski, Max},\n  year = {2024},\n}\n"}
+```
+
+Without `ids` every paper in the space is exported, sorted by title.
+
 #### `update_object`
 
 Changes only what is passed. `expected_revision` is required. In `fields`, a key set to `null` clears that field. `tags` and `body` replace the whole value. A new `title` renames the file and rewrites links to it.
@@ -302,6 +334,29 @@ Up to 100 moves per call. Moving a section carries the cards inside it.
 ```
 
 Takes cards, notes, sections or arrows off the board. Arrows attached to a removed item go with it. The objects stay in the vault.
+
+## Prompts
+
+The server also offers ready-made requests through the prompts part of the protocol. Clients that support it show them in their own menu, for example after typing `/` in Claude Desktop.
+
+| Prompt | Arguments | What it asks for |
+|---|---|---|
+| `weekly_review` | none | What changed this week, what is waiting to be read, three next steps. Read-only. |
+| `challenge_hypothesis` | none | The strongest evidence against the main hypothesis and the gaps in its support. |
+| `import_reading_list` | `references`, optional `direction` | Import a list of arXiv references and DOIs and file them as `to_read`. |
+| `triage_inbox` | none | Go through items tagged `inbox` and propose where each belongs. |
+| `fill_paper_fields` | `paper` | Propose method, metric, stance and directions from the abstract. |
+| `arrange_pipeline` | none | Put ideas on the Pipeline board by their stage. |
+| `find_connections` | optional `topic` | Find objects that belong together but are not linked. |
+| `literature_table` | `direction` | A comparison table of the papers in one direction. Read-only. |
+
+Every prompt repeats the working rules: name the space, do not write the body of a concept or an idea, and ask before changing anything unless the step says otherwise.
+
+## The activity journal
+
+Every change made through the server is recorded in the space under `.plura/activity/`: what was done, the name the client gave when it connected, and the contents of the touched files before and after. The app shows this under Agent Activity and can undo one change or a whole session. An undo puts the files back exactly, including links that a rename rewrote in other files, and is refused when a file has changed again since.
+
+Nothing is recorded for changes the user makes in the app.
 
 ## Trying it from a terminal
 

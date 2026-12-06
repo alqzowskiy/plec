@@ -55,6 +55,10 @@ Plura is a small Rust core with thin shells around it. The core owns every rule 
 | `board` | The JSON Canvas model, validation, free-slot placement inside sections, arrows, moving sections with their cards. |
 | `seed` | Starter data in English and Russian. |
 | `arxiv` | Parsing links and identifiers, reading the arXiv Atom feed, downloading PDF files. |
+| `doi` | Parsing DOIs and DOI links, reading citation metadata from doi.org. |
+| `bibtex` | Reading BibTeX with macros, braces and LaTeX accents, writing papers back as BibTeX, plain citations. |
+| `export` | One self-contained HTML page for a whole space, with boards drawn as SVG. |
+| `activity` | The journal of changes made through an agent: what changed, by whom, and the file contents before and after, so a change can be undone exactly. |
 | `watch` | File watching with batching. |
 | `workspace` | The facade. Opens a vault and exposes every operation. |
 | `settings` | Location of the chosen vault, shared by the app and the server. |

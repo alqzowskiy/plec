@@ -17,7 +17,7 @@ You can expect a first answer within a week. Once a fix is released, the advisor
 Knowing the design helps judge what counts as a vulnerability.
 
 - Plura is local-first. There is no account, no cloud service and no telemetry.
-- The network is used for two things only. arxiv.org is contacted when you import a paper, and again for the PDF when you ask for it. GitHub is asked once a day whether a newer release exists, and the update is downloaded from there when you choose to install it. The update check sends nothing about you or your vault and can be turned off in Settings.
+- The network is used for three things only. arxiv.org is contacted when you import a paper from arXiv, and again for the PDF when you ask for it. doi.org is contacted when you import a paper by DOI. GitHub is asked once a day whether a newer release exists, and the update is downloaded from there when you choose to install it. The update check sends nothing about you or your vault and can be turned off in Settings.
 - An update is installed only if its checksum matches the one published with the release, its bundle identifier and version are the expected ones, and its code signature verifies.
 - Your data is plain files in a folder you choose. Plura does not encrypt them. Protect the folder the way you protect any other documents.
 - The MCP server gives the connected client read and write access to the vault, and to nothing outside it. It cannot delete files permanently. Connect only clients you trust.

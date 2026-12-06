@@ -13,10 +13,11 @@ Plura/
 ├── Ideas/         *.md
 ├── Directions/    *.md
 ├── Boards/        *.canvas
-├── Attachments/   PDF files and other attachments
+├── Attachments/   PDF files, images and other attachments
 └── .plura/
     ├── config.json
     ├── index.sqlite
+    ├── activity/
     └── trash/
 ```
 
@@ -26,7 +27,7 @@ Subfolders inside the four object folders are allowed. The type of a file withou
 
 You can have several vaults. The app calls them spaces and lets you switch between them; each one is an independent folder with this layout, and nothing is shared between them.
 
-Everything under `.plura/` is owned by Plura. `index.sqlite` is a cache that can be deleted at any time and is rebuilt from the files. `config.json` holds the format version.
+Everything under `.plura/` is owned by Plura. `index.sqlite` is a cache that can be deleted at any time and is rebuilt from the files. `config.json` holds the format version. `activity/` is the journal of changes made by agents, with the earlier contents of the files they touched; deleting it only loses the ability to undo those changes.
 
 ## Objects
 
@@ -71,7 +72,7 @@ Free Markdown written by you. See [[Entropy]].
 
 | Type | Keys |
 |---|---|
-| paper | `authors` (list), `year` (integer), `venue`, `url`, `arxiv_id`, `abstract`, `pdf` (path relative to the vault), `directions` (list of direction titles), `method`, `metric`, `stance` (`supports`, `contradicts`, `neutral`, `unknown`), `status` (`to_read`, `reading`, `read`) |
+| paper | `authors` (list), `year` (integer), `venue`, `url`, `arxiv_id`, `doi`, `abstract`, `pdf` (path relative to the vault), `directions` (list of direction titles), `method`, `metric`, `stance` (`supports`, `contradicts`, `neutral`, `unknown`), `status` (`to_read`, `reading`, `read`) |
 | concept | `aliases` (list), `directions` (list) |
 | idea | `status` (`raw`, `developing`, `tested`, `dropped`), `pipeline_stage` (`diagnose`, `gaps`, `collect`, `train`, `measure`, optional) |
 | direction | `description` |
