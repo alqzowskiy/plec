@@ -39,7 +39,7 @@ Plec runs on macOS 15 or newer, on Apple silicon and Intel. On macOS 26 and newe
 2. Unzip it and move `Plec.app` to Applications.
 3. Open it and create your first space. A space is a folder for one project; new ones go to `~/Documents/Plec Spaces`. You can start empty or with example research notes.
 
-Releases are not notarized by Apple yet, so macOS refuses the first launch. To allow it, open System Settings, go to Privacy & Security, scroll to the message about Plec and press Open Anyway. You only do this once. If you prefer, build the app yourself as described below.
+Releases are signed with a Developer ID certificate and notarized by Apple, so macOS opens the app without a security warning.
 
 ## Connect an agent
 
@@ -111,7 +111,6 @@ One rule is unusual: the code contains no comments. Names carry the meaning, and
 ## Roadmap
 
 - Native Windows app. The core, the server and the file format already run on Windows; the plan is in [docs/WINDOWS.md](docs/WINDOWS.md).
-- Notarized releases.
 
 ## Contributing
 
