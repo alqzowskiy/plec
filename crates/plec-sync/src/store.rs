@@ -34,14 +34,45 @@ struct Cursor {
 
 pub type PendingEntry = (u64, String, Vec<u8>);
 
+const ACKNOWLEDGED: u64 = 0;
+const COMPACT_AFTER_BYTES: usize = 1024 * 1024;
+
+#[derive(Default)]
+struct LogIndex {
+    live: HashMap<u64, usize>,
+    live_bytes: usize,
+    file_bytes: usize,
+}
+
+impl LogIndex {
+    fn insert(&mut self, request_id: u64, bytes: usize) {
+        if let Some(previous) = self.live.insert(request_id, bytes) {
+            self.live_bytes -= previous;
+        }
+        self.live_bytes += bytes;
+        self.file_bytes += bytes;
+    }
+
+    fn remove(&mut self, request_id: u64) {
+        if let Some(bytes) = self.live.remove(&request_id) {
+            self.live_bytes -= bytes;
+        }
+    }
+}
+
+#[derive(Default)]
+struct Shared {
+    log: LogIndex,
+}
+
 #[derive(Clone)]
 pub struct SyncStore {
     root: PathBuf,
-    lock: Arc<Mutex<()>>,
+    lock: Arc<Mutex<Shared>>,
 }
 
-fn shared_lock(root: &Path) -> Arc<Mutex<()>> {
-    static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+fn shared_lock(root: &Path) -> Arc<Mutex<Shared>> {
+    static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<Shared>>>>> = OnceLock::new();
     let key = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     LOCKS
         .get_or_init(|| Mutex::new(HashMap::new()))
@@ -93,26 +124,70 @@ fn encode_record(request_id: u64, doc_id: &str, update: &[u8]) -> Vec<u8> {
     writer.finish()
 }
 
-fn decode_records(bytes: &[u8]) -> (Vec<PendingEntry>, usize) {
-    let mut entries = Vec::new();
+fn encode_acknowledgements(request_ids: &[u64]) -> Vec<u8> {
+    let mut writer = Writer::default();
+    for request_id in request_ids {
+        writer.varint(*request_id);
+    }
+    encode_record(ACKNOWLEDGED, "", &writer.finish())
+}
+
+enum Record {
+    Entry(PendingEntry),
+    Acknowledged(Vec<u64>),
+}
+
+fn decode_records(bytes: &[u8]) -> (Vec<(Record, usize)>, usize) {
+    let mut records = Vec::new();
     let mut valid = 0usize;
     while valid < bytes.len() {
         let mut reader = Reader::new(&bytes[valid..]);
         let record = (|| {
             let request_id = reader.varint()?;
             let doc_id = reader.string()?;
-            let update = reader.bytes()?.to_vec();
-            Ok::<_, crate::ProtocolError>((request_id, doc_id, update))
+            let update = reader.bytes()?;
+            if request_id != ACKNOWLEDGED || !doc_id.is_empty() {
+                return Ok(Record::Entry((request_id, doc_id, update.to_vec())));
+            }
+            let mut ids = Reader::new(update);
+            let mut acknowledged = Vec::new();
+            while !ids.is_empty() {
+                acknowledged.push(ids.varint()?);
+            }
+            Ok::<_, crate::ProtocolError>(Record::Acknowledged(acknowledged))
         })();
         match record {
-            Ok(entry) => {
-                entries.push(entry);
+            Ok(record) => {
+                records.push((record, reader.position()));
                 valid += reader.position();
             }
             Err(_) => break,
         }
     }
-    (entries, valid)
+    (records, valid)
+}
+
+fn live_entries(records: Vec<(Record, usize)>) -> Vec<(PendingEntry, usize)> {
+    let mut entries: Vec<Option<(PendingEntry, usize)>> = Vec::new();
+    let mut positions: HashMap<u64, usize> = HashMap::new();
+    for (record, length) in records {
+        match record {
+            Record::Entry(entry) => {
+                if let Some(position) = positions.insert(entry.0, entries.len()) {
+                    entries[position] = None;
+                }
+                entries.push(Some((entry, length)));
+            }
+            Record::Acknowledged(request_ids) => {
+                for request_id in request_ids {
+                    if let Some(position) = positions.remove(&request_id) {
+                        entries[position] = None;
+                    }
+                }
+            }
+        }
+    }
+    entries.into_iter().flatten().collect()
 }
 
 impl SyncStore {
@@ -129,7 +204,7 @@ impl SyncStore {
         &self.root
     }
 
-    fn guard(&self) -> MutexGuard<'_, ()> {
+    fn guard(&self) -> MutexGuard<'_, Shared> {
         self.lock.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -194,18 +269,13 @@ impl SyncStore {
         Ok(ids)
     }
 
-    pub fn append_pending(
-        &self,
-        request_id: u64,
-        doc_id: &str,
-        update: &[u8],
-    ) -> Result<(), SyncError> {
-        let _guard = self.guard();
+    fn append_to_log(&self, record: &[u8], durable: bool) -> Result<(), SyncError> {
         let path = self.pending_path();
         let mut file = OpenOptions::new().create(true).append(true).open(&path)?;
         let previous = file.metadata()?.len();
-        let record = encode_record(request_id, doc_id, update);
-        let written = file.write_all(&record).and_then(|()| file.sync_data());
+        let written = file
+            .write_all(record)
+            .and_then(|()| if durable { file.sync_data() } else { Ok(()) });
         if let Err(error) = written {
             let _ = file.set_len(previous);
             return Err(error.into());
@@ -213,9 +283,25 @@ impl SyncStore {
         Ok(())
     }
 
+    pub fn append_pending(
+        &self,
+        request_id: u64,
+        doc_id: &str,
+        update: &[u8],
+    ) -> Result<(), SyncError> {
+        let mut shared = self.guard();
+        let record = encode_record(request_id, doc_id, update);
+        self.append_to_log(&record, true)?;
+        shared.log.insert(request_id, record.len());
+        Ok(())
+    }
+
     pub fn pending(&self) -> Result<Vec<PendingEntry>, SyncError> {
         let bytes = read_optional(&self.pending_path())?.unwrap_or_default();
-        Ok(decode_records(&bytes).0)
+        Ok(live_entries(decode_records(&bytes).0)
+            .into_iter()
+            .map(|(entry, _)| entry)
+            .collect())
     }
 
     pub fn acknowledge(&self, request_id: u64) -> Result<(), SyncError> {
@@ -223,37 +309,65 @@ impl SyncStore {
     }
 
     pub fn acknowledge_all(&self, request_ids: &[u64]) -> Result<(), SyncError> {
-        if request_ids.is_empty() {
+        let mut shared = self.guard();
+        let known: Vec<u64> = request_ids
+            .iter()
+            .copied()
+            .filter(|request_id| shared.log.live.contains_key(request_id))
+            .collect::<HashSet<u64>>()
+            .into_iter()
+            .collect();
+        if known.is_empty() {
             return Ok(());
         }
-        let _guard = self.guard();
-        let path = self.pending_path();
-        let Some(bytes) = read_optional(&path)? else {
-            return Ok(());
-        };
-        let acknowledged: HashSet<u64> = request_ids.iter().copied().collect();
-        let (entries, _) = decode_records(&bytes);
-        let kept: Vec<u8> = entries
-            .iter()
-            .filter(|(request_id, _, _)| !acknowledged.contains(request_id))
-            .flat_map(|(request_id, doc_id, update)| encode_record(*request_id, doc_id, update))
-            .collect();
-        if kept.len() != bytes.len() {
-            write_atomic(&path, &kept)?;
+        let record = encode_acknowledgements(&known);
+        self.append_to_log(&record, false)?;
+        shared.log.file_bytes += record.len();
+        for request_id in known {
+            shared.log.remove(request_id);
+        }
+        let dead = shared.log.file_bytes - shared.log.live_bytes;
+        if shared.log.live.is_empty()
+            || (dead > COMPACT_AFTER_BYTES && dead > shared.log.live_bytes)
+        {
+            self.compact_pending(&mut shared)?;
         }
         Ok(())
     }
 
-    fn repair_pending(&self) -> Result<(), SyncError> {
-        let _guard = self.guard();
+    fn compact_pending(&self, shared: &mut Shared) -> Result<(), SyncError> {
         let path = self.pending_path();
-        let Some(bytes) = read_optional(&path)? else {
-            return Ok(());
-        };
-        let (_, valid) = decode_records(&bytes);
+        let bytes = read_optional(&path)?.unwrap_or_default();
+        let (records, _) = decode_records(&bytes);
+        let mut index = LogIndex::default();
+        let mut kept = Vec::new();
+        for ((request_id, doc_id, update), _) in live_entries(records) {
+            let record = encode_record(request_id, &doc_id, &update);
+            index.insert(request_id, record.len());
+            kept.extend_from_slice(&record);
+        }
+        write_atomic(&path, &kept)?;
+        shared.log = index;
+        Ok(())
+    }
+
+    fn repair_pending(&self) -> Result<(), SyncError> {
+        let mut shared = self.guard();
+        let path = self.pending_path();
+        let bytes = read_optional(&path)?.unwrap_or_default();
+        let (records, valid) = decode_records(&bytes);
         if valid < bytes.len() {
             write_atomic(&path, &bytes[..valid])?;
         }
+        let mut index = LogIndex {
+            file_bytes: valid,
+            ..LogIndex::default()
+        };
+        for ((request_id, _, _), length) in live_entries(records) {
+            index.live.insert(request_id, length);
+            index.live_bytes += length;
+        }
+        shared.log = index;
         Ok(())
     }
 

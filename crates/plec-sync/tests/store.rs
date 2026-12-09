@@ -1,4 +1,5 @@
 use std::fs::{self, OpenOptions};
+use std::os::unix::fs::MetadataExt;
 
 use plec_core::{Language, Workspace};
 use plec_sync::store::{Link, SyncStore};
@@ -166,4 +167,90 @@ fn the_sync_folder_never_shows_up_in_the_space() {
             .expect("search")
             .is_empty()
     );
+}
+
+fn ids(store: &SyncStore) -> Vec<u64> {
+    store
+        .pending()
+        .expect("pending")
+        .into_iter()
+        .map(|(request_id, _, _)| request_id)
+        .collect()
+}
+
+#[test]
+fn acknowledgements_are_appended_instead_of_rewriting_the_log() {
+    let directory = space();
+    let store = SyncStore::open(directory.path()).expect("open");
+    for request_id in 1..=100u64 {
+        store
+            .append_pending(request_id, "space", &[request_id as u8; 40])
+            .expect("append");
+    }
+    let log = directory.path().join(".plec/sync/pending.log");
+    let before = fs::metadata(&log).expect("log");
+    let mut length = before.len();
+    for request_id in 1..=50u64 {
+        store.acknowledge(request_id).expect("acknowledge");
+        let now = fs::metadata(&log).expect("log");
+        assert_eq!(now.ino(), before.ino(), "the log was rewritten");
+        assert!(now.len() > length);
+        length = now.len();
+    }
+    assert_eq!(ids(&store), (51..=100).collect::<Vec<u64>>());
+    let reopened = SyncStore::open(directory.path()).expect("reopen");
+    assert_eq!(ids(&reopened), (51..=100).collect::<Vec<u64>>());
+    reopened.append_pending(101, "o:x", &[1]).expect("append");
+    reopened
+        .acknowledge_all(&(51..=100).collect::<Vec<u64>>())
+        .expect("acknowledge");
+    assert_eq!(ids(&reopened), vec![101]);
+    reopened.acknowledge(101).expect("acknowledge the last");
+    assert!(ids(&reopened).is_empty());
+    assert_eq!(fs::metadata(&log).expect("log").len(), 0);
+}
+
+#[test]
+fn a_log_of_mostly_acknowledged_entries_is_compacted() {
+    let directory = space();
+    let store = SyncStore::open(directory.path()).expect("open");
+    for request_id in 1..=1_500u64 {
+        store
+            .append_pending(request_id, "space", &[7; 1_024])
+            .expect("append");
+    }
+    let log = directory.path().join(".plec/sync/pending.log");
+    let full = fs::metadata(&log).expect("log").len();
+    for request_id in 1..=1_490u64 {
+        store.acknowledge(request_id).expect("acknowledge");
+    }
+    assert!(fs::metadata(&log).expect("log").len() < full / 2);
+    assert_eq!(ids(&store), (1_491..=1_500).collect::<Vec<u64>>());
+    let reopened = SyncStore::open(directory.path()).expect("reopen");
+    assert_eq!(ids(&reopened), (1_491..=1_500).collect::<Vec<u64>>());
+}
+
+#[test]
+fn an_acknowledgement_cut_short_by_a_crash_is_ignored() {
+    let directory = space();
+    let store = SyncStore::open(directory.path()).expect("open");
+    store
+        .append_pending(1, "space", &[1, 2, 3])
+        .expect("append");
+    store.append_pending(2, "o:a", &[4]).expect("append");
+    store.acknowledge(1).expect("acknowledge");
+    assert_eq!(ids(&store), vec![2]);
+    let log = directory.path().join(".plec/sync/pending.log");
+    let length = fs::metadata(&log).expect("log").len();
+    OpenOptions::new()
+        .write(true)
+        .open(&log)
+        .expect("open log")
+        .set_len(length - 1)
+        .expect("cut");
+    let reopened = SyncStore::open(directory.path()).expect("reopen after the crash");
+    assert_eq!(ids(&reopened), vec![1, 2]);
+    reopened.append_pending(3, "o:b", &[8]).expect("append");
+    reopened.acknowledge(2).expect("acknowledge");
+    assert_eq!(ids(&reopened), vec![1, 3]);
 }
