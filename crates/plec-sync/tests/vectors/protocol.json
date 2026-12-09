@@ -1,0 +1,11 @@
+[
+  { "name": "hello", "hex": "000002633101", "message": { "type": "hello", "last_seq": 0, "client_id": "c1", "protocol": 1 } },
+  { "name": "welcome", "hex": "01ac0200", "message": { "type": "welcome", "head_seq": 300, "compacted_before": 0 } },
+  { "name": "updates", "hex": "020105036f3a6101750100", "message": { "type": "updates", "updates": [ { "seq": 5, "doc_id": "o:a", "author_user_id": "u", "update": "00" } ] } },
+  { "name": "push", "hex": "030705737061636503010203", "message": { "type": "push", "request_id": 7, "doc_id": "space", "update": "010203" } },
+  { "name": "ack", "hex": "04018001", "message": { "type": "ack", "request_id": 1, "seq": 128 } },
+  { "name": "state_request", "hex": "050573706163650100", "message": { "type": "state_request", "doc_id": "space", "state_vector": "00" } },
+  { "name": "state", "hex": "0605737061636502020000", "message": { "type": "state", "doc_id": "space", "seq": 2, "update": "0000" } },
+  { "name": "awareness", "hex": "07026331027b7d", "message": { "type": "awareness", "client_id": "c1", "payload": "7b7d" } },
+  { "name": "error", "hex": "0801026e6f", "message": { "type": "error", "code": 1, "message": "no" } }
+]

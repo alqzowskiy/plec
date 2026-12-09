@@ -4,6 +4,7 @@ members = [
     "crates/plec-core",
     "crates/plec-mcp",
     "crates/plec-ffi",
+    "crates/plec-sync",
     "crates/uniffi-bindgen",
     "xtask",
 ]

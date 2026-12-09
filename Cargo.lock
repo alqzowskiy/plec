@@ -1249,6 +1249,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "plec-sync"
+version = "0.3.2"
+dependencies = [
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "portable-atomic"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

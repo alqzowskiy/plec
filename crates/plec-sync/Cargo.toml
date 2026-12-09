@@ -1,0 +1,13 @@
+[package]
+name = "plec-sync"
+description = "Team sync for Plec spaces: Yjs documents kept equal to the plain files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror = "2"
+
+[dev-dependencies]
+serde_json = "1"
