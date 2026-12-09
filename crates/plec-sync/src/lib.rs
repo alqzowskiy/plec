@@ -1,10 +1,12 @@
 pub mod diff;
 pub mod doc;
 pub mod protocol;
+pub mod store;
 
 use thiserror::Error;
 
 pub use protocol::{Message, PROTOCOL_VERSION, ProtocolError, RemoteUpdate};
+pub use store::{Link, SyncStore};
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum SyncError {
@@ -12,6 +14,8 @@ pub enum SyncError {
     Io(String),
     #[error("protocol error: {0}")]
     Protocol(#[from] ProtocolError),
+    #[error("parse error: {0}")]
+    Parse(String),
 }
 
 impl From<std::io::Error> for SyncError {

@@ -116,6 +116,10 @@ impl<'a> Reader<'a> {
         self.position >= self.bytes.len()
     }
 
+    pub fn position(&self) -> usize {
+        self.position
+    }
+
     pub fn varint(&mut self) -> Result<u64, ProtocolError> {
         let mut value: u64 = 0;
         let mut shift = 0u32;
