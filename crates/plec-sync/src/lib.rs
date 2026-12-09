@@ -1,3 +1,4 @@
+pub mod doc;
 pub mod protocol;
 
 use thiserror::Error;
