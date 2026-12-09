@@ -737,3 +737,69 @@ fn documents_that_fail_to_save_stay_unsaved_and_their_files_wait() {
     assert!(second.bridge.seed_from_files().expect("seed").is_empty());
     assert_eq!(second.detail(&id).body, first.detail(&id).body);
 }
+
+fn rename(space: &mut Space, id: &str, title: &str) -> Vec<LocalUpdate> {
+    let detail = space.detail(id);
+    space
+        .workspace
+        .update_object(
+            id,
+            ObjectPatch {
+                title: Some(title.to_owned()),
+                ..ObjectPatch::default()
+            },
+            &detail.revision,
+        )
+        .expect("rename");
+    space.pump()
+}
+
+#[test]
+fn a_remote_rename_keeps_an_outside_edit_that_was_not_seen_yet() {
+    let (mut first, mut second) = joined_pair();
+    let id = shared_note(&mut first, &mut second);
+    let path = second.detail(&id).path;
+    let edited = second.read(&path).replace(
+        "Second paragraph",
+        "Second paragraph typed in another editor",
+    );
+    fs::write(second.workspace.absolute_path(&path), &edited).expect("outside write");
+    let from_first = rename(&mut first, &id, "Renamed idea");
+    let first_actor = first.actor.clone();
+    let produced = second.receive(&from_first, &first_actor);
+    let renamed = second.detail(&id);
+    assert_eq!(renamed.path, "Ideas/Renamed idea.md");
+    assert!(
+        renamed.body.contains("typed in another editor"),
+        "{}",
+        renamed.body
+    );
+    assert!(!produced.is_empty());
+    settle(&mut second, &mut first, produced);
+    assert!(first.detail(&id).body.contains("typed in another editor"));
+    assert_eq!(second.files(), first.files());
+}
+
+#[test]
+fn a_remote_rename_leaves_a_file_that_does_not_parse_alone() {
+    let (mut first, mut second) = joined_pair();
+    let id = shared_note(&mut first, &mut second);
+    let path = second.detail(&id).path;
+    let broken = second
+        .read(&path)
+        .replacen("title: Shared idea", "title: [half typed", 1);
+    fs::write(second.workspace.absolute_path(&path), &broken).expect("outside write");
+    let from_first = rename(&mut first, &id, "Renamed idea");
+    let first_actor = first.actor.clone();
+    for update in &from_first {
+        second
+            .bridge
+            .apply_remote(&update.doc_id, &update.update, &first_actor)
+            .expect("apply");
+    }
+    let files = second.files();
+    assert!(
+        files.values().any(|text| *text == broken),
+        "the half typed file was overwritten"
+    );
+}

@@ -1112,15 +1112,17 @@ impl Bridge {
             .workspace
             .object_summary(id)?
             .map(|summary| summary.path);
+        let mut restored = false;
         if local.is_none() {
             self.workspace.set_synced_trashed(id, false, actor)?;
             local = self
                 .workspace
                 .object_summary(id)?
                 .map(|summary| summary.path);
-            if let Some(restored) = local.clone() {
-                self.record_echo(&restored);
+            if let Some(path) = local.clone() {
+                self.record_echo(&path);
                 self.object_touched(id);
+                restored = true;
             }
         }
         let mut updates = Vec::new();
@@ -1135,8 +1137,38 @@ impl Bridge {
             }
         }
         if render {
-            updates.extend(self.render_object(id, actor)?);
+            updates.extend(self.render_placed(id, actor, restored)?);
         }
+        Ok(updates)
+    }
+
+    fn render_placed(
+        &mut self,
+        id: &str,
+        actor: &SyncActor,
+        restored: bool,
+    ) -> Result<Vec<LocalUpdate>, SyncError> {
+        let Some(path) = self
+            .workspace
+            .object_summary(id)?
+            .map(|summary| summary.path)
+        else {
+            return self.render_object(id, actor);
+        };
+        if !self.parses(&path) {
+            return Ok(Vec::new());
+        }
+        let expected = self.docs.get(&object_doc_id(id)).and_then(rendered_object);
+        let file = self.read_text(&path);
+        if restored || expected.is_none() || file.is_none() || file == expected {
+            return self.render_object(id, actor);
+        }
+        let Some((path, document)) = self.workspace.object_document(id)? else {
+            return self.render_object(id, actor);
+        };
+        let local_actor = self.local_actor.clone();
+        let mut updates = self.ingest_object(id, &path, document, &local_actor)?;
+        updates.extend(self.render_object(id, actor)?);
         Ok(updates)
     }
 
