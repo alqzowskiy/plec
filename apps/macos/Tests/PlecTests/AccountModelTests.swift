@@ -104,6 +104,30 @@ struct AccountModelTests {
     }
 
     @Test
+    func aRotatedTokenIsKeptWhenTheKeychainRefusesIt() throws {
+        let service = FakeSyncAccount()
+        let store = MemoryTokenStore(TeamFixtures.storedAda())
+        let vault = TokenVault(service: service, store: store)
+        _ = vault.restore()
+        store.refuseSaves()
+        #expect(try vault.refresh() == "access-2")
+        #expect(vault.storedAccount?.refreshToken == "refresh-2")
+        #expect(try vault.refresh() == "access-3")
+        #expect(service.calls("refresh") == ["refresh:refresh-1", "refresh:refresh-2"])
+    }
+
+    @Test
+    func aSignInTheKeychainRefusesLeavesNoTokensBehind() async {
+        let fixture = fixture()
+        fixture.store.refuseSaves()
+        fixture.model.signIn()
+        await fixture.model.handle(url: callback(state: "state-1"))
+        #expect(!fixture.model.isSignedIn)
+        #expect(fixture.model.tokens.currentAccessToken == nil)
+        #expect(fixture.model.tokens.storedAccount == nil)
+    }
+
+    @Test
     func aRefusedRefreshForgetsTheAccount() async {
         let fixture = await signedIn()
         fixture.service.expire("access-1")

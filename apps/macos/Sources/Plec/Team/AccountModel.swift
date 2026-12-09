@@ -70,12 +70,12 @@ nonisolated final class TokenVault: SyncTokens, @unchecked Sendable {
 
     func adopt(_ tokens: TokensRecord, teams: [TeamRecord]) throws {
         let stored = StoredAccount(refreshToken: tokens.refreshToken, user: tokens.user, teams: teams)
-        try store.save(stored)
         lock.withLock {
             account = stored
             access = tokens.accessToken
             generation += 1
         }
+        try store.save(stored)
     }
 
     func update(user: UserRecord, teams: [TeamRecord]) {
@@ -287,7 +287,12 @@ final class AccountModel {
             let profile = try await Task.detached(priority: .userInitiated) {
                 let signedIn = try service.exchange(code: callback.code)
                 let teams = (try? service.me(accessToken: signedIn.accessToken).teams) ?? []
-                try tokens.adopt(signedIn, teams: teams)
+                do {
+                    try tokens.adopt(signedIn, teams: teams)
+                } catch {
+                    tokens.clear()
+                    throw error
+                }
                 return (signedIn.user, teams)
             }.value
             guard case .waitingForBrowser(expected) = state else {

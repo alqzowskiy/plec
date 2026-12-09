@@ -7,9 +7,14 @@ nonisolated final class MemoryTokenStore: TokenStore, @unchecked Sendable {
     private let lock = NSLock()
     private var account: StoredAccount?
     private var saves = 0
+    private var refusesSaves = false
 
     init(_ account: StoredAccount? = nil) {
         self.account = account
+    }
+
+    func refuseSaves() {
+        lock.withLock { refusesSaves = true }
     }
 
     var saved: StoredAccount? {
@@ -25,7 +30,10 @@ nonisolated final class MemoryTokenStore: TokenStore, @unchecked Sendable {
     }
 
     func save(_ account: StoredAccount) throws {
-        lock.withLock {
+        try lock.withLock {
+            if refusesSaves {
+                throw TokenStoreError.keychain(-25308)
+            }
             self.account = account
             saves += 1
         }
