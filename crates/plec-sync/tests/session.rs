@@ -75,6 +75,7 @@ struct Watcher {
     statuses: Mutex<Vec<SyncStatus>>,
     presence: Mutex<Vec<Presence>>,
     remote: Mutex<Vec<String>>,
+    problems: Mutex<Vec<String>>,
 }
 
 impl SessionObserver for Watcher {
@@ -88,6 +89,10 @@ impl SessionObserver for Watcher {
 
     fn remote_objects_changed(&self, object_ids: Vec<String>) {
         self.remote.lock().expect("remote").extend(object_ids);
+    }
+
+    fn problems_reported(&self, problems: Vec<String>) {
+        self.problems.lock().expect("problems").extend(problems);
     }
 }
 
@@ -788,4 +793,87 @@ fn an_oversized_entry_left_in_the_pending_log_is_split_on_start() {
             .iter()
             .all(|(request_id, _, _)| *request_id != 1_000)
     );
+}
+
+fn quarantined_ids(member: &Member) -> Vec<u64> {
+    SyncStore::open(member.workspace.root())
+        .expect("store")
+        .quarantined()
+        .expect("quarantine")
+        .into_iter()
+        .map(|(request_id, _, _)| request_id)
+        .collect()
+}
+
+#[test]
+fn changes_the_server_keeps_rejecting_are_set_aside_and_the_rest_syncs() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (mut ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    settled(&server, &ann);
+    ann.stop();
+    let doc_id = plec_sync::doc::object_doc_id(&id);
+    let store = SyncStore::open(ann.workspace.root()).expect("store");
+    store
+        .append_pending(5_000, &doc_id, b"not an update")
+        .expect("invalid entry");
+    store
+        .append_pending(5_001, &doc_id, &vec![9u8; 100 * 1024])
+        .expect("large entry");
+    store
+        .append_pending(5_002, &doc_id, &vec![8u8; 2 * 1024 * 1024])
+        .expect("entry over the frame limit");
+    server.set_largest_update(64 * 1024);
+    ann.start(&server.url());
+    ann.edit_body(&id, |body| format!("{body}Sent after the rejected ones.\n"));
+    assert!(
+        wait_until(RECOVER, || bob
+            .body(&id)
+            .is_some_and(|body| body.contains("Sent after the rejected ones."))),
+        "the rejected changes blocked the queue"
+    );
+    settled(&server, &ann);
+    let mut quarantined = quarantined_ids(&ann);
+    quarantined.sort_unstable();
+    assert_eq!(quarantined, vec![5_000, 5_001, 5_002]);
+    assert_eq!(server.rejected_updates(), 2);
+    let problems = ann.watcher.problems.lock().expect("problems").clone();
+    assert_eq!(problems.len(), 3, "{problems:?}");
+    assert!(problems.iter().all(|problem| problem.contains(&doc_id)));
+}
+
+#[test]
+fn a_change_that_makes_the_server_close_is_set_aside_after_it_is_sent_alone() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (mut ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    settled(&server, &ann);
+    ann.stop();
+    let poison = "b:Boards/Poison";
+    server.close_on_push_to(poison);
+    let update = {
+        let doc = plec_sync::doc::new_doc();
+        let mut txn = doc.transact_mut();
+        let text = txn.get_or_insert_text("body");
+        text.insert(&mut txn, 0, "poison");
+        txn.encode_update_v1()
+    };
+    SyncStore::open(ann.workspace.root())
+        .expect("store")
+        .append_pending(7_000, poison, &update)
+        .expect("poison entry");
+    ann.start(&server.url());
+    ann.edit_body(&id, |body| format!("{body}After the poison.\n"));
+    assert!(
+        wait_until(RECOVER, || bob
+            .body(&id)
+            .is_some_and(|body| body.contains("After the poison."))),
+        "the change that closes the connection blocked the queue"
+    );
+    settled(&server, &ann);
+    assert_eq!(quarantined_ids(&ann), vec![7_000]);
+    assert_eq!(server.poison_closes(), 2);
+    assert_eq!(ann.watcher.problems.lock().expect("problems").len(), 1);
 }

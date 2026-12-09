@@ -16,7 +16,7 @@ use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{ClientRequestBuilder, Connector, HandshakeError, WebSocket};
 
 use crate::SyncError;
-use crate::doc::{SPACE_DOC, canonical_doc_id};
+use crate::doc::{SPACE_DOC, canonical_doc_id, is_valid_doc_id};
 use crate::protocol::{Message, PROTOCOL_VERSION, RemoteUpdate, decode, encode};
 use crate::session::{Presence, SessionObserver, StatusCell, TokenProvider, WorkerEvent};
 use crate::store::{PendingEntry, SyncStore};
@@ -48,6 +48,14 @@ const ERROR_TOO_LARGE: u64 = 4;
 const ERROR_SERVER: u64 = 5;
 const ERROR_PROTOCOL: u64 = 6;
 const RATE_LIMITED: &str = "rate limited";
+const LARGEST_FRAME_BYTES: usize = 1024 * 1024;
+const LARGEST_UPDATE_BYTES: usize = LARGEST_FRAME_BYTES - 1024;
+const STRIKES_BEFORE_QUARANTINE: u32 = 2;
+const REJECTING_CLOSE_CODES: [u16; 5] = [1002, 1003, 1007, 1008, 1009];
+const TOO_LARGE: &str = "the server rejected this change as too large";
+const INVALID: &str = "the server rejected this change as invalid";
+const CLOSED: &str = "the server closed the connection on this change";
+const INVALID_DOCUMENT: &str = "this change names a document the server does not accept";
 
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
@@ -66,6 +74,11 @@ enum Outcome {
     Disconnected,
     Unauthorized,
     Fatal(&'static str),
+}
+
+enum Sent {
+    Push(PendingEntry),
+    State,
 }
 
 enum Phase {
@@ -122,6 +135,8 @@ struct Client {
     own_seqs: HashSet<u64>,
     backoff: Duration,
     refreshed: bool,
+    strikes: HashMap<u64, u32>,
+    suspect: Option<u64>,
 }
 
 struct Connection {
@@ -133,6 +148,10 @@ struct Connection {
     acks: Vec<u64>,
     outbox: VecDeque<PendingEntry>,
     queued: HashSet<u64>,
+    in_flight: VecDeque<Sent>,
+    deferred: Vec<PendingEntry>,
+    rejected: bool,
+    close_code: Option<u16>,
     allowance: f64,
     refilled: Instant,
     last_heartbeat: Instant,
@@ -154,6 +173,10 @@ impl Connection {
             acks: Vec::new(),
             outbox: VecDeque::new(),
             queued: HashSet::new(),
+            in_flight: VecDeque::new(),
+            deferred: Vec::new(),
+            rejected: false,
+            close_code: None,
             allowance: PUSH_BURST,
             refilled: now,
             last_heartbeat: now,
@@ -165,9 +188,33 @@ impl Connection {
     }
 
     fn enqueue(&mut self, entry: PendingEntry) {
-        if self.queued.insert(entry.0) {
+        if !self.is_in_flight(entry.0) && self.queued.insert(entry.0) {
             self.outbox.push_back(entry);
         }
+    }
+
+    fn is_in_flight(&self, request_id: u64) -> bool {
+        self.in_flight
+            .iter()
+            .any(|sent| matches!(sent, Sent::Push(entry) if entry.0 == request_id))
+    }
+
+    fn first_push_in_flight(&self) -> Option<PendingEntry> {
+        self.in_flight.iter().find_map(|sent| match sent {
+            Sent::Push(entry) => Some(entry.clone()),
+            Sent::State => None,
+        })
+    }
+
+    fn take_in_flight(&mut self, wanted: impl Fn(&Sent) -> bool) -> Option<Sent> {
+        let position = self.in_flight.iter().position(wanted)?;
+        self.in_flight.remove(position)
+    }
+
+    fn forget(&mut self, request_id: u64) {
+        self.outbox.retain(|entry| entry.0 != request_id);
+        self.queued.remove(&request_id);
+        self.deferred.retain(|entry| entry.0 != request_id);
     }
 
     fn refill(&mut self) {
@@ -294,6 +341,33 @@ fn send(socket: &mut Socket, message: &Message) -> bool {
         .is_ok()
 }
 
+fn refusal(push: &Message) -> Option<&'static str> {
+    let Message::Push { doc_id, update, .. } = push else {
+        return None;
+    };
+    if !is_valid_doc_id(doc_id) {
+        return Some(INVALID_DOCUMENT);
+    }
+    let frame = encode(push).len();
+    (update.len() > LARGEST_UPDATE_BYTES || frame > LARGEST_FRAME_BYTES).then_some(TOO_LARGE)
+}
+
+fn request_state(
+    socket: &mut Socket,
+    connection: &mut Connection,
+    doc_id: String,
+    state_vector: Vec<u8>,
+) -> bool {
+    connection.in_flight.push_back(Sent::State);
+    send(
+        socket,
+        &Message::StateRequest {
+            doc_id,
+            state_vector,
+        },
+    )
+}
+
 pub(crate) fn run(context: ClientContext) {
     let mut client = Client {
         context,
@@ -301,6 +375,8 @@ pub(crate) fn run(context: ClientContext) {
         own_seqs: HashSet::new(),
         backoff: FIRST_BACKOFF,
         refreshed: false,
+        strikes: HashMap::new(),
+        suspect: None,
     };
     client.publish_presence();
     client.run();
@@ -317,6 +393,7 @@ impl Client {
                             Connection::new(self.context.store.last_seq().unwrap_or(0));
                         let outcome = self.serve(&mut socket, &mut connection);
                         self.flush_acks(&mut connection);
+                        self.judge_close(&connection);
                         if connection.was_stable() {
                             self.backoff = FIRST_BACKOFF;
                         }
@@ -358,6 +435,67 @@ impl Client {
                 }
             }
         }
+    }
+
+    fn judge_close(&mut self, connection: &Connection) {
+        if connection.rejected {
+            return;
+        }
+        let Some(code) = connection.close_code else {
+            return;
+        };
+        if !REJECTING_CLOSE_CODES.contains(&code) {
+            return;
+        }
+        let Some(entry) = connection.first_push_in_flight() else {
+            return;
+        };
+        let request_id = entry.0;
+        if !self.strike(None, entry, CLOSED) {
+            self.suspect = Some(request_id);
+        }
+    }
+
+    fn strike(
+        &mut self,
+        connection: Option<&mut Connection>,
+        entry: PendingEntry,
+        reason: &str,
+    ) -> bool {
+        let strikes = self.strikes.entry(entry.0).or_insert(0);
+        *strikes += 1;
+        if *strikes < STRIKES_BEFORE_QUARANTINE {
+            if let Some(connection) = connection {
+                connection.enqueue(entry);
+            }
+            return false;
+        }
+        self.quarantine(connection, entry, reason);
+        true
+    }
+
+    fn quarantine(
+        &mut self,
+        connection: Option<&mut Connection>,
+        entry: PendingEntry,
+        reason: &str,
+    ) {
+        let request_id = entry.0;
+        let _ = self.context.store.quarantine(&entry);
+        if let Some(connection) = connection {
+            connection.forget(request_id);
+        }
+        self.strikes.remove(&request_id);
+        if self.suspect == Some(request_id) {
+            self.suspect = None;
+        }
+        self.context
+            .status
+            .update(|state| state.acknowledged(request_id));
+        self.context.observer.problems_reported(vec![format!(
+            "{}: {reason}, so it was set aside in .plec/sync/quarantine.log",
+            entry.1
+        )]);
     }
 
     fn fail(&self, message: &str) {
@@ -511,7 +649,10 @@ impl Client {
                         return outcome;
                     }
                 }
-                Ok(tungstenite::Message::Close(_)) => return Outcome::Disconnected,
+                Ok(tungstenite::Message::Close(frame)) => {
+                    connection.close_code = frame.map(|frame| u16::from(frame.code));
+                    return Outcome::Disconnected;
+                }
                 Ok(_) => {}
                 Err(tungstenite::Error::Io(error)) if is_timeout(&error) => {
                     self.flush_acks(connection);
@@ -535,6 +676,9 @@ impl Client {
                 .is_some_and(|retry_at| Instant::now() >= retry_at)
             {
                 connection.retry_at = None;
+                for entry in std::mem::take(&mut connection.deferred) {
+                    connection.enqueue(entry);
+                }
                 self.queue_pending(connection);
             }
             if !self.send_outbox(socket, connection) {
@@ -590,21 +734,47 @@ impl Client {
         }
     }
 
-    fn send_outbox(&self, socket: &mut Socket, connection: &mut Connection) -> bool {
+    fn send_outbox(&mut self, socket: &mut Socket, connection: &mut Connection) -> bool {
         connection.refill();
         while connection.allowance >= 1.0 {
-            let Some((request_id, doc_id, update)) = connection.outbox.pop_front() else {
+            if let Some(suspect) = self.suspect {
+                if connection.is_in_flight(suspect) {
+                    break;
+                }
+                match connection
+                    .outbox
+                    .iter()
+                    .position(|entry| entry.0 == suspect)
+                {
+                    Some(position) => {
+                        if let Some(entry) = connection.outbox.remove(position) {
+                            connection.outbox.push_front(entry);
+                        }
+                    }
+                    None => self.suspect = None,
+                }
+            }
+            let Some(entry) = connection.outbox.pop_front() else {
                 break;
             };
-            connection.queued.remove(&request_id);
-            connection.allowance -= 1.0;
+            connection.queued.remove(&entry.0);
             let push = Message::Push {
-                request_id,
-                doc_id: canonical_doc_id(&doc_id),
-                update,
+                request_id: entry.0,
+                doc_id: canonical_doc_id(&entry.1),
+                update: entry.2.clone(),
             };
+            if let Some(reason) = refusal(&push) {
+                self.quarantine(Some(connection), entry, reason);
+                continue;
+            }
+            connection.allowance -= 1.0;
+            let alone = self.suspect == Some(entry.0);
+            connection.in_flight.push_back(Sent::Push(entry));
             if !send(socket, &push) {
                 return false;
+            }
+            if alone {
+                break;
             }
         }
         true
@@ -646,11 +816,7 @@ impl Client {
                         return Some(Outcome::Disconnected);
                     };
                     connection.phase = Phase::AwaitingSpaceState;
-                    let request = Message::StateRequest {
-                        doc_id: SPACE_DOC.to_owned(),
-                        state_vector,
-                    };
-                    if !send(socket, &request) {
+                    if !request_state(socket, connection, SPACE_DOC.to_owned(), state_vector) {
                         return Some(Outcome::Disconnected);
                     }
                 } else if head_seq <= connection.last_seq {
@@ -682,6 +848,13 @@ impl Client {
                 None
             }
             Message::Ack { request_id, seq } => {
+                connection.take_in_flight(
+                    |sent| matches!(sent, Sent::Push(entry) if entry.0 == request_id),
+                );
+                self.strikes.remove(&request_id);
+                if self.suspect == Some(request_id) {
+                    self.suspect = None;
+                }
                 self.own_seqs.insert(seq);
                 connection.acks.push(request_id);
                 connection.retry_delay = FIRST_RETRY_DELAY;
@@ -695,6 +868,7 @@ impl Client {
                 seq,
                 update,
             } => {
+                connection.take_in_flight(|sent| matches!(sent, Sent::State));
                 connection.max_state_seq = connection.max_state_seq.max(seq);
                 let is_space = doc_id == SPACE_DOC;
                 let event = WorkerEvent::State {
@@ -715,11 +889,7 @@ impl Client {
                                 continue;
                             }
                             expected.insert(doc_id.clone());
-                            let request = Message::StateRequest {
-                                doc_id,
-                                state_vector,
-                            };
-                            if !send(socket, &request) {
+                            if !request_state(socket, connection, doc_id, state_vector) {
                                 return Some(Outcome::Disconnected);
                             }
                         }
@@ -747,8 +917,12 @@ impl Client {
                 ERROR_UNAUTHORIZED => Some(Outcome::Unauthorized),
                 ERROR_NOT_MEMBER => Some(Outcome::Fatal(NOT_SHARED)),
                 ERROR_NOT_FOUND => Some(Outcome::Fatal(NOT_FOUND)),
-                ERROR_TOO_LARGE => None,
                 ERROR_SERVER if message == RATE_LIMITED => {
+                    if let Some(Sent::Push(entry)) =
+                        connection.take_in_flight(|sent| matches!(sent, Sent::Push(_)))
+                    {
+                        connection.deferred.push(entry);
+                    }
                     let delay = jittered(connection.retry_delay);
                     connection.retry_delay = (connection.retry_delay * 2).min(LONGEST_BACKOFF);
                     connection.retry_at = Some(Instant::now() + delay);
@@ -757,6 +931,20 @@ impl Client {
                 ERROR_PROTOCOL if !connection.phase.is_welcomed() => {
                     Some(Outcome::Fatal(UPDATE_PLEC))
                 }
+                ERROR_TOO_LARGE | ERROR_PROTOCOL => match connection.in_flight.pop_front() {
+                    Some(Sent::Push(entry)) => {
+                        let reason = if code == ERROR_TOO_LARGE {
+                            TOO_LARGE
+                        } else {
+                            connection.rejected = true;
+                            INVALID
+                        };
+                        self.strike(Some(connection), entry, reason);
+                        None
+                    }
+                    Some(Sent::State) | None if code == ERROR_TOO_LARGE => None,
+                    Some(Sent::State) | None => Some(Outcome::Disconnected),
+                },
                 _ => Some(Outcome::Disconnected),
             },
             Message::Hello { .. } | Message::Push { .. } | Message::StateRequest { .. } => None,

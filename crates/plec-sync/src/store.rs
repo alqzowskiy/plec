@@ -17,6 +17,7 @@ const DOC_EXTENSION: &str = "bin";
 const DOC_INDEX_FILE: &str = "index.json";
 const LINK_FILE: &str = "link.json";
 const PENDING_FILE: &str = "pending.log";
+const QUARANTINE_FILE: &str = "quarantine.log";
 const CURSOR_FILE: &str = "cursor.json";
 const ATTACHMENTS_FILE: &str = "attachments.json";
 
@@ -310,6 +311,32 @@ impl SyncStore {
 
     pub fn acknowledge_all(&self, request_ids: &[u64]) -> Result<(), SyncError> {
         let mut shared = self.guard();
+        self.acknowledge_locked(&mut shared, request_ids)
+    }
+
+    pub fn quarantine(&self, entry: &PendingEntry) -> Result<(), SyncError> {
+        let mut shared = self.guard();
+        let (request_id, doc_id, update) = entry;
+        let path = self.root.join(QUARANTINE_FILE);
+        let mut file = OpenOptions::new().create(true).append(true).open(&path)?;
+        file.write_all(&encode_record(*request_id, doc_id, update))?;
+        file.sync_data()?;
+        self.acknowledge_locked(&mut shared, &[*request_id])
+    }
+
+    pub fn quarantined(&self) -> Result<Vec<PendingEntry>, SyncError> {
+        let bytes = read_optional(&self.root.join(QUARANTINE_FILE))?.unwrap_or_default();
+        Ok(live_entries(decode_records(&bytes).0)
+            .into_iter()
+            .map(|(entry, _)| entry)
+            .collect())
+    }
+
+    fn acknowledge_locked(
+        &self,
+        shared: &mut Shared,
+        request_ids: &[u64],
+    ) -> Result<(), SyncError> {
         let known: Vec<u64> = request_ids
             .iter()
             .copied()
@@ -330,7 +357,7 @@ impl SyncStore {
         if shared.log.live.is_empty()
             || (dead > COMPACT_AFTER_BYTES && dead > shared.log.live_bytes)
         {
-            self.compact_pending(&mut shared)?;
+            self.compact_pending(shared)?;
         }
         Ok(())
     }

@@ -45,6 +45,7 @@ pub trait SessionObserver: Send + Sync {
     fn status_changed(&self, status: SyncStatus);
     fn presence_changed(&self, members: Vec<Presence>);
     fn remote_objects_changed(&self, object_ids: Vec<String>);
+    fn problems_reported(&self, _problems: Vec<String>) {}
 }
 
 pub trait TokenProvider: Send + Sync {
@@ -445,7 +446,10 @@ impl Worker {
             }
             WorkerEvent::Stop => {}
         }
-        self.bridge.take_problems();
+        let problems = self.bridge.take_problems();
+        if !problems.is_empty() {
+            self.observer.problems_reported(problems);
+        }
     }
 
     fn report_changes(&mut self) {

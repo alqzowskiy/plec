@@ -61,6 +61,9 @@ struct Shared {
     blobs: HashMap<String, Vec<u8>>,
     uploads: u64,
     largest_update: usize,
+    rejected_updates: u64,
+    poisoned_docs: Vec<String>,
+    poison_closes: u64,
 }
 
 pub struct ServerState {
@@ -193,6 +196,22 @@ impl FakeServer {
 
     pub fn pushes(&self) -> u64 {
         self.state.lock().pushes
+    }
+
+    pub fn set_largest_update(&self, bytes: usize) {
+        self.state.lock().largest_update = bytes;
+    }
+
+    pub fn rejected_updates(&self) -> u64 {
+        self.state.lock().rejected_updates
+    }
+
+    pub fn close_on_push_to(&self, doc_id: &str) {
+        self.state.lock().poisoned_docs.push(doc_id.to_owned());
+    }
+
+    pub fn poison_closes(&self) -> u64 {
+        self.state.lock().poison_closes
     }
 
     pub fn stored_doc_ids(&self, space: &str) -> Vec<String> {
@@ -746,6 +765,18 @@ fn handle(
             if !is_valid_doc_id(&doc_id) {
                 return fail(socket, 6, "invalid doc id");
             }
+            let poisoned = {
+                let mut shared = state.lock();
+                let poisoned = shared.poisoned_docs.contains(&doc_id);
+                if poisoned {
+                    shared.poison_closes += 1;
+                }
+                poisoned
+            };
+            if poisoned {
+                close_with(socket, CloseCode::Size, "message too big");
+                return false;
+            }
             if update.len() > state.lock().largest_update {
                 return send(
                     socket,
@@ -756,6 +787,7 @@ fn handle(
                 );
             }
             if !is_valid_update(&update) {
+                state.lock().rejected_updates += 1;
                 return send(
                     socket,
                     &Message::Error {
