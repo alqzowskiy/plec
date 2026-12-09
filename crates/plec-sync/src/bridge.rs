@@ -352,10 +352,11 @@ impl Bridge {
                 self.dirty.remove(&doc_id);
                 continue;
             };
-            let saved = self.store.save_doc(&doc_id, &full_state(doc));
-            self.dirty.remove(&doc_id);
-            if let Err(error) = saved {
-                failure = Some(error);
+            match self.store.save_doc(&doc_id, &full_state(doc)) {
+                Ok(()) => {
+                    self.dirty.remove(&doc_id);
+                }
+                Err(error) => failure = Some(error),
             }
         }
         failure.map_or(Ok(()), Err)
@@ -479,7 +480,12 @@ impl Bridge {
         error: &SyncError,
         actor: &SyncActor,
     ) {
-        let _ = (doc_id, base, error, actor);
+        if let Some(base) = base {
+            self.stale.entry(doc_id.to_owned()).or_insert(base);
+        }
+        if !matches!(error, SyncError::Parse(_)) {
+            self.failed_renders.insert(doc_id.to_owned(), actor.clone());
+        }
     }
 
     fn content_hash(&self, relative: &str) -> String {

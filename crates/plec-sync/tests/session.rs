@@ -1002,3 +1002,55 @@ fn a_failed_gap_read_reconnects_from_the_saved_cursor_and_keeps_pending_changes(
     assert!(quarantined_ids(&bob).is_empty());
     settled(&server, &bob);
 }
+
+fn set_writable(folder: &Path, writable: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if writable { 0o755 } else { 0o555 };
+    fs::set_permissions(folder, fs::Permissions::from_mode(mode)).expect("permissions");
+}
+
+#[test]
+fn the_cursor_waits_while_documents_cannot_be_saved() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    settled(&server, &bob);
+    thread::sleep(Duration::from_millis(700));
+    let before = cursor(&bob);
+    let docs = bob.workspace.root().join(".plec/sync/docs");
+    set_writable(&docs, false);
+    ann.edit_body(&id, |body| {
+        format!("{body}Arrives while the disk is full.\n")
+    });
+    settled(&server, &ann);
+    thread::sleep(Duration::from_millis(1_500));
+    let held = cursor(&bob);
+    let written = bob
+        .body(&id)
+        .is_some_and(|body| body.contains("Arrives while the disk is full."));
+    set_writable(&docs, true);
+    assert_eq!(held, before, "the cursor moved past an unsaved update");
+    assert!(!written, "the file got ahead of its unsaved document");
+    let head = server.head_seq(SPACE);
+    assert!(
+        wait_until(CONVERGE, || bob.body(&id).is_some_and(
+            |body| body.contains("Arrives while the disk is full.")
+        )),
+        "the update was not written once the disk recovered"
+    );
+    assert!(wait_until(CONVERGE, || cursor(&bob) >= head));
+    let store = SyncStore::open(bob.workspace.root()).expect("store");
+    let state = store
+        .load_doc(&plec_sync::doc::object_doc_id(&id))
+        .expect("load")
+        .expect("saved");
+    let doc = plec_sync::doc::new_doc();
+    doc.transact_mut()
+        .apply_update(yrs::Update::decode_v1(&state).expect("decode"))
+        .expect("apply");
+    assert!(
+        plec_sync::doc::read_object(&doc)
+            .is_some_and(|object| object.body.contains("Arrives while the disk is full."))
+    );
+}

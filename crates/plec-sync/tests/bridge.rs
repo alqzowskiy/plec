@@ -668,3 +668,72 @@ fn a_crash_after_saving_but_before_writing_the_file_is_finished_on_restart() {
             .exists()
     );
 }
+
+fn set_writable(folder: &Path, writable: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if writable { 0o755 } else { 0o555 };
+    fs::set_permissions(folder, fs::Permissions::from_mode(mode)).expect("permissions");
+}
+
+#[test]
+fn a_failed_file_write_keeps_the_old_base_and_is_retried() {
+    let (mut first, mut second) = joined_pair();
+    let id = shared_note(&mut first, &mut second);
+    let path = second.detail(&id).path;
+    let folder = second.workspace.absolute_path("Ideas");
+    let first_actor = first.actor.clone();
+    set_writable(&folder, false);
+    let one = edit_and_pump(&mut first, &id, |body| {
+        body.replace("First paragraph", "First paragraph, remote edit one,")
+    });
+    let mut produced = second.receive(&one, &first_actor);
+    let two = edit_and_pump(&mut first, &id, |body| format!("{body}Remote edit two.\n"));
+    produced.extend(second.receive(&two, &first_actor));
+    let unchanged = second.read(&path);
+    set_writable(&folder, true);
+    assert!(
+        produced.is_empty(),
+        "the unwritten remote text came back as local deletions"
+    );
+    assert!(!unchanged.contains("remote edit one"));
+    assert!(!second.bridge.take_problems().is_empty());
+    produced.extend(second.bridge.retry_renders());
+    produced.extend(second.pump());
+    assert!(produced.is_empty());
+    assert_eq!(second.detail(&id).body, first.detail(&id).body);
+    assert!(second.read(&path).contains("Remote edit two."));
+}
+
+#[test]
+fn documents_that_fail_to_save_stay_unsaved_and_their_files_wait() {
+    let (mut first, mut second) = joined_pair();
+    let id = shared_note(&mut first, &mut second);
+    let path = second.detail(&id).path;
+    save(&mut second);
+    let docs = second.root().join(".plec/sync/docs");
+    let first_actor = first.actor.clone();
+    let remote = edit_and_pump(&mut first, &id, |body| {
+        format!("{body}Waits for the disk.\n")
+    });
+    set_writable(&docs, false);
+    for update in &remote {
+        second
+            .bridge
+            .receive_remote(&update.doc_id, &update.update, &first_actor)
+            .expect("receive");
+    }
+    let first_try = second.bridge.persist();
+    let second_try = second.bridge.save_dirty();
+    set_writable(&docs, true);
+    assert!(first_try.is_err());
+    assert!(second_try.is_err(), "a failed save forgot the document");
+    assert!(!second.read(&path).contains("Waits for the disk."));
+    second.bridge.persist().expect("persist");
+    let mut produced = second.bridge.render_received();
+    produced.extend(second.pump());
+    assert!(produced.is_empty());
+    assert!(second.read(&path).contains("Waits for the disk."));
+    restart(&mut second);
+    assert!(second.bridge.seed_from_files().expect("seed").is_empty());
+    assert_eq!(second.detail(&id).body, first.detail(&id).body);
+}
