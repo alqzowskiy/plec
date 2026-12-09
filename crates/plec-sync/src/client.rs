@@ -78,6 +78,30 @@ enum Outcome {
     Fatal(&'static str),
 }
 
+#[derive(Default)]
+struct OwnPushes {
+    seqs: HashSet<u64>,
+}
+
+impl OwnPushes {
+    fn acknowledged(&mut self, seq: u64) {
+        self.seqs.insert(seq);
+    }
+
+    fn is_own(&self, seq: u64) -> bool {
+        self.seqs.contains(&seq)
+    }
+
+    fn passed(&mut self, cursor: u64) {
+        self.seqs.retain(|seq| *seq > cursor);
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.seqs.len()
+    }
+}
+
 enum Sent {
     Push(PendingEntry),
     State,
@@ -134,7 +158,7 @@ pub(crate) struct ClientContext {
 struct Client {
     context: ClientContext,
     others: BTreeMap<String, (Presence, Instant)>,
-    own_seqs: HashSet<u64>,
+    own: OwnPushes,
     backoff: Duration,
     refreshed: bool,
     strikes: HashMap<u64, u32>,
@@ -376,7 +400,7 @@ pub(crate) fn run(context: ClientContext) {
     let mut client = Client {
         context,
         others: BTreeMap::new(),
-        own_seqs: HashSet::new(),
+        own: OwnPushes::default(),
         backoff: FIRST_BACKOFF,
         refreshed: false,
         strikes: HashMap::new(),
@@ -395,6 +419,7 @@ impl Client {
                     Ok(mut socket) => {
                         let mut connection =
                             Connection::new(self.context.store.last_seq().unwrap_or(0));
+                        self.own.passed(connection.last_seq);
                         let outcome = self.serve(&mut socket, &mut connection);
                         self.flush_acks(&mut connection);
                         self.judge_close(&connection);
@@ -795,7 +820,7 @@ impl Client {
                 doc_id: update.doc_id,
                 update: update.update,
             }
-        } else if self.own_seqs.contains(&update.seq) {
+        } else if self.own.is_own(update.seq) {
             WorkerEvent::Skip(update.seq)
         } else {
             WorkerEvent::Remote {
@@ -856,6 +881,7 @@ impl Client {
                         return Some(Outcome::Stopped);
                     }
                 }
+                self.own.passed(connection.max_seen);
                 if let Phase::Streaming { head_seq } = connection.phase
                     && connection.max_seen >= head_seq
                 {
@@ -871,7 +897,7 @@ impl Client {
                 if self.suspect == Some(request_id) {
                     self.suspect = None;
                 }
-                self.own_seqs.insert(seq);
+                self.own.acknowledged(seq);
                 connection.acks.push(request_id);
                 connection.retry_delay = FIRST_RETRY_DELAY;
                 self.context
@@ -965,5 +991,27 @@ impl Client {
             },
             Message::Hello { .. } | Message::Push { .. } | Message::StateRequest { .. } => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OwnPushes;
+
+    #[test]
+    fn own_pushes_at_or_below_the_cursor_are_forgotten() {
+        let mut own = OwnPushes::default();
+        for seq in 1..=10_000u64 {
+            own.acknowledged(seq * 2);
+            own.passed(seq * 2 - 1);
+            assert!(own.len() <= 1, "{} kept at seq {seq}", own.len());
+        }
+        own.acknowledged(30_000);
+        own.acknowledged(30_002);
+        assert!(own.is_own(30_000));
+        own.passed(30_000);
+        assert!(!own.is_own(30_000));
+        assert!(own.is_own(30_002));
+        assert_eq!(own.len(), 1);
     }
 }
