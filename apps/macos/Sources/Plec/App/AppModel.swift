@@ -37,7 +37,13 @@ final class AppModel {
     private(set) var listSearchFocusToken = 0
 
     var selection: SidebarSelection? = .home
-    var selectedObjectID: String?
+    var selectedObjectID: String? {
+        didSet {
+            if oldValue != selectedObjectID {
+                sync.setViewing(selectedObjectID)
+            }
+        }
+    }
     var isQuickOpenPresented = false
     var isArxivImportPresented = false
     var isOnboardingPresented = false
@@ -50,16 +56,22 @@ final class AppModel {
 
     let account: AccountModel
     let teamSpaces: TeamSpacesModel
+    let sync: SyncSessionModel
 
     private var changeTask: Task<Void, Never>?
 
-    init(account: AccountModel = .live(), teamSpaces: TeamSpacesModel? = nil) {
+    init(account: AccountModel = .live(), teamSpaces: TeamSpacesModel? = nil, sync: SyncSessionModel? = nil) {
+        let teamSpaces = teamSpaces ?? .live(account: account)
         self.account = account
-        self.teamSpaces = teamSpaces ?? .live(account: account)
+        self.teamSpaces = teamSpaces
+        self.sync = sync ?? SyncSessionModel(account: account, teamSpaces: teamSpaces)
         account.signInChanged = { [weak self] signedIn in
             Task {
                 await self?.accountChanged(signedIn: signedIn)
             }
+        }
+        self.sync.remoteObjectsChanged = { [weak self] ids in
+            self?.changedObjectIDs = Set(ids)
         }
     }
 
@@ -80,6 +92,7 @@ final class AppModel {
 
     private func showFirstSpaceScreen() {
         changeTask?.cancel()
+        sync.close()
         if let previous = client?.workspace {
             previous.stopWatching()
             previous.unsubscribeAll()
@@ -165,6 +178,7 @@ final class AppModel {
     func openVault(at path: String, seedsStarterData: Bool = false) async {
         phase = .loading
         changeTask?.cancel()
+        sync.close()
         if let previous = client?.workspace {
             previous.stopWatching()
             previous.unsubscribeAll()
@@ -188,6 +202,7 @@ final class AppModel {
             refreshSpaces()
             await refreshSidebar()
             phase = .ready
+            await sync.open(workspace: workspace, path: vaultPath)
             if account.isSignedIn {
                 Task {
                     await refreshTeamSpaces()
@@ -231,6 +246,9 @@ final class AppModel {
         }
         let shared = await teamSpaces.share(workspace: client.workspace, team: team, name: currentSpaceName)
         spaceLink = syncLink(spacePath: vaultPath)
+        if spaceLink != nil {
+            await sync.open(workspace: client.workspace, path: vaultPath)
+        }
         return shared != nil
     }
 
@@ -255,6 +273,9 @@ final class AppModel {
     }
 
     private func accountChanged(signedIn: Bool) async {
+        if let client {
+            await sync.open(workspace: client.workspace, path: vaultPath)
+        }
         if signedIn {
             await refreshTeamSpaces()
         } else {

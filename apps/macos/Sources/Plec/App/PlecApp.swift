@@ -13,6 +13,15 @@ struct PlecApp: App {
         let model = AppModel()
         _model = State(initialValue: model)
         CaptureController.shared.attach(model: model)
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                model.sync.stopNow()
+            }
+        }
         OpenEditors.shared.failureHandler = { [weak model] message in
             model?.alertMessage = message
         }

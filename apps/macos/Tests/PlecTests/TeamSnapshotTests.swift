@@ -197,4 +197,79 @@ struct TeamSnapshotTests {
         )
         #expect(OffscreenSnapshot.distinctColors(in: receiving) > 8)
     }
+
+    private var teamAvatars: [PresenceAvatar] {
+        [
+            PresenceAvatar(id: "user_bob", name: "Bob Babbage", colorHex: MemberColor.hex(for: "user_bob"), isOnline: true),
+            PresenceAvatar(id: "user_eve", name: "Eve Noether", colorHex: MemberColor.hex(for: "user_eve"), isOnline: true),
+            PresenceAvatar(id: "user_cy", name: "Cy Hopper", colorHex: MemberColor.hex(for: "user_cy"), isOnline: false),
+            PresenceAvatar(id: "user_dan", name: "Dan Turing", colorHex: MemberColor.hex(for: "user_dan"), isOnline: false),
+            PresenceAvatar(id: "user_fay", name: "Fay Shannon", colorHex: MemberColor.hex(for: "user_fay"), isOnline: false),
+        ]
+    }
+
+    private func header(status: SyncDisplayStatus, avatars: [PresenceAvatar], overflow: Int) -> some View {
+        HStack(spacing: 14) {
+            Text(verbatim: "Thesis")
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(Palette.textPrimary)
+            PresenceBarContent(
+                avatars: avatars,
+                overflow: overflow,
+                status: status,
+                problems: [],
+                onInvite: {},
+                onSignIn: {}
+            )
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 24)
+    }
+
+    @Test
+    func presenceBarRendersAvatarsAndTheStatusDot() throws {
+        let synced = try #require(
+            OffscreenSnapshot.write(
+                header(status: .synced, avatars: teamAvatars, overflow: 2),
+                size: CGSize(width: 620, height: 80),
+                named: "presence-bar-synced"
+            )
+        )
+        #expect(OffscreenSnapshot.distinctColors(in: synced) > 8)
+        OffscreenSnapshot.write(
+            header(status: .syncing(3), avatars: Array(teamAvatars.prefix(2)), overflow: 0),
+            size: CGSize(width: 620, height: 80),
+            named: "presence-bar-syncing"
+        )
+        OffscreenSnapshot.write(
+            header(status: .offline, avatars: [], overflow: 0),
+            size: CGSize(width: 620, height: 80),
+            named: "presence-bar-offline"
+        )
+    }
+
+    @Test
+    func statusPopoverRendersEveryState() throws {
+        let states: [(String, SyncDisplayStatus, [String])] = [
+            ("synced", .synced, []),
+            ("syncing", .syncing(3), []),
+            ("connecting", .connecting, []),
+            ("offline", .offline, []),
+            ("signed-out", .signedOut, []),
+            ("sign-in-again", .error(SyncDisplayStatus.signInAgainMessage), []),
+            ("not-shared", .error(SyncDisplayStatus.notSharedMessage), ["Ideas/Draft.md could not be read: the front matter is not valid YAML"]),
+        ]
+        for (name, status, problems) in states {
+            let image = try #require(
+                OffscreenSnapshot.write(
+                    SyncStatusDetails(status: status, problems: problems, onSignIn: {})
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .background(Palette.raised),
+                    size: CGSize(width: 290, height: status.needsSignIn ? 168 : problems.isEmpty ? 140 : 210),
+                    named: "status-popover-\(name)"
+                )
+            )
+            #expect(OffscreenSnapshot.distinctColors(in: image) > 4)
+        }
+    }
 }

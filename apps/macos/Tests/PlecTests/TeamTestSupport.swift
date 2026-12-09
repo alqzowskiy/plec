@@ -287,3 +287,104 @@ nonisolated final class ProgressBox: @unchecked Sendable {
         lock.withLock { received.append(progress) }
     }
 }
+
+nonisolated final class FakeSyncSession: SyncSessionProtocol, @unchecked Sendable {
+    private let lock = NSLock()
+    private var viewed: [String?] = []
+    private var stopped = false
+    private let onStop: @Sendable () -> Void
+
+    init(onStop: @escaping @Sendable () -> Void) {
+        self.onStop = onStop
+    }
+
+    var viewing: [String?] {
+        lock.withLock { viewed }
+    }
+
+    func setViewing(objectId: String?) {
+        lock.withLock { viewed.append(objectId) }
+    }
+
+    func status() -> SyncState {
+        .connecting
+    }
+
+    func stop() {
+        let first = lock.withLock {
+            guard !stopped else {
+                return false
+            }
+            stopped = true
+            return true
+        }
+        if first {
+            onStop()
+        }
+    }
+}
+
+nonisolated final class FakeSessionStarter: @unchecked Sendable {
+    struct Start {
+        let clientID: String
+        let user: PresenceRecord
+    }
+
+    private let lock = NSLock()
+    private var events: [String] = []
+    private var starts: [Start] = []
+    private var observers: [any SyncObserver] = []
+    private var sessions: [FakeSyncSession] = []
+    private var failure: SyncFailure?
+    private var stopDelay: TimeInterval = 0
+
+    var log: [String] {
+        lock.withLock { events }
+    }
+
+    var lastStart: Start? {
+        lock.withLock { starts.last }
+    }
+
+    var lastObserver: (any SyncObserver)? {
+        lock.withLock { observers.last }
+    }
+
+    var lastSession: FakeSyncSession? {
+        lock.withLock { sessions.last }
+    }
+
+    func fail(with failure: SyncFailure) {
+        lock.withLock { self.failure = failure }
+    }
+
+    func slowStop(by seconds: TimeInterval) {
+        lock.withLock { stopDelay = seconds }
+    }
+
+    func start(
+        workspace: Workspace,
+        clientID: String,
+        user: PresenceRecord,
+        tokens: any SyncTokens,
+        observer: any SyncObserver
+    ) throws -> any SyncSessionProtocol {
+        if let failure = lock.withLock({ failure }) {
+            throw failure
+        }
+        let delay = lock.withLock { stopDelay }
+        let session = FakeSyncSession { [weak self] in
+            if delay > 0 {
+                Thread.sleep(forTimeInterval: delay)
+            }
+            self?.lock.withLock { self?.events.append("stop") }
+        }
+        lock.withLock {
+            events.append("start")
+            starts.append(Start(clientID: clientID, user: user))
+            observers.append(observer)
+            sessions.append(session)
+        }
+        return session
+    }
+}

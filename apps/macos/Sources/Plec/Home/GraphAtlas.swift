@@ -64,8 +64,9 @@ struct GraphAtlas: View {
             TimelineView(.animation(minimumInterval: 1 / 30, paused: isPaused)) { timeline in
                 let placement = advance(to: timeline.date, in: proxy.size)
                 let time = reducesMotion || isPaused ? 0 : timeline.date.timeIntervalSinceReferenceDate
+                let pulse = model.sync.pulse
                 Canvas { context, _ in
-                    draw(in: &context, placement: placement, time: time)
+                    draw(in: &context, placement: placement, time: time, pulse: pulse, date: timeline.date)
                 }
                 .contentShape(Rectangle())
                 .gesture(
@@ -281,7 +282,13 @@ struct GraphAtlas: View {
         )
     }
 
-    private func draw(in context: inout GraphicsContext, placement: Placement, time: TimeInterval) {
+    private func draw(
+        in context: inout GraphicsContext,
+        placement: Placement,
+        time: TimeInterval,
+        pulse: GraphPulse?,
+        date: Date
+    ) {
         guard positions.count == scene.nodes.count, !positions.isEmpty else {
             return
         }
@@ -349,6 +356,20 @@ struct GraphAtlas: View {
                 )
             )
             context.fill(circle, with: .color(tint.opacity(presence)))
+            if let pulse, pulse.ids.contains(scene.nodes[index].id),
+                let progress = pulse.progress(at: date, reduceMotion: reducesMotion)
+            {
+                let ringRadius = radius + 3 + CGFloat(progress) * 18
+                let ring = Path(
+                    ellipseIn: CGRect(
+                        x: center.x - ringRadius,
+                        y: center.y - ringRadius,
+                        width: ringRadius * 2,
+                        height: ringRadius * 2
+                    )
+                )
+                context.stroke(ring, with: .color(tint.opacity((1 - progress) * 0.85)), lineWidth: 1.5)
+            }
         }
 
         guard isExploring else {

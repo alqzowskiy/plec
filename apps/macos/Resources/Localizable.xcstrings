@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ is online": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ в сети"
+          }
+        }
+      }
+    },
     "%@ · Members: %lld": {
       "localizations": {
         "ru": {
@@ -491,6 +501,16 @@
         }
       }
     },
+    "Connecting": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключение"
+          }
+        }
+      }
+    },
     "Connect…": {
       "localizations": {
         "ru": {
@@ -871,6 +891,16 @@
         }
       }
     },
+    "Everything in this space matches what your team sees.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё в этом пространстве совпадает с тем, что видит команда."
+          }
+        }
+      }
+    },
     "Export": {
       "localizations": {
         "ru": {
@@ -1207,6 +1237,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Установлена"
+          }
+        }
+      }
+    },
+    "Invite…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пригласить…"
           }
         }
       }
@@ -1751,6 +1791,26 @@
         }
       }
     },
+    "Not synced yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока не синхронизировано"
+          }
+        }
+      }
+    },
+    "Not syncing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не синхронизируется"
+          }
+        }
+      }
+    },
     "Nothing here": {
       "localizations": {
         "ru": {
@@ -1837,6 +1897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Объектов: %lld, досок: %lld"
+          }
+        }
+      }
+    },
+    "Offline": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет связи"
           }
         }
       }
@@ -2071,6 +2141,16 @@
         }
       }
     },
+    "Plec cannot reach the sync server right now. Your changes are kept on this Mac and will sync when it is back online.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас Plec не может связаться с сервером синхронизации. Изменения сохраняются на этом Mac и синхронизируются, когда связь появится."
+          }
+        }
+      }
+    },
     "Plec cannot reach the sync server. Check your connection and try again.": {
       "localizations": {
         "ru": {
@@ -2117,6 +2197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "В Plec нет встроенного AI. После подключения агент сможет читать и редактировать ваши пространства через встроенный MCP-сервер. Агент начинает в пространстве, которое открыто здесь, называет пространство в каждом ответе и переключается на другое по вашей просьбе. Plec покажет точное изменение в файле настроек агента и сначала сохранит резервную копию. После подключения перезапустите агента. Для любого другого MCP-клиента скопируйте конфигурацию и вставьте её в его настройки."
+          }
+        }
+      }
+    },
+    "Plec is connecting to the sync server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plec подключается к серверу синхронизации."
           }
         }
       }
@@ -2761,6 +2851,46 @@
         }
       }
     },
+    "Sync stopped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизация остановлена"
+          }
+        }
+      }
+    },
+    "Synced": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизировано"
+          }
+        }
+      }
+    },
+    "Syncing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизация"
+          }
+        }
+      }
+    },
+    "Syncing changes: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизация изменений: %lld"
+          }
+        }
+      }
+    },
     "Tags": {
       "localizations": {
         "ru": {
@@ -3017,6 +3147,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Эту ссылку для входа открыл не Plec. Попробуйте войти ещё раз."
+          }
+        }
+      }
+    },
+    "This space is no longer shared with your account.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это пространство больше не доступно вашему аккаунту."
+          }
+        }
+      }
+    },
+    "This space is shared with a team. Sign in to keep it in sync.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этим пространством поделились с командой. Войдите, чтобы оно синхронизировалось."
+          }
+        }
+      }
+    },
+    "This space was not found on the sync server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это пространство не найдено на сервере синхронизации."
+          }
+        }
+      }
+    },
+    "This version of Plec is too old to sync. Update Plec to keep syncing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта версия Plec слишком старая для синхронизации. Обновите Plec, чтобы синхронизация продолжилась."
           }
         }
       }
@@ -3411,6 +3581,16 @@
         }
       }
     },
+    "Your files stay on this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши файлы остаются на этом Mac."
+          }
+        }
+      }
+    },
     "Your knowledge base is a folder of plain Markdown and JSON Canvas files. You can keep it in iCloud Drive, Dropbox or a git repository, and open it in Obsidian.": {
       "localizations": {
         "ru": {
@@ -3427,6 +3607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Последние изменения доски ещё не сохранены"
+          }
+        }
+      }
+    },
+    "Your latest changes are on their way to the team. You can keep working.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последние изменения отправляются команде. Можно продолжать работу."
           }
         }
       }

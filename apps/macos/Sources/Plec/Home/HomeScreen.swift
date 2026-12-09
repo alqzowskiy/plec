@@ -6,10 +6,13 @@ struct HomeHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(model.currentSpaceName)
-                .font(.system(size: 24, weight: .bold))
-                .foregroundStyle(Palette.textPrimary)
-                .help(model.vaultPath)
+            HStack(spacing: 14) {
+                Text(model.currentSpaceName)
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(Palette.textPrimary)
+                    .help(model.vaultPath)
+                PresenceBar()
+            }
             HStack(spacing: 6) {
                 ForEach(ObjectType.displayOrder, id: \.self) { type in
                     Button {

@@ -85,6 +85,10 @@ struct SpaceSwitcher: View {
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                if let status = model.sync.status {
+                    SyncStatusDot(tone: status.tone, size: 6)
+                        .help(status.title)
+                }
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(Palette.textTertiary)
