@@ -547,9 +547,7 @@ fn documents_survive_a_restart_of_the_bridge() {
     let id = shared_note(&mut first, &mut second);
     for space in [&mut first, &mut second] {
         let store = SyncStore::open(space.workspace.root()).expect("store");
-        for (doc_id, state) in space.bridge.dirty_docs() {
-            store.save_doc(&doc_id, &state).expect("save");
-        }
+        space.bridge.save_dirty().expect("save");
         let reopened = Bridge::new(space.workspace.clone(), store).expect("reopen");
         space.bridge = reopened;
     }
@@ -559,4 +557,114 @@ fn documents_survive_a_restart_of_the_bridge() {
     let from_second = second.pump();
     settle(&mut second, &mut first, from_second);
     assert_eq!(first.detail(&id).body, "Rewritten after restart.\n");
+}
+
+fn save(space: &mut Space) {
+    space.bridge.save_dirty().expect("save");
+}
+
+fn reopen(space: &mut Space) {
+    let store = SyncStore::open(space.workspace.root()).expect("store");
+    space.bridge = Bridge::new(space.workspace.clone(), store).expect("reopen");
+}
+
+fn restart(space: &mut Space) {
+    reopen(space);
+    let actor = space.actor.clone();
+    assert!(space.bridge.recover(&actor).is_empty());
+}
+
+fn edit_and_pump(space: &mut Space, id: &str, edit: impl Fn(&str) -> String) -> Vec<LocalUpdate> {
+    let body = space.detail(id).body;
+    patch_body(space, id, edit(&body));
+    space.pump()
+}
+
+#[test]
+fn a_crash_right_after_remote_edits_does_not_duplicate_text() {
+    let (mut first, mut second) = joined_pair();
+    let id = shared_note(&mut first, &mut second);
+    let path = second.detail(&id).path;
+    save(&mut second);
+    reopen(&mut second);
+    second.pump();
+    let mut remote = edit_and_pump(&mut first, &id, |body| {
+        body.replace("Second paragraph", "Second paragraph, first remote edit,")
+    });
+    remote.extend(edit_and_pump(&mut first, &id, |body| {
+        format!("{body}A paragraph added remotely.\n")
+    }));
+    let first_actor = first.actor.clone();
+    for update in &remote {
+        second
+            .bridge
+            .apply_remote(&update.doc_id, &update.update, &first_actor)
+            .expect("apply");
+    }
+    second.pump();
+    let written = second.read(&path);
+    assert!(written.contains("A paragraph added remotely."));
+    reopen(&mut second);
+    let mut produced = Vec::new();
+    for update in &remote {
+        produced.extend(
+            second
+                .bridge
+                .apply_remote(&update.doc_id, &update.update, &first_actor)
+                .expect("replay"),
+        );
+    }
+    produced.extend(second.pump());
+    produced.extend(second.bridge.seed_from_files().expect("seed"));
+    assert!(produced.is_empty(), "remote text came back as local edits");
+    assert_eq!(second.read(&path), written);
+    assert_eq!(second.detail(&id).body, first.detail(&id).body);
+}
+
+#[test]
+fn a_crash_after_saving_but_before_writing_the_file_is_finished_on_restart() {
+    let (mut first, mut second) = joined_pair();
+    let id = shared_note(&mut first, &mut second);
+    let path = second.detail(&id).path;
+    save(&mut second);
+    restart(&mut second);
+    second.pump();
+    let remote = edit_and_pump(&mut first, &id, |body| {
+        format!("{body}Saved but not yet written.\n")
+    });
+    let first_actor = first.actor.clone();
+    for update in &remote {
+        second
+            .bridge
+            .receive_remote(&update.doc_id, &update.update, &first_actor)
+            .expect("receive");
+    }
+    second.bridge.persist().expect("persist");
+    assert!(!second.read(&path).contains("Saved but not yet written."));
+    reopen(&mut second);
+    let mut produced = second.bridge.recover(&first_actor);
+    assert!(second.read(&path).contains("Saved but not yet written."));
+    produced.extend(second.pump());
+    for update in &remote {
+        produced.extend(
+            second
+                .bridge
+                .apply_remote(&update.doc_id, &update.update, &first_actor)
+                .expect("replay"),
+        );
+    }
+    produced.extend(second.pump());
+    produced.extend(second.bridge.seed_from_files().expect("seed"));
+    assert!(
+        produced.is_empty(),
+        "the unwritten remote text was reverted or doubled"
+    );
+    assert_eq!(second.detail(&id).body, first.detail(&id).body);
+    assert!(
+        !second
+            .workspace
+            .root()
+            .join(".plec/sync/unwritten.json")
+            .exists()
+    );
 }

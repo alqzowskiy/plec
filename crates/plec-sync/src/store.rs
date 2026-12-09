@@ -20,6 +20,7 @@ const PENDING_FILE: &str = "pending.log";
 const QUARANTINE_FILE: &str = "quarantine.log";
 const CURSOR_FILE: &str = "cursor.json";
 const ATTACHMENTS_FILE: &str = "attachments.json";
+const UNWRITTEN_FILE: &str = "unwritten.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Link {
@@ -407,6 +408,23 @@ impl SyncStore {
     pub fn set_last_seq(&self, seq: u64) -> Result<(), SyncError> {
         let _guard = self.guard();
         write_json(&self.root.join(CURSOR_FILE), &Cursor { last_seq: seq })
+    }
+
+    pub fn unwritten(&self) -> Result<BTreeMap<String, String>, SyncError> {
+        Ok(read_json(&self.root.join(UNWRITTEN_FILE))?.unwrap_or_default())
+    }
+
+    pub fn set_unwritten(&self, files: &BTreeMap<String, String>) -> Result<(), SyncError> {
+        let _guard = self.guard();
+        let path = self.root.join(UNWRITTEN_FILE);
+        if files.is_empty() {
+            return match fs::remove_file(path) {
+                Ok(()) => Ok(()),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(error) => Err(error.into()),
+            };
+        }
+        write_json(&path, files)
     }
 
     pub fn attachment_hashes(&self) -> Result<BTreeMap<String, String>, SyncError> {

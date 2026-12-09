@@ -22,6 +22,7 @@ const TRANSFER_RETRY_DELAY: Duration = Duration::from_secs(30);
 const UNKNOWN_MEMBER: &str = "Team member";
 const TEAM_NAME: &str = "Team";
 const TEAM_SESSION: &str = "sync:team";
+const LARGEST_REMOTE_BATCH: usize = 256;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SyncStatus {
@@ -281,16 +282,41 @@ struct Worker {
 
 impl Worker {
     fn run(mut self) {
+        let recovered = self.bridge.recover(&Self::team_actor());
+        self.push(recovered);
+        self.report_changes();
+        self.report_problems();
         let mut next_save = Instant::now() + SAVE_INTERVAL;
         let mut next_scan = Instant::now() + ATTACHMENT_SCAN_INTERVAL;
+        let mut waiting: Option<WorkerEvent> = None;
         loop {
-            let timeout = next_save
-                .min(next_scan)
-                .saturating_duration_since(Instant::now());
-            match self.events.recv_timeout(timeout) {
+            let event = match waiting.take() {
+                Some(event) => Ok(event),
+                None => {
+                    let timeout = next_save
+                        .min(next_scan)
+                        .saturating_duration_since(Instant::now());
+                    self.events.recv_timeout(timeout)
+                }
+            };
+            match event {
                 Ok(WorkerEvent::Stop) | Err(RecvTimeoutError::Disconnected) => {
                     self.save();
                     return;
+                }
+                Ok(event) if is_remote(&event) => {
+                    let mut batch = vec![event];
+                    while batch.len() < LARGEST_REMOTE_BATCH {
+                        match self.events.try_recv() {
+                            Ok(next) if is_remote(&next) => batch.push(next),
+                            Ok(next) => {
+                                waiting = Some(next);
+                                break;
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                    self.receive(batch);
                 }
                 Ok(event) => self.handle(event),
                 Err(RecvTimeoutError::Timeout) => {}
@@ -370,34 +396,9 @@ impl Worker {
                 self.bridge.take_changed_objects();
                 self.check_attachments(true);
             }
-            WorkerEvent::Remote { update, advance } => {
-                let actor = self.actor_for(&update.author_user_id);
-                if let Ok(updates) =
-                    self.bridge
-                        .apply_remote(&update.doc_id, &update.update, &actor)
-                {
-                    self.push(updates);
-                }
-                self.report_changes();
-                if advance {
-                    self.applied_seq = self.applied_seq.max(update.seq);
-                }
-                if update.doc_id == crate::doc::SPACE_DOC {
-                    self.check_attachments(false);
-                }
-            }
-            WorkerEvent::Skip(seq) => {
-                self.applied_seq = self.applied_seq.max(seq);
-            }
-            WorkerEvent::State { doc_id, update } => {
-                if let Ok(updates) = self
-                    .bridge
-                    .apply_remote(&doc_id, &update, &Self::team_actor())
-                {
-                    self.push(updates);
-                }
-                self.report_changes();
-            }
+            event @ (WorkerEvent::Remote { .. }
+            | WorkerEvent::Skip(_)
+            | WorkerEvent::State { .. }) => self.receive(vec![event]),
             WorkerEvent::CaughtUp(seq) => {
                 if let Some(seq) = seq {
                     self.applied_seq = seq;
@@ -446,6 +447,43 @@ impl Worker {
             }
             WorkerEvent::Stop => {}
         }
+        self.report_problems();
+    }
+
+    fn receive(&mut self, batch: Vec<WorkerEvent>) {
+        let mut space_changed = false;
+        for event in batch {
+            match event {
+                WorkerEvent::Remote { update, advance } => {
+                    let actor = self.actor_for(&update.author_user_id);
+                    let _ = self
+                        .bridge
+                        .receive_remote(&update.doc_id, &update.update, &actor);
+                    if advance {
+                        self.applied_seq = self.applied_seq.max(update.seq);
+                    }
+                    space_changed |= update.doc_id == crate::doc::SPACE_DOC;
+                }
+                WorkerEvent::Skip(seq) => {
+                    self.applied_seq = self.applied_seq.max(seq);
+                }
+                WorkerEvent::State { doc_id, update } => {
+                    let _ = self
+                        .bridge
+                        .receive_remote(&doc_id, &update, &Self::team_actor());
+                    space_changed |= doc_id == crate::doc::SPACE_DOC;
+                }
+                _ => {}
+            }
+        }
+        self.save();
+        if space_changed {
+            self.check_attachments(false);
+        }
+        self.report_problems();
+    }
+
+    fn report_problems(&mut self) {
         let problems = self.bridge.take_problems();
         if !problems.is_empty() {
             self.observer.problems_reported(problems);
@@ -477,13 +515,30 @@ impl Worker {
     }
 
     fn save(&mut self) {
-        for (doc_id, state) in self.bridge.dirty_docs() {
-            let _ = self.store.save_doc(&doc_id, &state);
+        let persisted = if self.bridge.has_plans() {
+            self.bridge.persist()
+        } else {
+            self.bridge.save_dirty()
+        };
+        if persisted.is_err() {
+            return;
         }
         if self.applied_seq != self.saved_seq && self.store.set_last_seq(self.applied_seq).is_ok() {
             self.saved_seq = self.applied_seq;
         }
+        let mut updates = self.bridge.render_received();
+        updates.extend(self.bridge.retry_renders());
+        self.push(updates);
+        self.report_changes();
+        let _ = self.bridge.flush_unwritten();
     }
+}
+
+fn is_remote(event: &WorkerEvent) -> bool {
+    matches!(
+        event,
+        WorkerEvent::Remote { .. } | WorkerEvent::Skip(_) | WorkerEvent::State { .. }
+    )
 }
 
 fn split_pending(

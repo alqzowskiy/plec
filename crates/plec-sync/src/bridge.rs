@@ -35,6 +35,27 @@ pub struct LocalUpdate {
     pub update: Vec<u8>,
 }
 
+struct Plan {
+    actor: SyncActor,
+    kind: PlanKind,
+}
+
+enum PlanKind {
+    Space {
+        objects: HashMap<String, SpaceEntry>,
+        boards: HashMap<String, SpaceEntry>,
+    },
+    Object {
+        base: Vec<u8>,
+        rendered: Option<String>,
+    },
+    Board {
+        id: String,
+        base: Vec<u8>,
+        rendered: Option<String>,
+    },
+}
+
 pub struct Bridge {
     workspace: Arc<Workspace>,
     store: SyncStore,
@@ -42,6 +63,10 @@ pub struct Bridge {
     echo: HashMap<String, String>,
     dirty: HashSet<String>,
     stale: HashMap<String, Vec<u8>>,
+    plans: Vec<(String, Plan)>,
+    unwritten: BTreeMap<String, String>,
+    unwritten_changed: bool,
+    failed_renders: HashMap<String, SyncActor>,
     local_actor: SyncActor,
     attachment_hashes: BTreeMap<String, String>,
     hash_cache: Mutex<HashMap<String, (FileStamp, String)>>,
@@ -156,6 +181,7 @@ impl Bridge {
             let _ = apply_bytes(doc, &state);
         }
         let attachment_hashes = store.attachment_hashes().unwrap_or_default();
+        let unwritten = store.unwritten().unwrap_or_default();
         Ok(Self {
             workspace,
             store,
@@ -163,6 +189,10 @@ impl Bridge {
             echo: HashMap::new(),
             dirty,
             stale: HashMap::new(),
+            plans: Vec::new(),
+            unwritten,
+            unwritten_changed: false,
+            failed_renders: HashMap::new(),
             local_actor: SyncActor {
                 name: LOCAL_ACTOR_NAME.to_owned(),
                 session: LOCAL_ACTOR_SESSION.to_owned(),
@@ -241,14 +271,267 @@ impl Bridge {
         update: &[u8],
         actor: &SyncActor,
     ) -> Result<Vec<LocalUpdate>, SyncError> {
-        match parse_doc_id(doc_id) {
-            Some(DocKind::Space) => self.apply_space(update, actor),
-            Some(DocKind::Object(key)) => {
-                let id = self.object_id_for_key(&key);
-                self.apply_object(&id, update, actor)
+        self.receive_remote(doc_id, update, actor)?;
+        self.persist()?;
+        let updates = self.render_received();
+        let _ = self.flush_unwritten();
+        Ok(updates)
+    }
+
+    pub fn receive_remote(
+        &mut self,
+        doc_id: &str,
+        update: &[u8],
+        actor: &SyncActor,
+    ) -> Result<(), SyncError> {
+        let kind = parse_doc_id(doc_id)
+            .ok_or_else(|| SyncError::Document(format!("unknown document '{doc_id}'")))?;
+        let doc_id = canonical_doc_id(doc_id);
+        let doc = self.doc(&doc_id);
+        match self.plans.iter_mut().find(|(known, _)| *known == doc_id) {
+            Some((_, plan)) => plan.actor = actor.clone(),
+            None => {
+                let kind = match kind {
+                    DocKind::Space => PlanKind::Space {
+                        objects: object_entries(&doc).into_iter().collect(),
+                        boards: board_entries(&doc).into_iter().collect(),
+                    },
+                    DocKind::Object(_) => PlanKind::Object {
+                        base: full_state(&doc),
+                        rendered: rendered_object(&doc),
+                    },
+                    DocKind::Board(id) => PlanKind::Board {
+                        id,
+                        base: full_state(&doc),
+                        rendered: rendered_board(&doc),
+                    },
+                };
+                let plan = Plan {
+                    actor: actor.clone(),
+                    kind,
+                };
+                self.plans.push((doc_id.clone(), plan));
             }
-            Some(DocKind::Board(id)) => self.apply_board(&id, update, actor),
-            None => Err(SyncError::Document(format!("unknown document '{doc_id}'"))),
+        }
+        apply_bytes(&doc, update)?;
+        self.dirty.insert(doc_id);
+        Ok(())
+    }
+
+    pub fn has_plans(&self) -> bool {
+        !self.plans.is_empty()
+    }
+
+    pub fn persist(&mut self) -> Result<(), SyncError> {
+        let mut marks = Vec::new();
+        for (doc_id, plan) in &self.plans {
+            if self.unwritten.contains_key(doc_id) {
+                continue;
+            }
+            let path = match &plan.kind {
+                PlanKind::Space { .. } => None,
+                PlanKind::Object { .. } => self.object_path(&self.object_id_for_doc(doc_id)),
+                PlanKind::Board { id, .. } => self.board_path(id),
+            };
+            marks.push((doc_id.clone(), path.map(|path| self.content_hash(&path))));
+        }
+        for (doc_id, hash) in marks {
+            self.unwritten.insert(doc_id, hash.unwrap_or_default());
+            self.unwritten_changed = true;
+        }
+        self.flush_unwritten()?;
+        self.save_dirty()
+    }
+
+    pub fn save_dirty(&mut self) -> Result<(), SyncError> {
+        let mut ids: Vec<String> = self.dirty.iter().cloned().collect();
+        ids.sort();
+        let mut failure = None;
+        for doc_id in ids {
+            let Some(doc) = self.docs.get(&doc_id) else {
+                self.dirty.remove(&doc_id);
+                continue;
+            };
+            let saved = self.store.save_doc(&doc_id, &full_state(doc));
+            self.dirty.remove(&doc_id);
+            if let Err(error) = saved {
+                failure = Some(error);
+            }
+        }
+        failure.map_or(Ok(()), Err)
+    }
+
+    pub fn flush_unwritten(&mut self) -> Result<(), SyncError> {
+        if self.unwritten_changed {
+            self.store.set_unwritten(&self.unwritten)?;
+            self.unwritten_changed = false;
+        }
+        Ok(())
+    }
+
+    pub fn render_received(&mut self) -> Vec<LocalUpdate> {
+        let plans = std::mem::take(&mut self.plans);
+        let planned: HashSet<String> = plans
+            .iter()
+            .filter(|(_, plan)| matches!(plan.kind, PlanKind::Object { .. }))
+            .map(|(doc_id, _)| self.object_id_for_doc(doc_id))
+            .collect();
+        let (spaces, others): (Vec<_>, Vec<_>) = plans
+            .into_iter()
+            .partition(|(_, plan)| matches!(plan.kind, PlanKind::Space { .. }));
+        let mut updates = Vec::new();
+        for (doc_id, plan) in spaces.into_iter().chain(others) {
+            let actor = plan.actor;
+            let result = match plan.kind {
+                PlanKind::Space { objects, boards } => {
+                    self.render_space(&objects, &boards, &actor, &planned)
+                }
+                PlanKind::Object { base, rendered } => {
+                    self.render_object_plan(&doc_id, base, rendered, &actor)
+                }
+                PlanKind::Board { id, base, rendered } => {
+                    self.render_board_plan(&doc_id, &id, base, rendered, &actor)
+                }
+            };
+            match result {
+                Ok(produced) => updates.extend(produced),
+                Err(error) => {
+                    self.problem(&doc_id, &error);
+                    self.render_failed(&doc_id, None, &error, &actor);
+                }
+            }
+            self.written(&doc_id);
+        }
+        updates
+    }
+
+    pub fn retry_renders(&mut self) -> Vec<LocalUpdate> {
+        let failed = std::mem::take(&mut self.failed_renders);
+        let mut updates = Vec::new();
+        for (doc_id, actor) in failed {
+            let result = match parse_doc_id(&doc_id) {
+                Some(DocKind::Space) => self.reconcile_space(&actor),
+                Some(DocKind::Object(key)) => {
+                    let id = self.object_id_for_key(&key);
+                    self.refresh_object(&id, &actor)
+                }
+                Some(DocKind::Board(id)) => self.refresh_board(&id, &actor),
+                None => Ok(Vec::new()),
+            };
+            match result {
+                Ok(produced) => updates.extend(produced),
+                Err(error) => self.render_failed(&doc_id, None, &error, &actor),
+            }
+            self.written(&doc_id);
+        }
+        updates
+    }
+
+    pub fn recover(&mut self, actor: &SyncActor) -> Vec<LocalUpdate> {
+        let marked = self.unwritten.clone();
+        let mut updates = Vec::new();
+        for (doc_id, hash) in &marked {
+            let result = match parse_doc_id(doc_id) {
+                Some(DocKind::Space) => self.reconcile_space(actor),
+                Some(DocKind::Object(key)) => {
+                    let id = self.object_id_for_key(&key);
+                    match self.object_path(&id) {
+                        Some(path) if self.content_hash(&path) == *hash && self.parses(&path) => {
+                            self.render_object(&id, actor)
+                        }
+                        _ => Ok(Vec::new()),
+                    }
+                }
+                Some(DocKind::Board(id)) => match self.board_path(&id) {
+                    Some(path) if self.content_hash(&path) == *hash => {
+                        self.render_board(&id, actor)
+                    }
+                    _ => Ok(Vec::new()),
+                },
+                None => Ok(Vec::new()),
+            };
+            match result {
+                Ok(produced) => updates.extend(produced),
+                Err(error) => {
+                    self.problem(doc_id, &error);
+                    self.render_failed(doc_id, None, &error, actor);
+                }
+            }
+            self.written(doc_id);
+        }
+        let _ = self.flush_unwritten();
+        updates
+    }
+
+    fn written(&mut self, doc_id: &str) {
+        if !self.failed_renders.contains_key(doc_id)
+            && !self.stale.contains_key(doc_id)
+            && self.unwritten.remove(doc_id).is_some()
+        {
+            self.unwritten_changed = true;
+        }
+    }
+
+    fn render_failed(
+        &mut self,
+        doc_id: &str,
+        base: Option<Vec<u8>>,
+        error: &SyncError,
+        actor: &SyncActor,
+    ) {
+        let _ = (doc_id, base, error, actor);
+    }
+
+    fn content_hash(&self, relative: &str) -> String {
+        fs::read(self.workspace.absolute_path(relative))
+            .map(|bytes| revision_of(&bytes))
+            .unwrap_or_default()
+    }
+
+    fn parses(&self, relative: &str) -> bool {
+        let Some(text) = self.read_text(relative) else {
+            return true;
+        };
+        match classify(relative) {
+            Some(VaultFileKind::Object(object_type)) => {
+                parse_object(&text, object_type, stem_of(relative)).is_ok()
+            }
+            _ => false,
+        }
+    }
+
+    fn object_id_for_doc(&self, doc_id: &str) -> String {
+        match parse_doc_id(doc_id) {
+            Some(DocKind::Object(key)) => self.object_id_for_key(&key),
+            _ => doc_id.to_owned(),
+        }
+    }
+
+    fn object_path(&self, id: &str) -> Option<String> {
+        if let Ok(Some(summary)) = self.workspace.object_summary(id) {
+            return Some(summary.path);
+        }
+        self.docs
+            .get(SPACE_DOC)
+            .and_then(|space| object_entry(space, id))
+            .map(|entry| entry.path)
+    }
+
+    fn board_path(&self, id: &str) -> Option<String> {
+        self.docs
+            .get(SPACE_DOC)
+            .and_then(|space| board_entry(space, id))
+            .filter(|entry| !entry.trashed)
+            .map(|entry| entry.path)
+    }
+
+    fn take_plan_base(&mut self, doc_id: &str) {
+        let Some(position) = self.plans.iter().position(|(known, _)| known == doc_id) else {
+            return;
+        };
+        let (_, plan) = self.plans.remove(position);
+        if let PlanKind::Object { base, .. } | PlanKind::Board { base, .. } = plan.kind {
+            self.stale.entry(doc_id.to_owned()).or_insert(base);
         }
     }
 
@@ -311,17 +594,6 @@ impl Bridge {
             .collect();
         ids.sort();
         ids
-    }
-
-    pub fn dirty_docs(&mut self) -> Vec<(String, Vec<u8>)> {
-        let mut ids: Vec<String> = self.dirty.drain().collect();
-        ids.sort();
-        ids.into_iter()
-            .filter_map(|id| {
-                let state = full_state(self.docs.get(&id)?);
-                Some((id, state))
-            })
-            .collect()
     }
 
     pub fn take_problems(&mut self) -> Vec<String> {
@@ -472,7 +744,7 @@ impl Bridge {
         doc_id: &str,
         base: &[u8],
         write: impl FnOnce(&mut TransactionMut, &Doc),
-    ) -> Result<Option<LocalUpdate>, SyncError> {
+    ) -> Result<(Option<LocalUpdate>, Vec<u8>), SyncError> {
         let doc = self.doc(doc_id);
         let temporary = Doc::with_options(Options {
             client_id: doc.client_id(),
@@ -485,15 +757,19 @@ impl Bridge {
             write(&mut txn, &temporary);
             txn.has_changes().then(|| txn.encode_update_v1())
         };
+        let reflected = full_state(&temporary);
         let Some(update) = update else {
-            return Ok(None);
+            return Ok((None, reflected));
         };
         apply_bytes(&doc, &update)?;
         self.dirty.insert(doc_id.to_owned());
-        Ok(Some(LocalUpdate {
-            doc_id: doc_id.to_owned(),
-            update,
-        }))
+        Ok((
+            Some(LocalUpdate {
+                doc_id: doc_id.to_owned(),
+                update,
+            }),
+            reflected,
+        ))
     }
 
     fn record_echo(&mut self, relative: &str) {
@@ -602,18 +878,57 @@ impl Bridge {
             }));
         }
         let doc_id = object_doc_id(id);
+        self.take_plan_base(&doc_id);
         match self.stale.remove(&doc_id) {
             Some(base) => {
-                updates.extend(self.merge_against_base(&doc_id, &base, |txn, doc| {
+                let (merged, reflected) = self.merge_against_base(&doc_id, &base, |txn, doc| {
                     write_object(txn, doc, &document);
-                })?);
-                updates.extend(self.render_object(id, actor)?);
+                })?;
+                updates.extend(merged);
+                match self.render_object(id, actor) {
+                    Ok(produced) => updates.extend(produced),
+                    Err(error) => {
+                        self.problem(path, &error);
+                        self.render_failed(&doc_id, Some(reflected), &error, actor);
+                    }
+                }
             }
             None => updates.extend(self.local_change(&doc_id, |txn, doc| {
                 write_object(txn, doc, &document);
             })),
         }
         Ok(updates)
+    }
+
+    fn refresh_object(
+        &mut self,
+        id: &str,
+        actor: &SyncActor,
+    ) -> Result<Vec<LocalUpdate>, SyncError> {
+        if !self.stale.contains_key(&object_doc_id(id)) {
+            return self.render_object(id, actor);
+        }
+        match self.workspace.object_document(id)? {
+            Some((path, document)) => self.ingest_object(id, &path, document, actor),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    fn refresh_board(
+        &mut self,
+        id: &str,
+        actor: &SyncActor,
+    ) -> Result<Vec<LocalUpdate>, SyncError> {
+        if !self.stale.contains_key(&board_doc_id(id)) {
+            return self.render_board(id, actor);
+        }
+        let Some(path) = self.board_path(id) else {
+            return Ok(Vec::new());
+        };
+        match self.workspace.board_canvas(&path)? {
+            Some(canvas) => self.ingest_board(id, &canvas, actor),
+            None => Ok(Vec::new()),
+        }
     }
 
     fn set_object_path(&mut self, id: &str, path: &str, kind: &str) -> Option<LocalUpdate> {
@@ -705,26 +1020,26 @@ impl Bridge {
         Ok(Vec::new())
     }
 
-    fn apply_space(
+    fn render_space(
         &mut self,
-        update: &[u8],
+        objects_before: &HashMap<String, SpaceEntry>,
+        boards_before: &HashMap<String, SpaceEntry>,
         actor: &SyncActor,
+        planned: &HashSet<String>,
     ) -> Result<Vec<LocalUpdate>, SyncError> {
         let space = self.doc(SPACE_DOC);
-        let objects_before: HashMap<String, SpaceEntry> =
-            object_entries(&space).into_iter().collect();
-        let boards_before: HashMap<String, SpaceEntry> =
-            board_entries(&space).into_iter().collect();
-        apply_bytes(&space, update)?;
-        self.dirty.insert(SPACE_DOC.to_owned());
         let mut updates = Vec::new();
+        let mut failure = None;
         for (id, entry) in object_entries(&space) {
             if objects_before.get(&id) == Some(&entry) {
                 continue;
             }
-            match self.place_object(&id, &entry, actor) {
+            match self.place_object(&id, &entry, actor, !planned.contains(&id)) {
                 Ok(produced) => updates.extend(produced),
-                Err(error) => self.problem(&entry.path, &error),
+                Err(error) => {
+                    self.problem(&entry.path, &error);
+                    failure = Some(error);
+                }
             }
         }
         for (id, entry) in board_entries(&space) {
@@ -734,7 +1049,37 @@ impl Bridge {
             }
             match self.place_board(&id, before, &entry, actor) {
                 Ok(produced) => updates.extend(produced),
-                Err(error) => self.problem(&entry.path, &error),
+                Err(error) => {
+                    self.problem(&entry.path, &error);
+                    failure = Some(error);
+                }
+            }
+        }
+        if let Some(error) = failure {
+            self.render_failed(SPACE_DOC, None, &error, actor);
+        }
+        Ok(updates)
+    }
+
+    fn reconcile_space(&mut self, actor: &SyncActor) -> Result<Vec<LocalUpdate>, SyncError> {
+        let space = self.doc(SPACE_DOC);
+        let mut updates = Vec::new();
+        for (id, entry) in object_entries(&space) {
+            updates.extend(self.place_object(&id, &entry, actor, false)?);
+            if !entry.trashed && self.workspace.object_summary(&id)?.is_none() {
+                updates.extend(self.render_object(&id, actor)?);
+            }
+        }
+        for (id, entry) in board_entries(&space) {
+            if !is_board_path(&entry.path) {
+                continue;
+            }
+            if entry.trashed {
+                if self.exists(&entry.path) {
+                    self.workspace.trash_synced_board(&entry.path, actor)?;
+                }
+            } else if !self.exists(&entry.path) {
+                updates.extend(self.render_board(&id, actor)?);
             }
         }
         Ok(updates)
@@ -745,6 +1090,7 @@ impl Bridge {
         id: &str,
         entry: &SpaceEntry,
         actor: &SyncActor,
+        render: bool,
     ) -> Result<Vec<LocalUpdate>, SyncError> {
         if !is_object_path(&entry.path) {
             return Ok(Vec::new());
@@ -782,39 +1128,40 @@ impl Bridge {
                 updates.extend(self.set_object_path(id, &moved, &entry.kind));
             }
         }
-        updates.extend(self.render_object(id, actor)?);
+        if render {
+            updates.extend(self.render_object(id, actor)?);
+        }
         Ok(updates)
     }
 
-    fn apply_object(
+    fn render_object_plan(
         &mut self,
-        id: &str,
-        update: &[u8],
+        doc_id: &str,
+        base: Vec<u8>,
+        rendered: Option<String>,
         actor: &SyncActor,
     ) -> Result<Vec<LocalUpdate>, SyncError> {
-        let doc_id = object_doc_id(id);
-        let doc = self.doc(&doc_id);
-        let path = match self.workspace.object_summary(id)? {
-            Some(summary) => Some(summary.path),
-            None => object_entry(&self.doc(SPACE_DOC), id).map(|entry| entry.path),
-        };
-        let file = path.as_deref().and_then(|path| self.read_text(path));
-        let before = rendered_object(&doc);
-        let base = match (&file, &before) {
-            (Some(file), Some(before)) if file != before => Some(full_state(&doc)),
-            _ => None,
-        };
-        apply_bytes(&doc, update)?;
-        self.dirty.insert(doc_id.clone());
-        let Some(base) = base else {
-            return self.render_object(id, actor);
-        };
+        let id = self.object_id_for_doc(doc_id);
+        let doc = self.doc(doc_id);
+        let file = self.object_path(&id).and_then(|path| self.read_text(&path));
+        let outside =
+            matches!((&file, &rendered), (Some(file), Some(rendered)) if file != rendered);
+        if !outside {
+            return match self.render_object(&id, actor) {
+                Ok(produced) => Ok(produced),
+                Err(error) => {
+                    self.problem(doc_id, &error);
+                    self.render_failed(doc_id, Some(base), &error, actor);
+                    Ok(Vec::new())
+                }
+            };
+        }
         if file == rendered_object(&doc) {
             return Ok(Vec::new());
         }
-        self.stale.entry(doc_id).or_insert(base);
-        match self.workspace.object_document(id) {
-            Ok(Some((path, document))) => self.ingest_object(id, &path, document, actor),
+        self.stale.entry(doc_id.to_owned()).or_insert(base);
+        match self.workspace.object_document(&id) {
+            Ok(Some((path, document))) => self.ingest_object(&id, &path, document, actor),
             _ => Ok(Vec::new()),
         }
     }
@@ -948,13 +1295,19 @@ impl Bridge {
         actor: &SyncActor,
     ) -> Result<Vec<LocalUpdate>, SyncError> {
         let doc_id = board_doc_id(id);
+        self.take_plan_base(&doc_id);
         match self.stale.remove(&doc_id) {
             Some(base) => {
-                let mut updates: Vec<LocalUpdate> = self
-                    .merge_against_base(&doc_id, &base, |txn, doc| write_board(txn, doc, canvas))?
-                    .into_iter()
-                    .collect();
-                updates.extend(self.render_board(id, actor)?);
+                let (merged, reflected) = self
+                    .merge_against_base(&doc_id, &base, |txn, doc| write_board(txn, doc, canvas))?;
+                let mut updates: Vec<LocalUpdate> = merged.into_iter().collect();
+                match self.render_board(id, actor) {
+                    Ok(produced) => updates.extend(produced),
+                    Err(error) => {
+                        self.problem(&doc_id, &error);
+                        self.render_failed(&doc_id, Some(reflected), &error, actor);
+                    }
+                }
                 Ok(updates)
             }
             None => Ok(self
@@ -1033,32 +1386,33 @@ impl Bridge {
         Ok(Vec::new())
     }
 
-    fn apply_board(
+    fn render_board_plan(
         &mut self,
+        doc_id: &str,
         id: &str,
-        update: &[u8],
+        base: Vec<u8>,
+        rendered: Option<String>,
         actor: &SyncActor,
     ) -> Result<Vec<LocalUpdate>, SyncError> {
-        let doc_id = board_doc_id(id);
-        let doc = self.doc(&doc_id);
-        let path = board_entry(&self.doc(SPACE_DOC), id)
-            .filter(|entry| !entry.trashed)
-            .map(|entry| entry.path);
+        let path = self.board_path(id);
         let file = path.as_deref().and_then(|path| self.read_text(path));
-        let before = rendered_board(&doc);
-        let base = match (&file, &before) {
-            (Some(file), Some(before)) if file != before => Some(full_state(&doc)),
-            _ => None,
-        };
-        apply_bytes(&doc, update)?;
-        self.dirty.insert(doc_id.clone());
-        let Some(base) = base else {
-            return self.render_board(id, actor);
-        };
+        let outside =
+            matches!((&file, &rendered), (Some(file), Some(rendered)) if file != rendered);
+        if !outside {
+            return match self.render_board(id, actor) {
+                Ok(produced) => Ok(produced),
+                Err(error) => {
+                    self.problem(doc_id, &error);
+                    self.render_failed(doc_id, Some(base), &error, actor);
+                    Ok(Vec::new())
+                }
+            };
+        }
+        let doc = self.doc(doc_id);
         if file == rendered_board(&doc) {
             return Ok(Vec::new());
         }
-        self.stale.entry(doc_id).or_insert(base);
+        self.stale.entry(doc_id.to_owned()).or_insert(base);
         let Some(path) = path else {
             return Ok(Vec::new());
         };
