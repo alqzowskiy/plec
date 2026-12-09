@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,7 +32,15 @@ struct Stored {
 struct Peer {
     connection: u64,
     space: String,
+    client_id: Option<String>,
     outbox: Sender<Vec<u8>>,
+}
+
+struct Snapshot {
+    space: String,
+    doc_id: String,
+    covers: u64,
+    state: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,6 +72,9 @@ struct Shared {
     rejected_updates: u64,
     poisoned_docs: Vec<String>,
     poison_closes: u64,
+    snapshots: Vec<Snapshot>,
+    holding: HashSet<String>,
+    held: HashMap<String, Vec<RemoteUpdate>>,
 }
 
 pub struct ServerState {
@@ -206,6 +217,79 @@ impl FakeServer {
         self.state.lock().rejected_updates
     }
 
+    pub fn compact_quietly(&self, space: &str, doc_id: &str) {
+        let mut shared = self.state.lock();
+        let mut parts: Vec<Vec<u8>> = shared
+            .snapshots
+            .iter()
+            .filter(|snapshot| snapshot.space == space && snapshot.doc_id == doc_id)
+            .map(|snapshot| snapshot.state.clone())
+            .collect();
+        let mut covers = 0;
+        for stored in shared
+            .stored
+            .iter()
+            .filter(|stored| stored.space == space && stored.doc_id == doc_id)
+        {
+            parts.push(stored.update.clone());
+            covers = covers.max(stored.seq);
+        }
+        let state = yrs::merge_updates_v1(parts.iter().map(Vec::as_slice)).expect("merge");
+        shared
+            .stored
+            .retain(|stored| !(stored.space == space && stored.doc_id == doc_id));
+        shared
+            .snapshots
+            .retain(|snapshot| !(snapshot.space == space && snapshot.doc_id == doc_id));
+        shared.snapshots.push(Snapshot {
+            space: space.to_owned(),
+            doc_id: doc_id.to_owned(),
+            covers,
+            state,
+        });
+    }
+
+    pub fn hold_live_to(&self, client_id: &str) {
+        self.state.lock().holding.insert(client_id.to_owned());
+    }
+
+    pub fn held_count(&self, client_id: &str) -> usize {
+        self.state.lock().held.get(client_id).map_or(0, Vec::len)
+    }
+
+    pub fn release_live_to(&self, client_id: &str) {
+        let mut shared = self.state.lock();
+        shared.holding.remove(client_id);
+        let mut held = shared.held.remove(client_id).unwrap_or_default();
+        held.sort_by_key(|update| update.seq);
+        let message = encode(&Message::Updates(held));
+        for peer in shared
+            .peers
+            .iter()
+            .filter(|peer| peer.client_id.as_deref() == Some(client_id))
+        {
+            let _ = peer.outbox.send(message.clone());
+        }
+    }
+
+    pub fn fail_gap_read_for(&self, client_id: &str) {
+        let mut shared = self.state.lock();
+        shared.holding.remove(client_id);
+        shared.held.remove(client_id);
+        let failure = encode(&Message::Error {
+            code: 5,
+            message: "server error".to_owned(),
+        });
+        for peer in shared
+            .peers
+            .iter()
+            .filter(|peer| peer.client_id.as_deref() == Some(client_id))
+        {
+            let _ = peer.outbox.send(failure.clone());
+            let _ = peer.outbox.send(Vec::new());
+        }
+    }
+
     pub fn close_on_push_to(&self, doc_id: &str) {
         self.state.lock().poisoned_docs.push(doc_id.to_owned());
     }
@@ -250,6 +334,13 @@ fn head_seq(shared: &Shared, space: &str) -> u64 {
         .iter()
         .filter(|stored| stored.space == space)
         .map(|stored| stored.seq)
+        .chain(
+            shared
+                .snapshots
+                .iter()
+                .filter(|snapshot| snapshot.space == space)
+                .map(|snapshot| snapshot.covers),
+        )
         .max()
         .unwrap_or(0)
 }
@@ -513,6 +604,7 @@ fn serve(stream: TcpStream, state: &Arc<ServerState>, stop: &Arc<AtomicBool>) {
         shared.peers.push(Peer {
             connection,
             space: space.clone(),
+            client_id: None,
             outbox,
         });
         (connection, shared.kick_generation)
@@ -639,6 +731,10 @@ fn run_connection(
             Err(_) => return,
         }
         while let Ok(bytes) = inbox.try_recv() {
+            if bytes.is_empty() {
+                close_with(socket, CloseCode::Error, "server error");
+                return;
+            }
             if socket.send(Frame::Binary(bytes.into())).is_err() {
                 return;
             }
@@ -673,6 +769,13 @@ fn handle(
             let (welcome, batches, presence) =
                 {
                     let mut shared = state.lock();
+                    for peer in shared
+                        .peers
+                        .iter_mut()
+                        .filter(|peer| peer.connection == identity.connection)
+                    {
+                        peer.client_id = Some(hello_client.clone());
+                    }
                     let head = head_seq(&shared, identity.space);
                     let compacted = if last_seq > head {
                         last_seq + 1
@@ -712,6 +815,16 @@ fn handle(
                         }
                         if !batch.is_empty() {
                             batches.push(batch);
+                        }
+                        for snapshot in shared.snapshots.iter().filter(|snapshot| {
+                            snapshot.space == identity.space && snapshot.covers > last_seq
+                        }) {
+                            batches.push(vec![RemoteUpdate {
+                                seq: 0,
+                                doc_id: snapshot.doc_id.clone(),
+                                author_user_id: String::new(),
+                                update: snapshot.state.clone(),
+                            }]);
                         }
                     }
                     shared.hellos.push(Hello {
@@ -824,16 +937,28 @@ fn handle(
                 } else {
                     identity.user.to_owned()
                 };
-                let broadcast = encode(&Message::Updates(vec![RemoteUpdate {
+                let entry = RemoteUpdate {
                     seq,
                     doc_id,
                     author_user_id: author,
                     update,
-                }]));
+                };
+                let broadcast = encode(&Message::Updates(vec![entry.clone()]));
+                let mut held: Vec<String> = Vec::new();
                 for peer in shared.peers.iter().filter(|peer| {
                     peer.space == identity.space && peer.connection != identity.connection
                 }) {
-                    let _ = peer.outbox.send(broadcast.clone());
+                    match &peer.client_id {
+                        Some(client) if shared.holding.contains(client) => {
+                            held.push(client.clone());
+                        }
+                        _ => {
+                            let _ = peer.outbox.send(broadcast.clone());
+                        }
+                    }
+                }
+                for client in held {
+                    shared.held.entry(client).or_default().push(entry.clone());
                 }
                 seq
             };
@@ -852,10 +977,21 @@ fn handle(
                     shared.state_requests.push((client, doc_id.clone()));
                 }
                 let updates: Vec<Vec<u8>> = shared
-                    .stored
+                    .snapshots
                     .iter()
-                    .filter(|stored| stored.space == identity.space && stored.doc_id == doc_id)
-                    .map(|stored| stored.update.clone())
+                    .filter(|snapshot| {
+                        snapshot.space == identity.space && snapshot.doc_id == doc_id
+                    })
+                    .map(|snapshot| snapshot.state.clone())
+                    .chain(
+                        shared
+                            .stored
+                            .iter()
+                            .filter(|stored| {
+                                stored.space == identity.space && stored.doc_id == doc_id
+                            })
+                            .map(|stored| stored.update.clone()),
+                    )
                     .collect();
                 (head_seq(&shared, identity.space), updates)
             };

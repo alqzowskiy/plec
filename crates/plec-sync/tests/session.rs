@@ -877,3 +877,128 @@ fn a_change_that_makes_the_server_close_is_set_aside_after_it_is_sent_alone() {
     assert_eq!(server.poison_closes(), 2);
     assert_eq!(ann.watcher.problems.lock().expect("problems").len(), 1);
 }
+
+#[test]
+fn a_repaired_full_state_with_seq_zero_is_applied_without_moving_the_cursor() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (ann, mut bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    settled(&server, &bob);
+    bob.stop();
+    let before = cursor(&bob);
+    ann.edit_body(&id, |body| format!("{body}Only in the snapshot.\n"));
+    settled(&server, &ann);
+    server.compact_quietly(SPACE, &plec_sync::doc::object_doc_id(&id));
+    assert!(server.head_seq(SPACE) > before);
+    bob.start(&server.url());
+    assert!(
+        wait_until(RECOVER, || bob
+            .body(&id)
+            .is_some_and(|body| body.contains("Only in the snapshot."))),
+        "the repaired state was not applied"
+    );
+    assert!(
+        wait_until(RECOVER, || bob.session().status() == SyncStatus::Synced),
+        "bob never finished catching up"
+    );
+    thread::sleep(Duration::from_millis(700));
+    assert_eq!(cursor(&bob), before);
+    assert!(bob.watcher.problems.lock().expect("problems").is_empty());
+}
+
+#[test]
+fn a_live_gap_fill_with_several_updates_is_applied_in_order() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    server.hold_live_to("client-bob");
+    for round in 0..3 {
+        ann.edit_body(&id, |body| format!("{body}Gap line {round}.\n"));
+        assert!(wait_until(CONVERGE, || server.held_count("client-bob") > round));
+    }
+    settled(&server, &ann);
+    let head = server.head_seq(SPACE);
+    assert!(
+        !bob.body(&id)
+            .is_some_and(|body| body.contains("Gap line 0."))
+    );
+    server.release_live_to("client-bob");
+    assert!(
+        wait_until(CONVERGE, || bob.body(&id) == ann.body(&id)),
+        "the gap fill was not applied"
+    );
+    assert!(wait_until(CONVERGE, || cursor(&bob) == head));
+    assert_eq!(server.hellos("client-bob").len(), 1);
+}
+
+#[test]
+fn an_acknowledged_push_never_moves_the_cursor_past_a_missing_update() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    let other = ann.create("Bob writes here", "Start.\n");
+    assert!(wait_until(CONVERGE, || bob.body(&other).is_some()));
+    settled(&server, &bob);
+    server.hold_live_to("client-bob");
+    ann.edit_body(&id, |body| format!("{body}Lost publish.\n"));
+    assert!(wait_until(CONVERGE, || server.held_count("client-bob") > 0));
+    let missing = server.head_seq(SPACE);
+    bob.edit_body(&other, |body| format!("{body}Bob's line.\n"));
+    assert!(wait_until(CONVERGE, || server.head_seq(SPACE) > missing));
+    settled(&server, &bob);
+    thread::sleep(Duration::from_millis(700));
+    assert!(cursor(&bob) < missing);
+    server.fail_gap_read_for("client-bob");
+    server.close_connections();
+    assert!(
+        wait_until(RECOVER, || bob
+            .body(&id)
+            .is_some_and(|body| body.contains("Lost publish."))),
+        "the update that was never delivered live was skipped"
+    );
+    assert!(
+        server
+            .hellos("client-bob")
+            .last()
+            .is_some_and(|hello| hello.last_seq < missing)
+    );
+}
+
+#[test]
+fn a_failed_gap_read_reconnects_from_the_saved_cursor_and_keeps_pending_changes() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    settled(&server, &bob);
+    let hellos = server.hellos("client-bob").len();
+    server.hold_live_to("client-bob");
+    ann.edit_body(&id, |body| {
+        body.replace("Ann's paragraph.", "Ann's paragraph, held.")
+    });
+    assert!(wait_until(CONVERGE, || server.held_count("client-bob") > 0));
+    server.rate_limit_next_pushes(1);
+    bob.edit_body(&id, |body| {
+        body.replace("Bob's paragraph.", "Bob's paragraph, pending.")
+    });
+    assert!(wait_until(CONVERGE, || pending_count(&bob) > 0));
+    server.fail_gap_read_for("client-bob");
+    assert!(
+        wait_until(RECOVER, || {
+            let (Some(first), Some(second)) = (ann.body(&id), bob.body(&id)) else {
+                return false;
+            };
+            first == second
+                && first.contains("Ann's paragraph, held.")
+                && first.contains("Bob's paragraph, pending.")
+        }),
+        "a change was lost after the failed gap read"
+    );
+    assert!(server.hellos("client-bob").len() > hellos);
+    assert!(bob.watcher.problems.lock().expect("problems").is_empty());
+    assert!(quarantined_ids(&bob).is_empty());
+    settled(&server, &bob);
+}

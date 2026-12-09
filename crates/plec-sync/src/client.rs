@@ -37,6 +37,8 @@ const PRESENCE_LIFETIME: Duration = Duration::from_secs(45);
 const FIRST_BACKOFF: Duration = Duration::from_millis(500);
 const LONGEST_BACKOFF: Duration = Duration::from_secs(30);
 const STABLE_CONNECTION: Duration = Duration::from_secs(30);
+const BACKLOG_QUIET: Duration = Duration::from_secs(2);
+const REPAIRED_SEQ: u64 = 0;
 const FIRST_RETRY_DELAY: Duration = Duration::from_secs(1);
 const PUSH_BURST: f64 = 40.0;
 const PUSHES_PER_SECOND: f64 = 18.0;
@@ -157,6 +159,7 @@ struct Connection {
     last_heartbeat: Instant,
     welcome_deadline: Instant,
     welcomed_at: Option<Instant>,
+    last_backlog: Instant,
     retry_at: Option<Instant>,
     retry_delay: Duration,
 }
@@ -182,6 +185,7 @@ impl Connection {
             last_heartbeat: now,
             welcome_deadline: now + WELCOME_TIMEOUT,
             welcomed_at: None,
+            last_backlog: now,
             retry_at: None,
             retry_delay: FIRST_RETRY_DELAY,
         }
@@ -671,6 +675,11 @@ impl Client {
                 }
                 continue;
             }
+            if matches!(connection.phase, Phase::Streaming { .. })
+                && connection.last_backlog.elapsed() >= BACKLOG_QUIET
+            {
+                self.caught_up(connection);
+            }
             if connection
                 .retry_at
                 .is_some_and(|retry_at| Instant::now() >= retry_at)
@@ -781,7 +790,12 @@ impl Client {
     }
 
     fn forward(&self, connection: &Connection, update: RemoteUpdate) -> bool {
-        let event = if self.own_seqs.contains(&update.seq) {
+        let event = if update.seq == REPAIRED_SEQ {
+            WorkerEvent::State {
+                doc_id: update.doc_id,
+                update: update.update,
+            }
+        } else if self.own_seqs.contains(&update.seq) {
             WorkerEvent::Skip(update.seq)
         } else {
             WorkerEvent::Remote {
@@ -807,6 +821,7 @@ impl Client {
                     return None;
                 }
                 connection.welcomed_at = Some(Instant::now());
+                connection.last_backlog = Instant::now();
                 self.refreshed = false;
                 self.context.status.update(|state| state.connected(false));
                 if connection.last_seq < compacted_before {
@@ -833,6 +848,7 @@ impl Client {
                 None
             }
             Message::Updates(updates) => {
+                connection.last_backlog = Instant::now();
                 for update in updates {
                     connection.max_seen = connection.max_seen.max(update.seq);
                     connection.max_live = connection.max_live.max(update.seq);
