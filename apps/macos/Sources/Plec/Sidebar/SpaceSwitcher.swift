@@ -48,6 +48,24 @@ struct SpaceSwitcher: View {
                     }
                 }
             }
+            if model.canShareCurrentSpace {
+                Button("Share Space…") {
+                    model.isShareSheetPresented = true
+                }
+            }
+            if !model.teamSpaces.available.isEmpty {
+                Divider()
+                Section("Team Spaces") {
+                    ForEach(model.teamSpaces.available) { space in
+                        Button {
+                            model.joiningSpace = space
+                        } label: {
+                            Text("Open “\(space.name)”…")
+                            Text(verbatim: space.team.name)
+                        }
+                    }
+                }
+            }
             Divider()
             Button("Settings…") {
                 openSettings()

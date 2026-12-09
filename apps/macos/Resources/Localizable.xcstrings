@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ · Members: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Участников: %lld"
+          }
+        }
+      }
+    },
     "A concept is a term you want to pin down in your own words. Link to it from anywhere with [[double brackets]].": {
       "localizations": {
         "ru": {
@@ -401,6 +411,16 @@
         }
       }
     },
+    "Choose…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать…"
+          }
+        }
+      }
+    },
     "Clear Filter": {
       "localizations": {
         "ru": {
@@ -557,6 +577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Создать пространство"
+          }
+        }
+      }
+    },
+    "Create a Team…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать команду…"
           }
         }
       }
@@ -821,6 +851,16 @@
         }
       }
     },
+    "Everyone in the team you choose can open this space and edit it with you.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый участник выбранной команды сможет открыть это пространство и редактировать его вместе с вами."
+          }
+        }
+      }
+    },
     "Everything agents changed in this space, newest first. Undo puts the files back exactly as they were.": {
       "localizations": {
         "ru": {
@@ -897,6 +937,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Завершите вход в браузере."
+          }
+        }
+      }
+    },
+    "Finishing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершение…"
           }
         }
       }
@@ -1861,6 +1911,26 @@
         }
       }
     },
+    "Open “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть «%@»"
+          }
+        }
+      }
+    },
+    "Open “%@”…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть «%@»…"
+          }
+        }
+      }
+    },
     "PDF": {
       "localizations": {
         "ru": {
@@ -2021,6 +2091,16 @@
         }
       }
     },
+    "Plec downloads the space into this folder and keeps it in sync with the team.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plec загрузит пространство в эту папку и будет синхронизировать его с командой."
+          }
+        }
+      }
+    },
     "Plec has no AI inside. Connect Claude, Codex, Gemini, Cursor or any other agent that speaks MCP and ask it to import papers, fill in fields or arrange a board. Its changes appear here right away. Your own notes stay yours.": {
       "localizations": {
         "ru": {
@@ -2067,6 +2147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Для входа Plec откроет браузер. Пространства, которыми вы не поделились, остаются только на этом Mac, и ничего никуда не отправляется, пока вы не поделитесь пространством."
+          }
+        }
+      }
+    },
+    "Preparing the space…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовка пространства…"
           }
         }
       }
@@ -2127,6 +2217,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Пересобрать индекс"
+          }
+        }
+      }
+    },
+    "Receiving notes and boards: %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получение заметок и досок: %lld из %lld"
+          }
+        }
+      }
+    },
+    "Receiving notes and boards…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получение заметок и досок…"
           }
         }
       }
@@ -2331,6 +2441,26 @@
         }
       }
     },
+    "Sending notes and boards: %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправка заметок и досок: %lld из %lld"
+          }
+        }
+      }
+    },
+    "Sending notes and boards…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправка заметок и досок…"
+          }
+        }
+      }
+    },
     "Settings": {
       "localizations": {
         "ru": {
@@ -2357,6 +2487,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Семь направлений исследования, главная гипотеза и две доски. Оставьте выключенным, чтобы пространство было пустым."
+          }
+        }
+      }
+    },
+    "Share": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделиться"
+          }
+        }
+      }
+    },
+    "Share Space…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделиться пространством…"
+          }
+        }
+      }
+    },
+    "Share “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделиться «%@»"
           }
         }
       }
@@ -2611,6 +2771,26 @@
         }
       }
     },
+    "Team": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда"
+          }
+        }
+      }
+    },
+    "Team Spaces": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространства команд"
+          }
+        }
+      }
+    },
     "Teams": {
       "localizations": {
         "ru": {
@@ -2677,6 +2857,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось подготовить отчёт для PDF."
+          }
+        }
+      }
+    },
+    "The space’s content will be stored on Plec servers.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Содержимое пространства будет храниться на серверах Plec."
           }
         }
       }
@@ -3011,6 +3201,16 @@
         }
       }
     },
+    "Uploading attachments: %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка вложений: %lld из %lld"
+          }
+        }
+      }
+    },
     "Use Their Version": {
       "localizations": {
         "ru": {
@@ -3157,6 +3357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Вы пока не состоите ни в одной команде."
+          }
+        }
+      }
+    },
+    "You are not in a team yet. Create one on the Plec website, then come back to share this space.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы пока не состоите ни в одной команде. Создайте её на сайте Plec и вернитесь, чтобы поделиться пространством."
           }
         }
       }

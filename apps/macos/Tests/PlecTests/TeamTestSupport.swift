@@ -144,3 +144,146 @@ final class OpenedURLs {
         urls.append(url)
     }
 }
+
+nonisolated extension TeamFixtures {
+    static let thesis = SharedSpaceRecord(id: "space-thesis", name: "Thesis", team: lab, memberCount: 3)
+    static let reader = SharedSpaceRecord(id: "space-reader", name: "Reader", team: reading, memberCount: 5)
+}
+
+nonisolated final class FakeSyncSpaces: SyncSpacesProtocol, @unchecked Sendable {
+    struct ShareRequest {
+        let orgID: String
+        let name: String
+        let user: PresenceRecord
+    }
+
+    private let lock = NSLock()
+    private var listed: [SharedSpaceRecord] = []
+    private var accepted: String?
+    private var listFailure: SyncFailure?
+    private var shareFailure: SyncFailure?
+    private var joinFailure: SyncFailure?
+    private var shared = TeamFixtures.thesis
+    private var joinedFolder = "/tmp/joined"
+    private var steps: [(SyncPhase, UInt64, UInt64)] = []
+    private var log: [String] = []
+    private var requests: [ShareRequest] = []
+    private var teamMembers: [MemberRecord] = []
+
+    var calls: [String] {
+        lock.withLock { log }
+    }
+
+    var lastShare: ShareRequest? {
+        lock.withLock { requests.last }
+    }
+
+    func setListed(_ spaces: [SharedSpaceRecord]) {
+        lock.withLock { listed = spaces }
+    }
+
+    func setMembers(_ members: [MemberRecord]) {
+        lock.withLock { teamMembers = members }
+    }
+
+    func acceptOnly(_ token: String) {
+        lock.withLock { accepted = token }
+    }
+
+    func failList(with failure: SyncFailure) {
+        lock.withLock { listFailure = failure }
+    }
+
+    func failShare(with failure: SyncFailure) {
+        lock.withLock { shareFailure = failure }
+    }
+
+    func failJoin(with failure: SyncFailure) {
+        lock.withLock { joinFailure = failure }
+    }
+
+    func setShared(_ space: SharedSpaceRecord) {
+        lock.withLock { shared = space }
+    }
+
+    func setJoinedFolder(_ folder: String) {
+        lock.withLock { joinedFolder = folder }
+    }
+
+    func setShareSteps(_ steps: [(SyncPhase, UInt64, UInt64)]) {
+        lock.withLock { self.steps = steps }
+    }
+
+    private func check(_ token: String) throws {
+        let accepted = lock.withLock { self.accepted }
+        if let accepted, token != accepted {
+            throw SyncFailure.Unauthorized(message: "unauthorized")
+        }
+    }
+
+    func list(accessToken: String) throws -> [SharedSpaceRecord] {
+        lock.withLock { log.append("list:\(accessToken)") }
+        try check(accessToken)
+        if let failure = lock.withLock({ listFailure }) {
+            throw failure
+        }
+        return lock.withLock { listed }
+    }
+
+    func members(accessToken: String, spaceId: String) throws -> [MemberRecord] {
+        lock.withLock { log.append("members:\(spaceId)") }
+        try check(accessToken)
+        return lock.withLock { teamMembers }
+    }
+
+    func share(
+        workspace: Workspace,
+        orgId: String,
+        name: String,
+        user: PresenceRecord,
+        tokens: SyncTokens,
+        progress: SyncProgress
+    ) throws -> SharedSpaceRecord {
+        lock.withLock {
+            log.append("share:\(orgId):\(name)")
+            requests.append(ShareRequest(orgID: orgId, name: name, user: user))
+        }
+        _ = try tokens.accessToken()
+        for (phase, completed, total) in lock.withLock({ steps }) {
+            progress.progress(phase: phase, completed: completed, total: total)
+        }
+        if let failure = lock.withLock({ shareFailure }) {
+            throw failure
+        }
+        return lock.withLock { shared }
+    }
+
+    func join(
+        spaceId: String,
+        folder: String,
+        user: PresenceRecord,
+        tokens: SyncTokens,
+        progress: SyncProgress
+    ) throws -> String {
+        lock.withLock { log.append("join:\(spaceId):\(folder)") }
+        _ = try tokens.accessToken()
+        progress.progress(phase: .receivingDocuments, completed: 1, total: 2)
+        if let failure = lock.withLock({ joinFailure }) {
+            throw failure
+        }
+        return lock.withLock { joinedFolder }
+    }
+}
+
+nonisolated final class ProgressBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var received: [TransferProgress] = []
+
+    var values: [TransferProgress] {
+        lock.withLock { received }
+    }
+
+    func append(_ progress: TransferProgress) {
+        lock.withLock { received.append(progress) }
+    }
+}

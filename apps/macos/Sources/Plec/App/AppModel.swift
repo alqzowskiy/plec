@@ -44,12 +44,23 @@ final class AppModel {
     var isNewSpacePresented = false
     var alertMessage: String?
 
+    var isShareSheetPresented = false
+    var joiningSpace: SharedSpaceRecord?
+    private(set) var spaceLink: LinkRecord?
+
     let account: AccountModel
+    let teamSpaces: TeamSpacesModel
 
     private var changeTask: Task<Void, Never>?
 
-    init(account: AccountModel = .live()) {
+    init(account: AccountModel = .live(), teamSpaces: TeamSpacesModel? = nil) {
         self.account = account
+        self.teamSpaces = teamSpaces ?? .live(account: account)
+        account.signInChanged = { [weak self] signedIn in
+            Task {
+                await self?.accountChanged(signedIn: signedIn)
+            }
+        }
     }
 
     func start() async {
@@ -75,6 +86,7 @@ final class AppModel {
         }
         client = nil
         vaultPath = ""
+        spaceLink = nil
         selectedObjectID = nil
         refreshSpaces()
         phase = .needsSpace
@@ -170,11 +182,17 @@ final class AppModel {
             try? workspace.startWatching()
             client = VaultClient(workspace: workspace)
             vaultPath = workspace.rootPath()
+            spaceLink = syncLink(spacePath: vaultPath)
             selectedObjectID = nil
             selection = .home
             refreshSpaces()
             await refreshSidebar()
             phase = .ready
+            if account.isSignedIn {
+                Task {
+                    await refreshTeamSpaces()
+                }
+            }
             changeTask = Task { [weak self] in
                 for await batch in changes {
                     self?.apply(batch)
@@ -192,6 +210,56 @@ final class AppModel {
             alertMessage = describe(error)
         }
         await openVault(at: path)
+    }
+
+    var canShareCurrentSpace: Bool {
+        account.isSignedIn && client != nil && spaceLink == nil
+    }
+
+    func refreshTeamSpaces() async {
+        let current = [vaultPath].filter { !$0.isEmpty }
+        let linked = await Task.detached(priority: .utility) {
+            let paths = listSpaces().map(\.path) + current
+            return Set(paths.compactMap { syncLink(spacePath: $0)?.spaceId })
+        }.value
+        await teamSpaces.refresh(localSpaceIDs: linked)
+    }
+
+    func shareCurrentSpace(with team: TeamRecord) async -> Bool {
+        guard let client else {
+            return false
+        }
+        let shared = await teamSpaces.share(workspace: client.workspace, team: team, name: currentSpaceName)
+        spaceLink = syncLink(spacePath: vaultPath)
+        return shared != nil
+    }
+
+    func defaultFolder(for space: SharedSpaceRecord) async -> String {
+        let name = space.name
+        return await Task.detached(priority: .userInitiated) {
+            newSpaceFolder(name: name)
+        }.value
+    }
+
+    func openTeamSpace(_ space: SharedSpaceRecord, at folder: String) async -> Bool {
+        guard let path = await teamSpaces.join(space, into: folder) else {
+            return false
+        }
+        do {
+            try registerSpace(name: space.name, path: path)
+        } catch {
+            alertMessage = describe(error)
+        }
+        await chooseVault(at: path)
+        return true
+    }
+
+    private func accountChanged(signedIn: Bool) async {
+        if signedIn {
+            await refreshTeamSpaces()
+        } else {
+            teamSpaces.clear()
+        }
     }
 
     private func savePlecVaultPath(_ path: String) throws {

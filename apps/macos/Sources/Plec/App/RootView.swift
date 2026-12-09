@@ -61,6 +61,12 @@ struct RootView: View {
         .sheet(isPresented: $model.isNewSpacePresented) {
             NewSpaceSheet()
         }
+        .sheet(isPresented: $model.isShareSheetPresented) {
+            ShareSpaceSheet()
+        }
+        .sheet(item: $model.joiningSpace) { space in
+            JoinSpaceSheet(space: space)
+        }
         .sheet(isPresented: $updates.isSheetPresented) {
             UpdateSheet(updates: updates)
         }
