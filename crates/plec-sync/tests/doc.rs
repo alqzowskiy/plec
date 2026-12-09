@@ -7,8 +7,9 @@ use plec_core::vault::{VaultFileKind, classify, stem_of};
 use plec_core::{Language, ObjectDocument, Workspace};
 use plec_sync::doc::{
     AttachmentEntry, DocKind, SPACE_DOC, SpaceEntry, attachments, board_doc_id, board_entries,
-    board_id_for_path, new_doc, object_doc_id, object_entries, parse_doc_id, read_board,
-    read_object, set_attachment, set_board_entry, set_object_entry, write_board, write_object,
+    board_id_for_path, canonical_doc_id, is_valid_doc_id, new_doc, object_doc_id, object_entries,
+    object_key, parse_doc_id, read_board, read_object, set_attachment, set_board_entry,
+    set_object_entry, write_board, write_object,
 };
 use yrs::updates::decoder::Decode;
 use yrs::{Doc, ReadTxn, StateVector, Transact, Update};
@@ -251,8 +252,33 @@ fn document_ids_are_parsed() {
     assert_eq!(parse_doc_id("x:1"), None);
     assert_eq!(parse_doc_id("o:"), None);
     assert_eq!(parse_doc_id("spaces"), None);
-    assert_eq!(object_doc_id("123"), "o:123");
+    assert_eq!(
+        object_doc_id("5b0c8c8e-1111-4a43-9d0c-6f1f8f1d2a11"),
+        "o:5b0c8c8e-1111-4a43-9d0c-6f1f8f1d2a11"
+    );
     assert_eq!(board_doc_id("Boards/Hypothesis"), "b:Boards/Hypothesis");
+}
+
+#[test]
+fn object_ids_that_are_not_uuids_get_a_stable_uuid_document() {
+    assert_eq!(object_key("123"), "4cb952cc-635c-52cf-b8e6-570b30f1744a");
+    assert_eq!(
+        object_doc_id("123"),
+        "o:4cb952cc-635c-52cf-b8e6-570b30f1744a"
+    );
+    assert_eq!(
+        object_doc_id("202312101530"),
+        "o:61a80f70-fa50-58b1-9c05-1f43a12f687f"
+    );
+    assert_eq!(canonical_doc_id("o:123"), object_doc_id("123"));
+    assert_eq!(canonical_doc_id("space"), "space");
+    assert!(is_valid_doc_id(&object_doc_id("123")));
+    assert!(is_valid_doc_id("o:5B0C8C8E-1111-4A43-9D0C-6F1F8F1D2A11"));
+    assert!(!is_valid_doc_id("o:123"));
+    assert!(!is_valid_doc_id(&format!("b:{}", "x".repeat(600))));
+    assert!(!is_valid_doc_id("x:1"));
+    assert!(is_valid_doc_id("b:Boards/Hypothesis"));
+    assert!(is_valid_doc_id(SPACE_DOC));
 }
 
 #[test]

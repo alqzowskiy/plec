@@ -17,9 +17,10 @@ use yrs::{Doc, OffsetKind, Options, ReadTxn, StateVector, Transact, TransactionM
 use crate::SyncError;
 use crate::doc::{
     AttachmentEntry, DocKind, SPACE_DOC, SpaceEntry, attachments, board_doc_id, board_entries,
-    board_entry, board_id_for_path, new_doc, object_doc_id, object_entries, object_entry,
-    parse_doc_id, read_board, read_object, set_attachment, set_board_entry, set_object_entry,
-    set_space_name, space_name, write_board, write_object,
+    board_entry, board_id_for_path, canonical_doc_id, is_valid_doc_id, new_doc, object_doc_id,
+    object_entries, object_entry, object_head_id, object_key, parse_doc_id, read_board,
+    read_object, set_attachment, set_board_entry, set_object_entry, set_space_name, space_name,
+    write_board, write_object,
 };
 use crate::store::SyncStore;
 
@@ -141,15 +142,18 @@ fn merge_batch(doc_id: &str, batch: Vec<Vec<u8>>) -> Vec<LocalUpdate> {
 
 impl Bridge {
     pub fn new(workspace: Arc<Workspace>, store: SyncStore) -> Result<Self, SyncError> {
-        let mut docs = HashMap::new();
-        for doc_id in store.doc_ids()? {
-            let Some(state) = store.load_doc(&doc_id)? else {
+        let mut docs: HashMap<String, Doc> = HashMap::new();
+        let mut dirty = HashSet::new();
+        for stored_id in store.doc_ids()? {
+            let Some(state) = store.load_doc(&stored_id)? else {
                 continue;
             };
-            let doc = new_doc();
-            if apply_bytes(&doc, &state).is_ok() {
-                docs.insert(doc_id, doc);
+            let doc_id = canonical_doc_id(&stored_id);
+            if doc_id != stored_id {
+                dirty.insert(doc_id.clone());
             }
+            let doc = docs.entry(doc_id).or_insert_with(new_doc);
+            let _ = apply_bytes(doc, &state);
         }
         let attachment_hashes = store.attachment_hashes().unwrap_or_default();
         Ok(Self {
@@ -157,7 +161,7 @@ impl Bridge {
             store,
             docs,
             echo: HashMap::new(),
-            dirty: HashSet::new(),
+            dirty,
             stale: HashMap::new(),
             local_actor: SyncActor {
                 name: LOCAL_ACTOR_NAME.to_owned(),
@@ -239,7 +243,10 @@ impl Bridge {
     ) -> Result<Vec<LocalUpdate>, SyncError> {
         match parse_doc_id(doc_id) {
             Some(DocKind::Space) => self.apply_space(update, actor),
-            Some(DocKind::Object(id)) => self.apply_object(&id, update, actor),
+            Some(DocKind::Object(key)) => {
+                let id = self.object_id_for_key(&key);
+                self.apply_object(&id, update, actor)
+            }
             Some(DocKind::Board(id)) => self.apply_board(&id, update, actor),
             None => Err(SyncError::Document(format!("unknown document '{doc_id}'"))),
         }
@@ -249,9 +256,10 @@ impl Bridge {
         if parse_doc_id(doc_id).is_none() {
             return Err(SyncError::Document(format!("unknown document '{doc_id}'")));
         }
-        let doc = self.doc(doc_id);
+        let doc_id = canonical_doc_id(doc_id);
+        let doc = self.doc(&doc_id);
         apply_bytes(&doc, update)?;
-        self.dirty.insert(doc_id.to_owned());
+        self.dirty.insert(doc_id);
         Ok(())
     }
 
@@ -260,6 +268,26 @@ impl Bridge {
             || StateVector::default().encode_v1(),
             |doc| doc.transact().state_vector().encode_v1(),
         )
+    }
+
+    fn object_id_for_key(&self, key: &str) -> String {
+        if let Some(id) = self
+            .docs
+            .get(&object_doc_id(key))
+            .and_then(object_head_id)
+            .filter(|id| object_key(id) == key)
+        {
+            return id;
+        }
+        self.docs
+            .get(SPACE_DOC)
+            .and_then(|space| {
+                object_entries(space)
+                    .into_iter()
+                    .map(|(id, _)| id)
+                    .find(|id| object_key(id) == key)
+            })
+            .unwrap_or_else(|| key.to_owned())
     }
 
     pub fn known_doc_ids(&self) -> Vec<String> {
@@ -277,7 +305,10 @@ impl Bridge {
                     .map(|(id, _)| board_doc_id(&id)),
             );
         }
-        let mut ids: Vec<String> = ids.into_iter().collect();
+        let mut ids: Vec<String> = ids
+            .into_iter()
+            .filter(|doc_id| is_valid_doc_id(doc_id))
+            .collect();
         ids.sort();
         ids
     }

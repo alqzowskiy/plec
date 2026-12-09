@@ -10,12 +10,15 @@ use std::time::{Duration, Instant};
 use plec_sync::protocol::{Message, RemoteUpdate, decode, encode};
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tungstenite::http::StatusCode;
-use tungstenite::protocol::CloseFrame;
 use tungstenite::protocol::frame::coding::CloseCode;
-use tungstenite::{Message as Frame, WebSocket, accept_hdr};
+use tungstenite::protocol::{CloseFrame, WebSocketConfig};
+use tungstenite::{Message as Frame, WebSocket, accept_hdr_with_config};
 
 const POLL: Duration = Duration::from_millis(10);
 const LARGEST_MESSAGE_BYTES: usize = 256 * 1024;
+const LARGEST_FRAME_BYTES: usize = 1024 * 1024;
+const LARGEST_UPDATE_BYTES: usize = LARGEST_FRAME_BYTES - 1024;
+const LARGEST_DOC_ID_BYTES: usize = 512;
 
 #[derive(Clone)]
 struct Stored {
@@ -57,11 +60,22 @@ struct Shared {
     pushes: u64,
     blobs: HashMap<String, Vec<u8>>,
     uploads: u64,
+    largest_update: usize,
 }
 
-#[derive(Default)]
 pub struct ServerState {
     shared: Mutex<Shared>,
+}
+
+impl Default for ServerState {
+    fn default() -> Self {
+        Self {
+            shared: Mutex::new(Shared {
+                largest_update: LARGEST_UPDATE_BYTES,
+                ..Shared::default()
+            }),
+        }
+    }
 }
 
 impl ServerState {
@@ -179,6 +193,20 @@ impl FakeServer {
 
     pub fn pushes(&self) -> u64 {
         self.state.lock().pushes
+    }
+
+    pub fn stored_doc_ids(&self, space: &str) -> Vec<String> {
+        let mut ids: Vec<String> = self
+            .state
+            .lock()
+            .stored
+            .iter()
+            .filter(|stored| stored.space == space)
+            .map(|stored| stored.doc_id.clone())
+            .collect();
+        ids.sort();
+        ids.dedup();
+        ids
     }
 
     pub fn stored_count(&self, space: &str) -> usize {
@@ -425,7 +453,10 @@ fn serve(stream: TcpStream, state: &Arc<ServerState>, stop: &Arc<AtomicBool>) {
             None => Err(rejection(StatusCode::NOT_FOUND)),
         }
     };
-    let Ok(mut socket) = accept_hdr(stream, callback) else {
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(LARGEST_FRAME_BYTES))
+        .max_frame_size(Some(LARGEST_FRAME_BYTES));
+    let Ok(mut socket) = accept_hdr_with_config(stream, callback, Some(config)) else {
         return;
     };
     let Some((user, space)) = identity else {
@@ -510,6 +541,53 @@ fn send(socket: &mut WebSocket<TcpStream>, message: &Message) -> bool {
     socket.send(Frame::Binary(encode(message).into())).is_ok()
 }
 
+fn close_with(socket: &mut WebSocket<TcpStream>, code: CloseCode, reason: &str) {
+    let _ = socket.close(Some(CloseFrame {
+        code,
+        reason: reason.to_owned().into(),
+    }));
+    let _ = socket.flush();
+}
+
+fn fail(socket: &mut WebSocket<TcpStream>, code: u64, message: &str) -> bool {
+    send(
+        socket,
+        &Message::Error {
+            code,
+            message: message.to_owned(),
+        },
+    );
+    close_with(socket, CloseCode::Protocol, message);
+    false
+}
+
+pub fn is_uuid(text: &str) -> bool {
+    let groups: Vec<&str> = text.split('-').collect();
+    groups.len() == 5
+        && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, length)| {
+            group.len() == length && group.chars().all(|character| character.is_ascii_hexdigit())
+        })
+}
+
+fn is_valid_doc_id(doc_id: &str) -> bool {
+    if doc_id.len() >= LARGEST_DOC_ID_BYTES {
+        return false;
+    }
+    if doc_id == "space" {
+        return true;
+    }
+    if let Some(id) = doc_id.strip_prefix("o:") {
+        return is_uuid(id);
+    }
+    doc_id.strip_prefix("b:").is_some_and(|id| !id.is_empty())
+}
+
+fn is_valid_update(update: &[u8]) -> bool {
+    !update.is_empty()
+        && yrs::merge_updates_v1([update]).is_ok()
+        && yrs::encode_state_vector_from_update_v1(update).is_ok()
+}
+
 fn run_connection(
     socket: &mut WebSocket<TcpStream>,
     inbox: &Receiver<Vec<u8>>,
@@ -535,6 +613,10 @@ fn run_connection(
             Ok(_) => {}
             Err(tungstenite::Error::Io(error))
                 if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(tungstenite::Error::Capacity(_)) => {
+                close_with(socket, CloseCode::Size, "message too big");
+                return;
+            }
             Err(_) => return,
         }
         while let Ok(bytes) = inbox.try_recv() {
@@ -661,6 +743,27 @@ fn handle(
             doc_id,
             update,
         } => {
+            if !is_valid_doc_id(&doc_id) {
+                return fail(socket, 6, "invalid doc id");
+            }
+            if update.len() > state.lock().largest_update {
+                return send(
+                    socket,
+                    &Message::Error {
+                        code: 4,
+                        message: "payload too large".to_owned(),
+                    },
+                );
+            }
+            if !is_valid_update(&update) {
+                return send(
+                    socket,
+                    &Message::Error {
+                        code: 6,
+                        message: "invalid update".to_owned(),
+                    },
+                );
+            }
             let seq = {
                 let mut shared = state.lock();
                 if shared.rate_limited_pushes > 0 {
@@ -708,6 +811,9 @@ fn handle(
             doc_id,
             state_vector,
         } => {
+            if !is_valid_doc_id(&doc_id) {
+                return fail(socket, 6, "invalid doc id");
+            }
             let (seq, updates) = {
                 let mut shared = state.lock();
                 if let Some(client) = client_id.clone() {

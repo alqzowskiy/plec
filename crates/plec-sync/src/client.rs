@@ -16,7 +16,7 @@ use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{ClientRequestBuilder, Connector, HandshakeError, WebSocket};
 
 use crate::SyncError;
-use crate::doc::SPACE_DOC;
+use crate::doc::{SPACE_DOC, canonical_doc_id};
 use crate::protocol::{Message, PROTOCOL_VERSION, RemoteUpdate, decode, encode};
 use crate::session::{Presence, SessionObserver, StatusCell, TokenProvider, WorkerEvent};
 use crate::store::{PendingEntry, SyncStore};
@@ -600,7 +600,7 @@ impl Client {
             connection.allowance -= 1.0;
             let push = Message::Push {
                 request_id,
-                doc_id,
+                doc_id: canonical_doc_id(&doc_id),
                 update,
             };
             if !send(socket, &push) {

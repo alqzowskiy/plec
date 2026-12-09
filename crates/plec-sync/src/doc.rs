@@ -4,12 +4,14 @@ use plec_core::board::{Canvas, CanvasEdge, CanvasNode};
 use plec_core::{FieldMap, FieldValue, ObjectDocument, ObjectType, Relation, RelationType};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 use serde_yaml::{Mapping, Value as YamlValue};
+use sha1::{Digest, Sha1};
 use yrs::{
     Any, Array, ArrayPrelim, ArrayRef, Doc, GetString, Map, MapPrelim, MapRef, Number, OffsetKind,
     Options, Out, ReadTxn, TextRef, Transact, TransactionMut, WriteTxn,
 };
 
 use crate::diff::{apply_list, apply_text, list_changes};
+use crate::store::hex;
 
 pub const SPACE_DOC: &str = "space";
 
@@ -47,6 +49,11 @@ const KEY_SHA256: &str = "sha256";
 const KEY_SIZE: &str = "size";
 const KEY_NAME: &str = "name";
 const BOARD_KIND: &str = "board";
+const LARGEST_DOC_ID_BYTES: usize = 512;
+const URL_NAMESPACE: [u8; 16] = [
+    0x6b, 0xa7, 0xb8, 0x11, 0x9d, 0xad, 0x11, 0xd1, 0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8,
+];
+const OBJECT_KEY_PREFIX: &str = "https://plec.dev/objects/";
 const LARGEST_EXACT_FLOAT_INTEGER: f64 = 9_007_199_254_740_991.0;
 const SMALLEST_ENCODED_FLOAT_INTEGER: f64 = 2_147_483_648.0;
 
@@ -77,8 +84,62 @@ pub fn new_doc() -> Doc {
     })
 }
 
+pub fn is_uuid(text: &str) -> bool {
+    let groups: Vec<&str> = text.split('-').collect();
+    groups.len() == 5
+        && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, length)| {
+            group.len() == length && group.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+}
+
+fn uuid_v5(namespace: &[u8; 16], name: &str) -> String {
+    let mut hasher = Sha1::new();
+    hasher.update(namespace);
+    hasher.update(name.as_bytes());
+    let digest = hasher.finalize();
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x50;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let text = hex(&bytes);
+    format!(
+        "{}-{}-{}-{}-{}",
+        &text[..8],
+        &text[8..12],
+        &text[12..16],
+        &text[16..20],
+        &text[20..]
+    )
+}
+
+pub fn object_key(object_id: &str) -> String {
+    if is_uuid(object_id) {
+        object_id.to_owned()
+    } else {
+        uuid_v5(&URL_NAMESPACE, &format!("{OBJECT_KEY_PREFIX}{object_id}"))
+    }
+}
+
 pub fn object_doc_id(object_id: &str) -> String {
-    format!("{OBJECT_PREFIX}{object_id}")
+    format!("{OBJECT_PREFIX}{}", object_key(object_id))
+}
+
+pub fn canonical_doc_id(doc_id: &str) -> String {
+    match parse_doc_id(doc_id) {
+        Some(DocKind::Object(id)) => object_doc_id(&id),
+        _ => doc_id.to_owned(),
+    }
+}
+
+pub fn is_valid_doc_id(doc_id: &str) -> bool {
+    if doc_id.len() >= LARGEST_DOC_ID_BYTES {
+        return false;
+    }
+    match parse_doc_id(doc_id) {
+        Some(DocKind::Object(key)) => is_uuid(&key),
+        Some(_) => true,
+        None => false,
+    }
 }
 
 pub fn board_doc_id(board_id: &str) -> String {
@@ -121,6 +182,12 @@ pub fn write_object(txn: &mut TransactionMut, _doc: &Doc, object: &ObjectDocumen
     write_extra(txn, &object.extra);
     let body = txn.get_or_insert_text(BODY);
     write_text(txn, &body, &object.body);
+}
+
+pub fn object_head_id(doc: &Doc) -> Option<String> {
+    let txn = doc.transact();
+    let head = txn.get_map(HEAD)?;
+    string_at(&txn, &head, KEY_ID)
 }
 
 pub fn read_object(doc: &Doc) -> Option<ObjectDocument> {

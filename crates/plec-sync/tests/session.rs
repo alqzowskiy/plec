@@ -678,3 +678,43 @@ fn an_attachment_added_on_one_side_appears_on_the_other() {
         .collect();
     assert!(leftovers.is_empty(), "{leftovers:?}");
 }
+
+#[test]
+fn objects_whose_ids_are_not_uuids_sync_without_blocking_others() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let relative = "Ideas/Zettel.md";
+    fs::write(
+        ann.workspace.absolute_path(relative),
+        "---\nid: 202312101530\ntype: idea\ntitle: Zettel\n---\nImported from a slip box.\n",
+    )
+    .expect("imported note");
+    ann.workspace.refresh().expect("refresh");
+    assert!(
+        wait_until(CONVERGE, || bob.body("202312101530").as_deref()
+            == Some("Imported from a slip box.\n")),
+        "the imported note did not arrive"
+    );
+    let other = ann.create("After the import", "Still syncing.\n");
+    assert!(
+        wait_until(CONVERGE, || bob.body(&other).is_some()),
+        "a later change did not arrive"
+    );
+    bob.edit_body("202312101530", |body| format!("{body}Edited by Bob.\n"));
+    assert!(
+        wait_until(CONVERGE, || ann
+            .body("202312101530")
+            .is_some_and(|body| body.contains("Edited by Bob."))),
+        "an edit of the imported note did not come back"
+    );
+    settled(&server, &ann);
+    assert!(wait_until(CONVERGE, || ann.files() == bob.files()));
+    assert!(
+        server
+            .stored_doc_ids(SPACE)
+            .iter()
+            .filter_map(|doc_id| doc_id.strip_prefix("o:"))
+            .all(fake_server::is_uuid)
+    );
+}
