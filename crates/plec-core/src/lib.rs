@@ -32,7 +32,7 @@ pub use model::{
 pub use seed::Language;
 pub use workspace::{
     BibtexFailure, BibtexImport, BoardItemDraft, BoardMove, BoardView, ImportOutcome, ObjectDetail,
-    ObjectDraft, ObjectPatch, TrashEntry, VaultChange, VaultObserver, Workspace,
+    ObjectDraft, ObjectPatch, SyncActor, TrashEntry, VaultChange, VaultObserver, Workspace,
 };
 
 pub fn version() -> &'static str {

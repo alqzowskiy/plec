@@ -3,6 +3,7 @@ mod import;
 mod journal;
 mod objects;
 mod sync;
+mod synced;
 mod trash;
 mod views;
 
@@ -36,6 +37,7 @@ use import::draft_from_arxiv;
 use objects::draft_from_seed;
 use sync::Inner;
 
+pub use synced::SyncActor;
 pub use views::{
     BibtexFailure, BibtexImport, BoardItemDraft, BoardMove, BoardView, EdgeView, ImportOutcome,
     ItemView, ObjectDetail, ObjectDraft, ObjectPatch, RelationView, SectionView, TrashEntry,
@@ -136,6 +138,10 @@ impl Workspace {
         lock(&self.observers).push(observer);
     }
 
+    pub fn unsubscribe(&self, observer: &Arc<dyn VaultObserver>) {
+        lock(&self.observers).retain(|known| !Arc::ptr_eq(known, observer));
+    }
+
     pub fn unsubscribe_all(&self) {
         lock(&self.observers).clear();
     }
@@ -195,6 +201,27 @@ impl Workspace {
     ) -> PlecResult<T> {
         let recorded =
             action.and_then(|action| lock(&self.actor).clone().map(|actor| (action, actor)));
+        self.mutate_with(recorded, work)
+    }
+
+    fn mutate_by<T>(
+        &self,
+        action: ActivityAction,
+        actor: &SyncActor,
+        work: impl FnOnce(&mut Inner, &mut Vec<VaultChange>) -> PlecResult<T>,
+    ) -> PlecResult<T> {
+        let actor = Actor {
+            name: actor.name.trim().to_owned(),
+            session: actor.session.clone(),
+        };
+        self.mutate_with(Some((action, actor)), work)
+    }
+
+    fn mutate_with<T>(
+        &self,
+        recorded: Option<(ActivityAction, Actor)>,
+        work: impl FnOnce(&mut Inner, &mut Vec<VaultChange>) -> PlecResult<T>,
+    ) -> PlecResult<T> {
         let mut changes = Vec::new();
         let result = {
             let mut inner = lock(&self.inner);

@@ -1,10 +1,14 @@
+pub mod bridge;
 pub mod diff;
 pub mod doc;
 pub mod protocol;
 pub mod store;
 
+use plec_core::PlecError;
 use thiserror::Error;
 
+pub use bridge::{Bridge, LocalUpdate};
+pub use doc::{AttachmentEntry, DocKind, SpaceEntry};
 pub use protocol::{Message, PROTOCOL_VERSION, ProtocolError, RemoteUpdate};
 pub use store::{Link, SyncStore};
 
@@ -16,10 +20,24 @@ pub enum SyncError {
     Protocol(#[from] ProtocolError),
     #[error("parse error: {0}")]
     Parse(String),
+    #[error("document error: {0}")]
+    Document(String),
+    #[error("workspace error: {0}")]
+    Workspace(String),
 }
 
 impl From<std::io::Error> for SyncError {
     fn from(error: std::io::Error) -> Self {
         SyncError::Io(error.to_string())
+    }
+}
+
+impl From<PlecError> for SyncError {
+    fn from(error: PlecError) -> Self {
+        match error {
+            PlecError::Parse(message) => SyncError::Parse(message),
+            PlecError::Io(message) => SyncError::Io(message),
+            other => SyncError::Workspace(other.to_string()),
+        }
     }
 }

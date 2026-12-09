@@ -235,6 +235,33 @@ pub fn space_name(doc: &Doc) -> Option<String> {
     string_at(&txn, &meta, KEY_NAME)
 }
 
+fn space_child<T: ReadTxn>(txn: &T, root: &str, key: &str) -> Option<MapRef> {
+    match txn.get_map(root)?.get(txn, key)? {
+        Out::YMap(map) => Some(map),
+        _ => None,
+    }
+}
+
+pub fn object_entry(doc: &Doc, object_id: &str) -> Option<SpaceEntry> {
+    let txn = doc.transact();
+    let item = space_child(&txn, OBJECTS, object_id)?;
+    Some(SpaceEntry {
+        path: string_at(&txn, &item, KEY_PATH)?,
+        kind: string_at(&txn, &item, KEY_TYPE).unwrap_or_default(),
+        trashed: bool_at(&txn, &item, KEY_TRASHED),
+    })
+}
+
+pub fn board_entry(doc: &Doc, board_id: &str) -> Option<SpaceEntry> {
+    let txn = doc.transact();
+    let item = space_child(&txn, BOARDS, board_id)?;
+    Some(SpaceEntry {
+        path: string_at(&txn, &item, KEY_PATH)?,
+        kind: BOARD_KIND.to_owned(),
+        trashed: bool_at(&txn, &item, KEY_TRASHED),
+    })
+}
+
 pub fn object_entries(doc: &Doc) -> Vec<(String, SpaceEntry)> {
     let txn = doc.transact();
     let Some(objects) = txn.get_map(OBJECTS) else {
