@@ -254,3 +254,36 @@ fn an_acknowledgement_cut_short_by_a_crash_is_ignored() {
     reopened.acknowledge(2).expect("acknowledge");
     assert_eq!(ids(&reopened), vec![1, 3]);
 }
+
+#[test]
+fn linking_to_another_space_starts_from_a_clean_sync_state() {
+    let directory = space();
+    let store = SyncStore::open(directory.path()).expect("open");
+    let filled = |store: &SyncStore| {
+        store.save_doc("space", &[1, 2, 3]).expect("save");
+        store.append_pending(1, "space", &[4]).expect("append");
+        store.set_last_seq(42).expect("cursor");
+    };
+    store.set_link(&link()).expect("link");
+    filled(&store);
+    store.set_link(&link()).expect("same link again");
+    assert_eq!(store.last_seq().expect("cursor"), 42);
+    assert_eq!(store.doc_ids().expect("ids"), vec!["space"]);
+    let other = Link {
+        space_id: "9f4e2a10-2222-4b4b-8c8c-0a0b0c0d0e0f".to_owned(),
+        ..link()
+    };
+    store.set_link(&other).expect("re-share");
+    assert_eq!(store.link().expect("link"), Some(other.clone()));
+    assert_eq!(store.last_seq().expect("cursor"), 0);
+    assert!(store.doc_ids().expect("ids").is_empty());
+    assert!(store.pending().expect("pending").is_empty());
+    filled(&store);
+    store.remove_link().expect("unshare");
+    store
+        .set_link(&link())
+        .expect("shared again as a new space");
+    assert_eq!(store.last_seq().expect("cursor"), 0);
+    assert!(store.doc_ids().expect("ids").is_empty());
+    assert!(store.pending().expect("pending").is_empty());
+}

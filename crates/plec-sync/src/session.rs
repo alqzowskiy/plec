@@ -172,7 +172,10 @@ pub(crate) enum WorkerEvent {
         doc_id: String,
         update: Vec<u8>,
     },
-    CaughtUp(Option<u64>),
+    CaughtUp {
+        seq: Option<u64>,
+        restored: bool,
+    },
     StateVector(String, Sender<Vec<u8>>),
     DocList(Sender<Vec<(String, Vec<u8>)>>),
     Connected,
@@ -399,12 +402,16 @@ impl Worker {
             event @ (WorkerEvent::Remote { .. }
             | WorkerEvent::Skip(_)
             | WorkerEvent::State { .. }) => self.receive(vec![event]),
-            WorkerEvent::CaughtUp(seq) => {
+            WorkerEvent::CaughtUp { seq, restored } => {
                 if let Some(seq) = seq {
                     self.applied_seq = seq;
                     if self.save() && self.store.needs_full_fetch().unwrap_or(false) {
                         let _ = self.store.set_full_fetch(false);
                     }
+                }
+                if restored {
+                    let updates = self.bridge.full_updates();
+                    self.push(updates);
                 }
                 if !self.ingested {
                     self.ingested = true;

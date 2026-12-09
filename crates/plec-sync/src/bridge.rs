@@ -337,6 +337,16 @@ impl Bridge {
         Ok(())
     }
 
+    pub fn full_updates(&self) -> Vec<LocalUpdate> {
+        self.known_doc_ids()
+            .into_iter()
+            .filter_map(|doc_id| {
+                let update = full_state(self.docs.get(&doc_id)?);
+                (update.as_slice() != Update::EMPTY_V1).then_some(LocalUpdate { doc_id, update })
+            })
+            .collect()
+    }
+
     pub fn has_plans(&self) -> bool {
         !self.plans.is_empty()
     }

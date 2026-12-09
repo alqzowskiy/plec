@@ -177,6 +177,7 @@ struct Connection {
     in_flight: VecDeque<Sent>,
     deferred: Vec<PendingEntry>,
     rejected: bool,
+    restored: bool,
     close_code: Option<u16>,
     allowance: f64,
     refilled: Instant,
@@ -203,6 +204,7 @@ impl Connection {
             in_flight: VecDeque::new(),
             deferred: Vec::new(),
             rejected: false,
+            restored: false,
             close_code: None,
             allowance: PUSH_BURST,
             refilled: now,
@@ -656,7 +658,10 @@ impl Client {
             .then(|| connection.max_state_seq.max(connection.max_live));
         connection.phase = Phase::CaughtUp;
         self.context.status.update(|state| state.connected(true));
-        let _ = self.context.worker.send(WorkerEvent::CaughtUp(seq));
+        let _ = self.context.worker.send(WorkerEvent::CaughtUp {
+            seq,
+            restored: connection.restored,
+        });
     }
 
     fn serve(&mut self, socket: &mut Socket, connection: &mut Connection) -> Outcome {
@@ -850,7 +855,8 @@ impl Client {
                 self.refreshed = false;
                 self.context.status.update(|state| state.connected(false));
                 let full_fetch = self.context.store.needs_full_fetch().unwrap_or(false);
-                if connection.last_seq < compacted_before || full_fetch {
+                connection.restored = head_seq < connection.last_seq;
+                if connection.last_seq < compacted_before || full_fetch || connection.restored {
                     let state_vector = self
                         .ask_worker(|reply| WorkerEvent::StateVector(SPACE_DOC.to_owned(), reply));
                     let Some(state_vector) = state_vector else {

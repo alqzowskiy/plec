@@ -34,6 +34,8 @@ struct Cursor {
     last_seq: u64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     full_fetch: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    space_id: Option<String>,
 }
 
 pub type PendingEntry = (u64, String, Vec<u8>);
@@ -231,8 +233,45 @@ impl SyncStore {
     }
 
     pub fn set_link(&self, link: &Link) -> Result<(), SyncError> {
-        let _guard = self.guard();
-        write_json(&self.root.join(LINK_FILE), link)
+        let previous = self
+            .cursor()
+            .ok()
+            .and_then(|cursor| cursor.space_id)
+            .or_else(|| self.link().ok().flatten().map(|known| known.space_id));
+        if previous.is_some_and(|previous| previous != link.space_id) {
+            self.wipe()?;
+        }
+        {
+            let _guard = self.guard();
+            write_json(&self.root.join(LINK_FILE), link)?;
+        }
+        self.update_cursor(|cursor| cursor.space_id = Some(link.space_id.clone()))
+    }
+
+    fn wipe(&self) -> Result<(), SyncError> {
+        let mut shared = self.guard();
+        let docs = self.root.join(DOCS_FOLDER);
+        match fs::remove_dir_all(&docs) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        fs::create_dir_all(&docs)?;
+        for name in [
+            PENDING_FILE,
+            QUARANTINE_FILE,
+            CURSOR_FILE,
+            ATTACHMENTS_FILE,
+            UNWRITTEN_FILE,
+        ] {
+            match fs::remove_file(self.root.join(name)) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        shared.log = LogIndex::default();
+        Ok(())
     }
 
     pub fn remove_link(&self) -> Result<(), SyncError> {

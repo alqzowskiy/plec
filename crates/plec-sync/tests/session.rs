@@ -1111,3 +1111,30 @@ fn a_corrupt_document_is_fetched_again_instead_of_seeded_twice() {
     let _slot = Slot::take();
     lost_documents_case(|path, _| fs::write(path, b"\xff\xfe not yjs").expect("corrupt"));
 }
+
+#[test]
+fn a_server_restored_from_a_backup_gets_newer_content_back() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    settled(&server, &ann);
+    settled(&server, &bob);
+    let backup = server.head_seq(SPACE);
+    let id = shared_note(&ann, &bob);
+    bob.edit_body(&id, |body| format!("{body}Written after the backup.\n"));
+    assert!(wait_until(CONVERGE, || ann.body(&id) == bob.body(&id)));
+    settled(&server, &ann);
+    settled(&server, &bob);
+    thread::sleep(Duration::from_millis(700));
+    assert!(cursor(&ann) > backup);
+    server.restore_backup_at(SPACE, backup);
+    server.close_connections();
+    let mut carl = Member::new(false, "carl", "client-carl");
+    carl.start(&server.url());
+    assert!(
+        wait_until(RECOVER, || carl.body(&id).is_some()
+            && carl.body(&id) == ann.body(&id)),
+        "the restored server never got the newer content back"
+    );
+    assert!(wait_until(RECOVER, || carl.files() == ann.files()));
+}

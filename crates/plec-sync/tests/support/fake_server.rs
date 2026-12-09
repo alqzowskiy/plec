@@ -249,6 +249,19 @@ impl FakeServer {
         });
     }
 
+    pub fn restore_backup_at(&self, space: &str, seq: u64) {
+        let mut shared = self.state.lock();
+        shared
+            .stored
+            .retain(|stored| stored.space != space || stored.seq <= seq);
+        shared.next_seq = shared
+            .stored
+            .iter()
+            .map(|stored| stored.seq)
+            .max()
+            .unwrap_or(0);
+    }
+
     pub fn hold_live_to(&self, client_id: &str) {
         self.state.lock().holding.insert(client_id.to_owned());
     }
