@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -24,6 +24,7 @@ const UNKNOWN_MEMBER: &str = "Team member";
 const TEAM_NAME: &str = "Team";
 const TEAM_SESSION: &str = "sync:team";
 const LARGEST_REMOTE_BATCH: usize = 256;
+const CLIENT_STOP_WAIT: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SyncStatus {
@@ -152,6 +153,7 @@ pub(crate) struct StatusCell {
     state: Mutex<StatusState>,
     notifying: Mutex<()>,
     observer: Arc<dyn SessionObserver>,
+    silent: AtomicBool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -169,7 +171,13 @@ impl StatusCell {
             }),
             notifying: Mutex::new(()),
             observer,
+            silent: AtomicBool::new(false),
         }
+    }
+
+    fn silence(&self) {
+        let _notifying = lock(&self.notifying);
+        self.silent.store(true, Ordering::SeqCst);
     }
 
     pub fn update(&self, change: impl FnOnce(&mut StatusState)) {
@@ -183,7 +191,9 @@ impl StatusCell {
                 status
             })
         };
-        if let Some(status) = changed {
+        if let Some(status) = changed
+            && !self.silent.load(Ordering::SeqCst)
+        {
             self.observer.status_changed(status);
         }
     }
@@ -622,6 +632,9 @@ pub struct Session {
     status: Arc<StatusCell>,
     worker: Option<JoinHandle<()>>,
     client: Option<JoinHandle<()>>,
+    client_done: Receiver<()>,
+    client_store: SyncStore,
+    client_alive: Arc<AtomicBool>,
 }
 
 impl Session {
@@ -691,21 +704,28 @@ impl Session {
             .spawn(move || worker.run())?;
         let mut me = config.user;
         me.client_id = config.client_id.clone();
+        let client_store = store.revocable();
+        let client_alive = Arc::new(AtomicBool::new(true));
         let context = ClientContext {
             url,
             client_id: config.client_id,
             me,
             tokens,
             observer,
-            store,
+            store: client_store.clone(),
             worker: events.clone(),
             commands: command_receiver,
             status: status.clone(),
             names,
+            alive: client_alive.clone(),
         };
+        let (client_finished, client_done) = mpsc::channel();
         let client = thread::Builder::new()
             .name("plec-sync-client".to_owned())
-            .spawn(move || client::run(context))?;
+            .spawn(move || {
+                client::run(context);
+                let _ = client_finished.send(());
+            })?;
         Ok(Self {
             workspace,
             forwarder,
@@ -715,6 +735,9 @@ impl Session {
             status,
             worker: Some(worker),
             client: Some(client),
+            client_done,
+            client_store,
+            client_alive,
         })
     }
 
@@ -735,7 +758,16 @@ impl Session {
         lock(&self.forwarding.sender).take();
         let _ = self.commands.send(ClientCommand::Stop);
         if let Some(client) = self.client.take() {
-            let _ = client.join();
+            match self.client_done.recv_timeout(CLIENT_STOP_WAIT) {
+                Ok(()) | Err(RecvTimeoutError::Disconnected) => {
+                    let _ = client.join();
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    self.client_alive.store(false, Ordering::SeqCst);
+                    self.client_store.retire();
+                    self.status.silence();
+                }
+            }
         }
         let _ = self.events.send(WorkerEvent::Stop);
         if let Some(worker) = self.worker.take() {

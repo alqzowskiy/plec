@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use plec_core::vault::{PLEC_FOLDER, write_atomic};
@@ -75,6 +76,7 @@ struct Shared {
 pub struct SyncStore {
     root: PathBuf,
     lock: Arc<Mutex<Shared>>,
+    retired: Arc<AtomicBool>,
 }
 
 fn shared_lock(root: &Path) -> Arc<Mutex<Shared>> {
@@ -201,7 +203,11 @@ impl SyncStore {
         let root = space_root.join(PLEC_FOLDER).join(SYNC_FOLDER);
         fs::create_dir_all(root.join(DOCS_FOLDER))?;
         let lock = shared_lock(&root);
-        let store = Self { root, lock };
+        let store = Self {
+            root,
+            lock,
+            retired: Arc::new(AtomicBool::new(false)),
+        };
         store.repair_pending()?;
         Ok(store)
     }
@@ -210,8 +216,25 @@ impl SyncStore {
         &self.root
     }
 
-    fn guard(&self) -> MutexGuard<'_, Shared> {
-        self.lock.lock().unwrap_or_else(PoisonError::into_inner)
+    fn guard(&self) -> Result<MutexGuard<'_, Shared>, SyncError> {
+        let guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.retired.load(Ordering::SeqCst) {
+            return Err(SyncError::Io("the sync session has stopped".to_owned()));
+        }
+        Ok(guard)
+    }
+
+    pub(crate) fn revocable(&self) -> SyncStore {
+        SyncStore {
+            root: self.root.clone(),
+            lock: self.lock.clone(),
+            retired: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub(crate) fn retire(&self) {
+        let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        self.retired.store(true, Ordering::SeqCst);
     }
 
     fn doc_path(&self, doc_id: &str) -> PathBuf {
@@ -242,14 +265,14 @@ impl SyncStore {
             self.wipe()?;
         }
         {
-            let _guard = self.guard();
+            let _guard = self.guard()?;
             write_json(&self.root.join(LINK_FILE), link)?;
         }
         self.update_cursor(|cursor| cursor.space_id = Some(link.space_id.clone()))
     }
 
     fn wipe(&self) -> Result<(), SyncError> {
-        let mut shared = self.guard();
+        let mut shared = self.guard()?;
         let docs = self.root.join(DOCS_FOLDER);
         match fs::remove_dir_all(&docs) {
             Ok(()) => {}
@@ -275,7 +298,7 @@ impl SyncStore {
     }
 
     pub fn remove_link(&self) -> Result<(), SyncError> {
-        let _guard = self.guard();
+        let _guard = self.guard()?;
         match fs::remove_file(self.root.join(LINK_FILE)) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -288,7 +311,7 @@ impl SyncStore {
     }
 
     pub fn save_doc(&self, doc_id: &str, state: &[u8]) -> Result<(), SyncError> {
-        let _guard = self.guard();
+        let _guard = self.guard()?;
         write_atomic(&self.doc_path(doc_id), state)?;
         let mut index: BTreeMap<String, String> =
             read_json(&self.doc_index_path())?.unwrap_or_default();
@@ -341,7 +364,7 @@ impl SyncStore {
         doc_id: &str,
         update: &[u8],
     ) -> Result<(), SyncError> {
-        let mut shared = self.guard();
+        let mut shared = self.guard()?;
         let record = encode_record(request_id, doc_id, update);
         self.append_to_log(&record, true)?;
         shared.log.insert(request_id, record.len());
@@ -361,12 +384,12 @@ impl SyncStore {
     }
 
     pub fn acknowledge_all(&self, request_ids: &[u64]) -> Result<(), SyncError> {
-        let mut shared = self.guard();
+        let mut shared = self.guard()?;
         self.acknowledge_locked(&mut shared, request_ids)
     }
 
     pub fn quarantine(&self, entry: &PendingEntry) -> Result<(), SyncError> {
-        let mut shared = self.guard();
+        let mut shared = self.guard()?;
         let (request_id, doc_id, update) = entry;
         let path = self.root.join(QUARANTINE_FILE);
         let mut file = OpenOptions::new().create(true).append(true).open(&path)?;
@@ -430,7 +453,7 @@ impl SyncStore {
     }
 
     fn repair_pending(&self) -> Result<(), SyncError> {
-        let mut shared = self.guard();
+        let mut shared = self.guard()?;
         let path = self.pending_path();
         let bytes = read_optional(&path)?.unwrap_or_default();
         let (records, valid) = decode_records(&bytes);
@@ -454,7 +477,7 @@ impl SyncStore {
     }
 
     fn update_cursor(&self, change: impl FnOnce(&mut Cursor)) -> Result<(), SyncError> {
-        let _guard = self.guard();
+        let _guard = self.guard()?;
         let mut cursor = self.cursor().unwrap_or_default();
         change(&mut cursor);
         write_json(&self.root.join(CURSOR_FILE), &cursor)
@@ -481,7 +504,7 @@ impl SyncStore {
     }
 
     pub fn set_unwritten(&self, files: &BTreeMap<String, String>) -> Result<(), SyncError> {
-        let _guard = self.guard();
+        let _guard = self.guard()?;
         let path = self.root.join(UNWRITTEN_FILE);
         if files.is_empty() {
             return match fs::remove_file(path) {
@@ -501,7 +524,7 @@ impl SyncStore {
         &self,
         hashes: &BTreeMap<String, String>,
     ) -> Result<(), SyncError> {
-        let _guard = self.guard();
+        let _guard = self.guard()?;
         write_json(&self.root.join(ATTACHMENTS_FILE), hashes)
     }
 }

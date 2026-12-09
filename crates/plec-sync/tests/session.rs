@@ -1256,3 +1256,39 @@ fn the_socket_and_an_attachment_upload_share_one_token_refresh() {
     assert_eq!(bob.tokens.refreshes.load(Ordering::SeqCst), 1);
     assert!(!ever_failed(&bob));
 }
+
+#[test]
+fn stopping_returns_quickly_while_the_server_never_answers() {
+    let _slot = Slot::take();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("address").port();
+    let held = Arc::new(Mutex::new(Vec::new()));
+    {
+        let held = held.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                held.lock().expect("held").push(stream);
+            }
+        });
+    }
+    let mut bob = Member::new(false, "bob", "client-bob");
+    bob.start(&format!("http://127.0.0.1:{port}"));
+    assert!(wait_until(CONVERGE, || !held
+        .lock()
+        .expect("held")
+        .is_empty()));
+    let id = bob.create("Written while connecting", "Kept on disk.\n");
+    assert!(wait_until(CONVERGE, || pending_count(&bob) > 0));
+    let started = Instant::now();
+    bob.stop();
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(3), "stop took {took:?}");
+    let store = SyncStore::open(bob.workspace.root()).expect("store");
+    assert!(
+        store
+            .load_doc(&plec_sync::doc::object_doc_id(&id))
+            .expect("load")
+            .is_some(),
+        "the documents were not saved on stop"
+    );
+}

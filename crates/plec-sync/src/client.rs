@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::hash::{BuildHasher, Hasher};
 use std::io::ErrorKind;
 use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -153,6 +154,7 @@ pub(crate) struct ClientContext {
     pub commands: Receiver<ClientCommand>,
     pub status: Arc<StatusCell>,
     pub names: Arc<Mutex<HashMap<String, String>>>,
+    pub alive: Arc<AtomicBool>,
 }
 
 struct Client {
@@ -543,6 +545,9 @@ impl Client {
         self.context
             .status
             .update(|state| state.acknowledged(request_id));
+        if !self.context.alive.load(Ordering::SeqCst) {
+            return;
+        }
         self.context.observer.problems_reported(vec![format!(
             "{}: {reason}, so it was set aside in .plec/sync/quarantine.log",
             entry.1
@@ -597,6 +602,9 @@ impl Client {
     }
 
     fn publish_presence(&self) {
+        if !self.context.alive.load(Ordering::SeqCst) {
+            return;
+        }
         let mut members: Vec<Presence> = std::iter::once(self.context.me.clone())
             .chain(self.others.values().map(|(presence, _)| presence.clone()))
             .collect();
