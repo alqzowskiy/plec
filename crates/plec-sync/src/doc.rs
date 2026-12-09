@@ -6,8 +6,10 @@ use serde_json::{Map as JsonMap, Value as JsonValue};
 use serde_yaml::{Mapping, Value as YamlValue};
 use yrs::{
     Any, Array, ArrayPrelim, ArrayRef, Doc, GetString, Map, MapPrelim, MapRef, Number, OffsetKind,
-    Options, Out, ReadTxn, Text, TextRef, Transact, TransactionMut, WriteTxn,
+    Options, Out, ReadTxn, TextRef, Transact, TransactionMut, WriteTxn,
 };
+
+use crate::diff::{apply_list, apply_text, list_changes};
 
 pub const SPACE_DOC: &str = "space";
 
@@ -370,27 +372,25 @@ fn strings_of<T: ReadTxn>(txn: &T, array: &ArrayRef) -> Vec<String> {
         .collect()
 }
 
+fn array_values<T: ReadTxn>(txn: &T, array: &ArrayRef) -> Vec<Any> {
+    array
+        .iter(txn)
+        .map(|value| match value {
+            Out::Any(any) => any,
+            _ => Any::Undefined,
+        })
+        .collect()
+}
+
 fn write_strings(txn: &mut TransactionMut, array: &ArrayRef, wanted: &[String]) {
-    if strings_of(txn, array) == wanted {
-        return;
-    }
-    let length = array.len(txn);
-    if length > 0 {
-        array.remove_range(txn, 0, length);
-    }
-    array.insert_range(txn, 0, wanted.iter().map(|item| Any::from(item.as_str())));
+    let current = array_values(txn, array);
+    let wanted: Vec<Any> = wanted.iter().map(|item| Any::from(item.as_str())).collect();
+    apply_list(txn, array, &current, &wanted);
 }
 
 fn write_text(txn: &mut TransactionMut, text: &TextRef, wanted: &str) {
     let current = text.get_string(txn);
-    if current == wanted {
-        return;
-    }
-    let length = text.len(txn);
-    if length > 0 {
-        text.remove_range(txn, 0, length);
-    }
-    text.insert(txn, 0, wanted);
+    apply_text(txn, text, &current, wanted);
 }
 
 fn write_fields(txn: &mut TransactionMut, fields: &FieldMap) {
@@ -498,15 +498,18 @@ fn write_relations(txn: &mut TransactionMut, relations: &[Relation]) {
         .iter()
         .map(|relation| Some(relation_parts(relation)))
         .collect();
-    if current == wanted {
-        return;
-    }
-    let length = array.len(txn);
-    if length > 0 {
-        array.remove_range(txn, 0, length);
-    }
-    for (index, relation) in relations.iter().enumerate() {
-        array.insert(txn, index as u32, relation_prelim(relation));
+    for (old_range, new_range) in list_changes(&current, &wanted) {
+        let length = (old_range.end - old_range.start) as u32;
+        if length > 0 {
+            array.remove_range(txn, old_range.start as u32, length);
+        }
+        for (offset, relation) in relations[new_range].iter().enumerate() {
+            array.insert(
+                txn,
+                (old_range.start + offset) as u32,
+                relation_prelim(relation),
+            );
+        }
     }
 }
 
