@@ -90,8 +90,9 @@ struct ObjectDetailView: View {
         }
         .onDisappear {
             let editor = editor
+            let model = model
             Task {
-                await editor.flush()
+                model.report(await editor.saveBeforeLeaving())
             }
         }
         .alert(

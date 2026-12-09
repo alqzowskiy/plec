@@ -29,6 +29,31 @@ impl core::VaultObserver for ObserverBridge {
     }
 }
 
+fn graph_data_from(graph: core::GraphData) -> GraphData {
+    GraphData {
+        nodes: graph
+            .nodes
+            .into_iter()
+            .map(|node| GraphNode {
+                id: node.id,
+                object_type: node.object_type.into(),
+                title: node.title,
+                degree: node.degree,
+            })
+            .collect(),
+        edges: graph
+            .edges
+            .into_iter()
+            .map(|edge| GraphEdge {
+                source: edge.source,
+                target: edge.target,
+                kind: edge.kind,
+            })
+            .collect(),
+        total_nodes: graph.total_nodes,
+    }
+}
+
 #[derive(uniffi::Object)]
 pub struct Workspace {
     inner: Arc<core::Workspace>,
@@ -82,6 +107,10 @@ impl Workspace {
 
     pub fn absolute_path(&self, relative: String) -> String {
         self.inner.absolute_path(&relative).display().to_string()
+    }
+
+    pub fn backup_path(&self, relative: String) -> String {
+        self.inner.backup_path(&relative).display().to_string()
     }
 
     pub fn subscribe(&self, observer: Arc<dyn VaultObserver>) {
@@ -148,29 +177,11 @@ impl Workspace {
     }
 
     pub fn graph(&self, node_limit: u32) -> PlecOutcome<GraphData> {
-        let graph = self.inner.graph(node_limit)?;
-        Ok(GraphData {
-            nodes: graph
-                .nodes
-                .into_iter()
-                .map(|node| GraphNode {
-                    id: node.id,
-                    object_type: node.object_type.into(),
-                    title: node.title,
-                    degree: node.degree,
-                })
-                .collect(),
-            edges: graph
-                .edges
-                .into_iter()
-                .map(|edge| GraphEdge {
-                    source: edge.source,
-                    target: edge.target,
-                    kind: edge.kind,
-                })
-                .collect(),
-            total_nodes: graph.total_nodes,
-        })
+        Ok(graph_data_from(self.inner.graph(node_limit)?))
+    }
+
+    pub fn local_graph(&self, id: String) -> PlecOutcome<GraphData> {
+        Ok(graph_data_from(self.inner.local_graph(&id)?))
     }
 
     pub fn list_tags(&self) -> PlecOutcome<Vec<TagCount>> {

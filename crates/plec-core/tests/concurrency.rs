@@ -29,7 +29,8 @@ impl VaultObserver for Recorder {
 fn watched_vault() -> (TempDir, Arc<Workspace>, Receiver<VaultChange>) {
     let directory = tempfile::tempdir().expect("tempdir");
     let workspace =
-        Workspace::open(directory.path().join("Vault"), Language::English).expect("open");
+        Workspace::open_with_starter_data(directory.path().join("Vault"), Language::English, true)
+            .expect("open");
     let (sender, receiver) = mpsc::channel();
     workspace.subscribe(Arc::new(Recorder {
         sender: Mutex::new(sender),

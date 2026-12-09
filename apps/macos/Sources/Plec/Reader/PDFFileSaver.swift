@@ -42,6 +42,7 @@ nonisolated enum PDFFileSaver {
         _ data: Data,
         to url: URL,
         expectedPageCount: Int,
+        backup: URL? = nil,
         replace: Replace = replaceInPlace
     ) throws {
         guard let check = PDFDocument(data: data), check.pageCount == expectedPageCount else {
@@ -50,9 +51,37 @@ nonisolated enum PDFFileSaver {
         let temporary = temporaryURL(beside: url)
         do {
             try data.write(to: temporary, options: .withoutOverwriting)
+            guard let written = PDFDocument(url: temporary), written.pageCount == expectedPageCount else {
+                throw PDFSaveError.unreadableOutput
+            }
+            if let backup {
+                try keepOriginal(of: url, at: backup)
+            }
             try replace(url, temporary)
         } catch {
             try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
+    }
+
+    static func keepOriginal(of url: URL, at backup: URL) throws {
+        let manager = FileManager.default
+        guard !manager.fileExists(atPath: backup.path(percentEncoded: false)),
+            manager.fileExists(atPath: url.path(percentEncoded: false))
+        else {
+            return
+        }
+        let folder = backup.deletingLastPathComponent()
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let staging = folder.appending(
+            path: ".\(backup.lastPathComponent).\(UUID().uuidString).tmp",
+            directoryHint: .notDirectory
+        )
+        do {
+            try manager.copyItem(at: url, to: staging)
+            try manager.moveItem(at: staging, to: backup)
+        } catch {
+            try? manager.removeItem(at: staging)
             throw error
         }
     }

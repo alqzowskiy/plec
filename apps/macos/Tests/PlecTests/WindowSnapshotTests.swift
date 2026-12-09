@@ -106,7 +106,7 @@ struct SampleVault {
         let root = FileManager.default.temporaryDirectory
             .appending(path: "plec-sample-\(UUID().uuidString)")
         let model = AppModel()
-        await model.openVault(at: root.path(percentEncoded: false))
+        await model.openVault(at: root.path(percentEncoded: false), seedsStarterData: true)
         let client = try #require(model.client)
         let created = try await client.perform { workspace in
             let concept = try workspace.createObject(

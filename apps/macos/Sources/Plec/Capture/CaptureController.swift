@@ -247,6 +247,12 @@ final class CaptureAppDelegate: NSObject, NSApplicationDelegate {
         CaptureController.shared.start()
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        OpenEditors.shared.terminationReply { shouldTerminate in
+            sender.reply(toApplicationShouldTerminate: shouldTerminate)
+        }
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         CaptureController.shared.stop()
     }

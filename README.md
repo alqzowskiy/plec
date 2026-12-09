@@ -20,7 +20,7 @@ There is no AI inside the app. Plec ships an MCP server instead, so Claude or an
 - **Home and graph.** Every space opens on a home page with its numbers, recent changes and a graph of how its objects connect, like the graph view in Obsidian.
 - **Boards.** An infinite canvas with cards, text notes, sections and labeled arrows. Drag objects in from any list.
 - **Paper import.** Paste an arXiv link or a DOI and get the title, authors, year and abstract. A BibTeX file brings in a whole library. Importing the same paper twice opens the one you have, and papers go back out as BibTeX or as a ready citation.
-- **PDF reader.** Read a paper next to its note, highlight in four colors, and turn a highlight into a quote in the note with its page number. Highlights are saved in the PDF itself, so Preview and other readers show them too.
+- **PDF reader.** Read a paper next to its note, highlight in four colors, and turn a highlight into a quote in the note with its page number. Highlights are saved in the PDF itself, so Preview and other readers show them too. Before the first change Plec keeps a copy of the original file in the space.
 - **Tables and images in notes.** Standard Markdown tables with Tab between cells, and images you paste or drop are saved inside the space.
 - **Quick capture.** Press ⌥Space in any app, type a thought or paste a paper link, press Return and keep working. Captured items wait in the inbox on the home page.
 - **Fast search.** Full-text search across everything, and quick open with ⌘K.
@@ -83,7 +83,7 @@ Every object is a Markdown file with YAML frontmatter, named after its title. Bo
 | ⌥Space | Quick capture, from any app |
 | ⌘1 to ⌘4 | Papers, Concepts, Ideas, Directions |
 | ⌘F | Filter the current list |
-| ⌘⌫ | Move to trash |
+| ⌘⌫ | Move to trash; on a board, delete the selected cards |
 
 ## Build from source
 

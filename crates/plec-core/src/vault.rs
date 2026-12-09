@@ -12,6 +12,7 @@ pub const ATTACHMENTS_FOLDER: &str = "Attachments";
 pub const PLEC_FOLDER: &str = ".plec";
 pub const LEGACY_FOLDER: &str = ".plura";
 pub const TRASH_FOLDER: &str = "trash";
+pub const BACKUPS_FOLDER: &str = "backups";
 pub const OBJECT_EXTENSION: &str = "md";
 pub const BOARD_EXTENSION: &str = "canvas";
 const MAX_STEM_CHARACTERS: usize = 120;
@@ -86,6 +87,17 @@ impl VaultPaths {
 
     pub fn trash_folder(&self) -> PathBuf {
         self.plec_folder().join(TRASH_FOLDER)
+    }
+
+    pub fn backups_folder(&self) -> PathBuf {
+        self.plec_folder().join(BACKUPS_FOLDER)
+    }
+
+    pub fn backup_of(&self, relative: &str) -> PathBuf {
+        relative
+            .split(['/', '\\'])
+            .filter(|segment| !segment.is_empty() && *segment != "." && *segment != "..")
+            .fold(self.backups_folder(), |path, segment| path.join(segment))
     }
 
     pub fn absolute(&self, relative: &str) -> PathBuf {

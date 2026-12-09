@@ -18,6 +18,7 @@ Plec/
     ├── config.json
     ├── index.sqlite
     ├── activity/
+    ├── backups/
     └── trash/
 ```
 
@@ -27,7 +28,7 @@ Subfolders inside the four object folders are allowed. The type of a file withou
 
 You can have several vaults. The app calls them spaces and lets you switch between them; each one is an independent folder with this layout, and nothing is shared between them.
 
-Everything under `.plec/` is owned by Plec. `index.sqlite` is a cache that can be deleted at any time and is rebuilt from the files. `config.json` holds the format version. `activity/` is the journal of changes made by agents, with the earlier contents of the files they touched; deleting it only loses the ability to undo those changes.
+Everything under `.plec/` is owned by Plec. `index.sqlite` is a cache that can be deleted at any time and is rebuilt from the files. `config.json` holds the format version. `activity/` is the journal of changes made by agents, with the earlier contents of the files they touched; deleting it only loses the ability to undo those changes. `backups/` keeps the original of a PDF from before Plec first wrote highlights into it, under the same relative path, for example `.plec/backups/Attachments/1706.03762.pdf`. Backups are never indexed or searched, and they can be deleted at any time.
 
 Versions before 0.3.0, when the app was called Plura, kept this folder as `.plura/`. The first time Plec opens such a vault, it renames `.plura/` to `.plec/`, so the index, the trash and the activity journal carry over, and changes recorded before the rename can still be undone. If both folders exist, `.plec/` is used and `.plura/` is left as it is.
 
@@ -171,6 +172,6 @@ The Plec app, the MCP server and any other editor may change the vault at the sa
 
 ## Starter data
 
-A new space is empty unless you ask for the example research notes when creating it. The example consists of seven direction files, the idea with the main hypothesis, and the boards `Pipeline` and `Hypothesis`. Texts and section labels follow the system language, English or Russian.
+A new space is empty unless you ask for the example research notes when creating it. Opening an existing folder in the app never adds them, even when the folder is empty. The example consists of seven direction files, the idea with the main hypothesis, and the boards `Pipeline` and `Hypothesis`. Texts and section labels follow the system language, English or Russian.
 
 The MCP server adds the same example when it is pointed with `--vault` at a folder that is completely empty. A folder that already contains anything visible is never seeded.

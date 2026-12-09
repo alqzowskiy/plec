@@ -26,8 +26,6 @@ struct LocalGraph: View {
     @Environment(AppModel.self) private var model
     @State private var data: GraphData?
 
-    private static let nodeLimit: UInt32 = 2000
-
     var body: some View {
         Group {
             if let data, data.nodes.count > 1 {
@@ -66,29 +64,13 @@ struct LocalGraph: View {
         guard let client = model.client else {
             return
         }
-        let limit = Self.nodeLimit
-        let whole = try? await client.perform { try $0.graph(nodeLimit: limit) }
-        guard let whole, !Task.isCancelled else {
+        let objectID = objectID
+        let neighborhood = try? await client.perform { try $0.localGraph(id: objectID) }
+        guard let neighborhood, !Task.isCancelled else {
             return
         }
-        let neighborhood = Self.neighborhood(of: objectID, in: whole)
         if neighborhood != data {
             data = neighborhood
         }
-    }
-
-    nonisolated static func neighborhood(of objectID: String, in graph: GraphData) -> GraphData {
-        var members: Set<String> = [objectID]
-        for edge in graph.edges {
-            if edge.source == objectID {
-                members.insert(edge.target)
-            } else if edge.target == objectID {
-                members.insert(edge.source)
-            }
-        }
-        let nodes = graph.nodes.filter { members.contains($0.id) }
-        let present = Set(nodes.map(\.id))
-        let edges = graph.edges.filter { present.contains($0.source) && present.contains($0.target) }
-        return GraphData(nodes: nodes, edges: edges, totalNodes: UInt64(nodes.count))
     }
 }

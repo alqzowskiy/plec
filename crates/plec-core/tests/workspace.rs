@@ -17,7 +17,9 @@ const ARXIV_FIXTURE: &str = include_str!("fixtures/arxiv_1706.03762.xml");
 
 fn open_vault(language: Language) -> (TempDir, Arc<Workspace>) {
     let directory = tempfile::tempdir().expect("tempdir");
-    let workspace = Workspace::open(directory.path().join("Vault"), language).expect("open");
+    let workspace =
+        Workspace::open_with_starter_data(directory.path().join("Vault"), language, true)
+            .expect("open");
     (directory, workspace)
 }
 
@@ -975,7 +977,8 @@ fn index_is_rebuilt_from_files() {
     let directory = tempfile::tempdir().expect("tempdir");
     let root = directory.path().join("Vault");
     let (paper_id, concept_id) = {
-        let workspace = Workspace::open(&root, Language::English).expect("open");
+        let workspace =
+            Workspace::open_with_starter_data(&root, Language::English, true).expect("open");
         let concept = create(&workspace, ObjectType::Concept, "Entropy", "");
         let paper = create(&workspace, ObjectType::Paper, "Reader", "See [[Entropy]].");
         (paper.id, concept.id)
@@ -1061,7 +1064,7 @@ fn a_space_from_before_the_rename_keeps_its_index_trash_and_history() {
 fn a_space_with_both_internal_folders_keeps_the_current_one() {
     let directory = tempfile::tempdir().expect("tempdir");
     let root = directory.path().join("Vault");
-    drop(Workspace::open(&root, Language::English).expect("open"));
+    drop(Workspace::open_with_starter_data(&root, Language::English, true).expect("open"));
     fs::create_dir_all(root.join(".plura")).expect("stray folder");
     fs::write(root.join(".plura/config.json"), "stale").expect("stray config");
     let workspace = Workspace::open(&root, Language::English).expect("reopen");
@@ -1204,4 +1207,153 @@ fn vault_files_are_plain_markdown_for_other_editors() {
             "Papers"
         ]
     );
+}
+
+#[test]
+fn opening_a_folder_never_adds_example_notes() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let empty = directory.path().join("Empty");
+    let hidden_only = directory.path().join("Hidden only");
+    fs::create_dir_all(&empty).expect("mkdir");
+    fs::create_dir_all(hidden_only.join(".git")).expect("mkdir");
+    fs::write(hidden_only.join(".DS_Store"), b"").expect("write");
+    for root in [&empty, &hidden_only] {
+        let workspace = Workspace::open(root, Language::English).expect("open");
+        let counts = workspace.counts().expect("counts");
+        assert_eq!(
+            (
+                counts.papers,
+                counts.concepts,
+                counts.ideas,
+                counts.directions,
+                counts.boards
+            ),
+            (0, 0, 0, 0, 0),
+            "{}",
+            root.display()
+        );
+        assert!(
+            fs::read_dir(root.join("Directions"))
+                .expect("read_dir")
+                .next()
+                .is_none()
+        );
+        assert!(
+            fs::read_dir(root.join("Boards"))
+                .expect("read_dir")
+                .next()
+                .is_none()
+        );
+    }
+
+    let requested = directory.path().join("New with examples");
+    let workspace =
+        Workspace::open_with_starter_data(&requested, Language::English, true).expect("open");
+    assert_eq!(workspace.counts().expect("counts").directions, 7);
+}
+
+#[test]
+fn local_graph_keeps_the_neighbours_of_a_rarely_linked_object() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let workspace =
+        Workspace::open(directory.path().join("Vault"), Language::English).expect("open");
+    let hub_titles: Vec<String> = (0..12).map(|index| format!("Hub {index}")).collect();
+    let all_links: String = hub_titles
+        .iter()
+        .map(|title| format!("[[{title}]]"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    for title in &hub_titles {
+        create(&workspace, ObjectType::Concept, title, &all_links);
+    }
+    let quiet = create(
+        &workspace,
+        ObjectType::Idea,
+        "Quiet idea",
+        "See [[Quiet source]].",
+    );
+    let source = create(&workspace, ObjectType::Paper, "Quiet source", "");
+    let lonely = create(&workspace, ObjectType::Idea, "Lonely idea", "");
+
+    let truncated = workspace.graph(6).expect("graph");
+    assert!(truncated.nodes.iter().all(|node| node.id != quiet.id));
+
+    let local = workspace.local_graph(&quiet.id).expect("local graph");
+    let mut ids: Vec<&str> = local.nodes.iter().map(|node| node.id.as_str()).collect();
+    ids.sort_unstable();
+    let mut expected = vec![quiet.id.as_str(), source.id.as_str()];
+    expected.sort_unstable();
+    assert_eq!(ids, expected);
+    assert_eq!(local.edges.len(), 1);
+    assert_eq!(local.edges[0].source, quiet.id);
+    assert_eq!(local.edges[0].target, source.id);
+    assert_eq!(local.total_nodes, 2);
+
+    let hub = workspace
+        .resolve_link("Hub 0")
+        .expect("resolve")
+        .expect("hub exists");
+    let around_hub = workspace.local_graph(&hub.id).expect("local graph");
+    assert_eq!(around_hub.nodes.len(), hub_titles.len());
+    assert!(around_hub.nodes.iter().all(|node| node.degree > 0));
+
+    let alone = workspace.local_graph(&lonely.id).expect("local graph");
+    assert_eq!(alone.nodes.len(), 1);
+    assert!(alone.edges.is_empty());
+    assert!(
+        workspace
+            .local_graph("missing")
+            .expect("local graph")
+            .nodes
+            .is_empty()
+    );
+}
+
+#[test]
+fn backups_stay_in_the_plec_folder_and_are_never_indexed() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let root = directory.path().join("Vault");
+    let workspace = Workspace::open(&root, Language::English).expect("open");
+    let backup = workspace.backup_path("Attachments/paper.pdf");
+    assert_eq!(
+        backup,
+        root.join(".plec")
+            .join("backups")
+            .join("Attachments")
+            .join("paper.pdf")
+    );
+    let escaping = workspace.backup_path("../../outside/./paper.pdf");
+    assert_eq!(
+        escaping,
+        root.join(".plec")
+            .join("backups")
+            .join("outside")
+            .join("paper.pdf")
+    );
+
+    let copy = workspace.backup_path("Papers/Backed up.md");
+    fs::create_dir_all(copy.parent().expect("parent")).expect("mkdir");
+    fs::write(
+        &copy,
+        "---\nid: backed-up\ntype: paper\ntitle: Backed up\n---\nUnmistakable backup text.\n",
+    )
+    .expect("write");
+    workspace.handle_file_events(std::slice::from_ref(&copy));
+    workspace.refresh().expect("refresh");
+    assert_eq!(workspace.counts().expect("counts").papers, 0);
+    let counts = workspace.rebuild_index().expect("rebuild");
+    assert_eq!(counts.papers, 0);
+    assert!(
+        workspace
+            .search("Unmistakable", &[], 10)
+            .expect("search")
+            .is_empty()
+    );
+    assert!(
+        workspace
+            .resolve_link("Backed up")
+            .expect("resolve")
+            .is_none()
+    );
+    assert!(workspace.list_trash().expect("trash").is_empty());
 }

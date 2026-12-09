@@ -4,8 +4,23 @@ import PlecCore
 
 @Observable
 final class ObjectEditorModel {
+    enum LeavingOutcome: Equatable {
+        case nothingPending
+        case saved
+        case keptAsCopy(title: String, reason: String?)
+        case failed(String)
+
+        var failureMessage: String? {
+            if case .failed(let message) = self {
+                return message
+            }
+            return nil
+        }
+    }
+
     let objectID: String
     private let client: VaultClient
+    private let registry: OpenEditors
 
     private(set) var detail: ObjectDetail?
     private(set) var specs: [FieldSpec] = []
@@ -33,12 +48,14 @@ final class ObjectEditorModel {
 
     private var isAdoptingRemoteState = false
     private var isSaving = false
+    private var saveWaiters: [CheckedContinuation<Void, Never>] = []
     private var pendingSave: Task<Void, Never>?
     private static let saveDelay = Duration.milliseconds(500)
 
-    init(objectID: String, client: VaultClient) {
+    init(objectID: String, client: VaultClient, registry: OpenEditors = .shared) {
         self.objectID = objectID
         self.client = client
+        self.registry = registry
     }
 
     func load() async {
@@ -46,9 +63,14 @@ final class ObjectEditorModel {
             let loaded = try await fetch()
             specs = fieldSpecs(objectType: loaded.objectType)
             adopt(loaded)
+            registry.register(self)
         } catch {
             loadFailure = describe(error)
         }
+    }
+
+    var needsSaving: Bool {
+        isSaving || hasUnsavedEdits
     }
 
     private func fetch() async throws -> ObjectDetail {
@@ -128,7 +150,84 @@ final class ObjectEditorModel {
 
     func flush() async {
         pendingSave?.cancel()
+        await waitForSaveInFlight()
         await save(includingTitle: true)
+    }
+
+    func saveBeforeLeaving() async -> LeavingOutcome {
+        pendingSave?.cancel()
+        await waitForSaveInFlight()
+        guard detail != nil, hasUnsavedEdits else {
+            return .nothingPending
+        }
+        var failure: String?
+        var attempts = 0
+        while !hasConflict, hasUnsavedEdits, failure == nil, attempts < 3 {
+            attempts += 1
+            actionFailure = nil
+            await save(includingTitle: true)
+            failure = actionFailure
+        }
+        pendingSave?.cancel()
+        if !hasUnsavedEdits {
+            return .saved
+        }
+        let reason = hasConflict ? nil : failure
+        do {
+            let copy = try await keepEditsAsCopy()
+            return .keptAsCopy(title: copy.title, reason: reason)
+        } catch {
+            return .failed(unsavedMessage(reason: reason ?? describe(error)))
+        }
+    }
+
+    private var displayedTitle: String {
+        let edited = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return edited.isEmpty ? (detail?.title ?? "") : edited
+    }
+
+    private func unsavedMessage(reason: String?) -> String {
+        let name = displayedTitle
+        let explanation = String(localized: "Your changes to “\(name)” could not be saved.")
+        guard let reason, !reason.isEmpty else {
+            return explanation
+        }
+        return explanation + " " + reason
+    }
+
+    private func keepEditsAsCopy() async throws -> ObjectDetail {
+        let objectType = detail?.objectType ?? .idea
+        let draft = ObjectDraft(
+            objectType: objectType,
+            title: String(localized: "\(displayedTitle) (my version)"),
+            fields: fields.map { Field(name: $0.key, value: $0.value) }.sorted { $0.name < $1.name },
+            tags: tags,
+            body: bodyText
+        )
+        let copy = try await client.perform { try $0.createObject(draft: draft) }
+        if let latest = try? await fetch() {
+            adopt(latest)
+        } else {
+            adopt(copy)
+        }
+        return copy
+    }
+
+    private func waitForSaveInFlight() async {
+        while isSaving {
+            await withCheckedContinuation { continuation in
+                saveWaiters.append(continuation)
+            }
+        }
+    }
+
+    private func finishSaving() {
+        isSaving = false
+        let waiters = saveWaiters
+        saveWaiters = []
+        for waiter in waiters {
+            waiter.resume()
+        }
     }
 
     private func save(includingTitle: Bool, overriding revision: String? = nil) async {
@@ -151,16 +250,16 @@ final class ObjectEditorModel {
                 isAdoptingRemoteState = false
             }
             hasConflict = false
-            isSaving = false
+            finishSaving()
             if makePatch(includingTitle: false) != nil {
                 scheduleSaveIfEdited(true)
             }
         } catch let failure as PlecFailure where failure.isRevisionConflict {
-            isSaving = false
             hasConflict = true
+            finishSaving()
         } catch {
-            isSaving = false
             actionFailure = describe(error)
+            finishSaving()
         }
     }
 

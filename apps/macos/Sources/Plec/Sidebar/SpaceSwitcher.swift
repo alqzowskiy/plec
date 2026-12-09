@@ -82,11 +82,43 @@ struct SpaceSwitcher: View {
     }
 }
 
+@Observable
+final class SpaceFolderPreview {
+    static let delay = Duration.milliseconds(300)
+
+    private(set) var path = ""
+    @ObservationIgnored private let resolve: @Sendable (String) -> String
+
+    init(resolve: @escaping @Sendable (String) -> String = { newSpaceFolder(name: $0) }) {
+        self.resolve = resolve
+    }
+
+    func update(for name: String, after delay: Duration = SpaceFolderPreview.delay) async {
+        guard !name.isEmpty else {
+            path = ""
+            return
+        }
+        try? await Task.sleep(for: delay)
+        guard !Task.isCancelled else {
+            return
+        }
+        let resolve = resolve
+        let resolved = await Task.detached(priority: .utility) {
+            resolve(name)
+        }.value
+        guard !Task.isCancelled else {
+            return
+        }
+        path = resolved
+    }
+}
+
 struct SpaceCreationForm: View {
     @Binding var name: String
     @Binding var includesStarterData: Bool
     var nameIsFocused: FocusState<Bool>.Binding
     let onSubmit: () -> Void
+    @State private var folderPreview = SpaceFolderPreview()
 
     private var cleanedName: String {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -108,11 +140,14 @@ struct SpaceCreationForm: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Text(verbatim: cleanedName.isEmpty ? " " : newSpaceFolder(name: cleanedName))
+            Text(verbatim: cleanedName.isEmpty || folderPreview.path.isEmpty ? " " : folderPreview.path)
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+        }
+        .task(id: cleanedName) {
+            await folderPreview.update(for: cleanedName)
         }
     }
 }
@@ -276,6 +311,9 @@ struct FirstSpaceView: View {
         .background(.background)
         .onAppear {
             nameIsFocused = true
+        }
+        .task {
+            await model.refreshFoundSpaces()
         }
     }
 

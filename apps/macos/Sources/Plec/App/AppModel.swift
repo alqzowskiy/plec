@@ -72,6 +72,7 @@ final class AppModel {
     }
 
     private(set) var foundSpaces: [Space] = []
+    @ObservationIgnored var spaceFolderScanner: @Sendable () -> [Space] = { foundSpaceFolders() }
 
     var currentSpaceName: String {
         spaces.first { $0.path == vaultPath }?.name
@@ -80,7 +81,13 @@ final class AppModel {
 
     func refreshSpaces() {
         spaces = listSpaces()
-        foundSpaces = foundSpaceFolders()
+    }
+
+    func refreshFoundSpaces() async {
+        let scanner = spaceFolderScanner
+        foundSpaces = await Task.detached(priority: .utility) {
+            scanner()
+        }.value
     }
 
     func switchSpace(to space: Space) async {
@@ -95,7 +102,9 @@ final class AppModel {
         guard !cleaned.isEmpty else {
             return
         }
-        let folder = newSpaceFolder(name: cleaned)
+        let folder = await Task.detached(priority: .userInitiated) {
+            newSpaceFolder(name: cleaned)
+        }.value
         do {
             try registerSpace(name: cleaned, path: folder)
             try saveVaultPath(path: folder)
@@ -132,7 +141,7 @@ final class AppModel {
         }
     }
 
-    func openVault(at path: String, seedsStarterData: Bool = true) async {
+    func openVault(at path: String, seedsStarterData: Bool = false) async {
         phase = .loading
         changeTask?.cancel()
         if let previous = client?.workspace {
@@ -374,6 +383,23 @@ final class AppModel {
             if let selectedObjectID {
                 await trashObject(id: selectedObjectID)
             }
+        }
+    }
+
+    func report(_ outcome: ObjectEditorModel.LeavingOutcome) {
+        switch outcome {
+        case .nothingPending, .saved:
+            break
+        case .keptAsCopy(let title, nil):
+            alertMessage = String(
+                localized: "The note was changed elsewhere while you were editing it, so your version was saved as a separate note, “\(title)”."
+            )
+        case .keptAsCopy(let title, let reason?):
+            alertMessage = String(
+                localized: "Your changes could not be saved into the note, so they were saved as a separate note, “\(title)”."
+            ) + " " + reason
+        case .failed(let message):
+            alertMessage = message
         }
     }
 

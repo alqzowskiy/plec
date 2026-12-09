@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ (my version)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (моя версия)"
+          }
+        }
+      }
+    },
     "A concept is a term you want to pin down in your own words. Link to it from anywhere with [[double brackets]].": {
       "localizations": {
         "ru": {
@@ -2521,6 +2531,16 @@
         }
       }
     },
+    "The note was changed elsewhere while you were editing it, so your version was saved as a separate note, “%@”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока вы редактировали заметку, её изменили в другом месте, поэтому ваша версия сохранена отдельной заметкой «%@»."
+          }
+        }
+      }
+    },
     "The report could not be prepared for PDF.": {
       "localizations": {
         "ru": {
@@ -2611,12 +2631,32 @@
         }
       }
     },
+    "They stay on screen. Plec tries again when the board changes, or you can try now.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Они остаются на экране. Plec попробует снова, когда доска изменится, или можно повторить сейчас."
+          }
+        }
+      }
+    },
     "This board cannot be opened": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось открыть доску"
+          }
+        }
+      }
+    },
+    "This board was also changed elsewhere": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доску тоже изменили в другом месте"
           }
         }
       }
@@ -2697,6 +2737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Корзина пуста"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
           }
         }
       }
@@ -2971,12 +3021,52 @@
         }
       }
     },
+    "Your changes could not be saved into the note, so they were saved as a separate note, “%@”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить изменения в заметку, поэтому они сохранены отдельной заметкой «%@»."
+          }
+        }
+      }
+    },
+    "Your changes to “%@” could not be saved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить изменения в «%@»."
+          }
+        }
+      }
+    },
+    "Your changes were kept and combined with the other ones.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши изменения сохранены и объединены с остальными."
+          }
+        }
+      }
+    },
     "Your knowledge base is a folder of plain Markdown and JSON Canvas files. You can keep it in iCloud Drive, Dropbox or a git repository, and open it in Obsidian.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "База знаний: папка с обычными файлами Markdown и JSON Canvas. Её можно держать в iCloud Drive, Dropbox или git-репозитории и открывать в Obsidian."
+          }
+        }
+      }
+    },
+    "Your latest board changes are not saved yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последние изменения доски ещё не сохранены"
           }
         }
       }

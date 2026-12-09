@@ -530,9 +530,10 @@ final class ReaderModel {
             return
         }
         let pages = document.pageCount
+        let backup = backupURL()
         do {
             let written = try await Task.detached(priority: .userInitiated) {
-                try PDFFileSaver.save(data, to: url, expectedPageCount: pages)
+                try PDFFileSaver.save(data, to: url, expectedPageCount: pages, backup: backup)
                 return FileFingerprint.of(url)
             }.value
             fingerprint = written
@@ -542,6 +543,13 @@ final class ReaderModel {
                 message: ReaderStrings.Failures.saveMessage(error.localizedDescription)
             )
         }
+    }
+
+    func backupURL() -> URL? {
+        guard !relativePath.isEmpty else {
+            return nil
+        }
+        return URL(fileURLWithPath: client.workspace.backupPath(relative: relativePath))
     }
 
     private func fileIsCurrent() -> Bool {

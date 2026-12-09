@@ -19,7 +19,8 @@ const DOI_FIXTURE: &str = r#"{
 fn open_vault() -> (TempDir, Arc<Workspace>) {
     let directory = tempfile::tempdir().expect("tempdir");
     let workspace =
-        Workspace::open(directory.path().join("Vault"), Language::English).expect("open");
+        Workspace::open_with_starter_data(directory.path().join("Vault"), Language::English, true)
+            .expect("open");
     (directory, workspace)
 }
 

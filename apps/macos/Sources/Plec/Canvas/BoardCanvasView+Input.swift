@@ -476,10 +476,46 @@ extension BoardCanvasView {
         }
     }
 
+    static func handleMenuShortcut(_ event: NSEvent?, in window: NSWindow?) -> Bool {
+        guard let event, let canvas = window?.firstResponder as? BoardCanvasView else {
+            return false
+        }
+        return canvas.performCanvasShortcut(event)
+    }
+
+    func performCanvasShortcut(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown else {
+            return false
+        }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard flags == .command else {
+            return false
+        }
+        if event.keyCode == 51 || event.keyCode == 117 {
+            deleteSelection()
+            return true
+        }
+        if event.charactersIgnoringModifiers == "0" {
+            resetZoom()
+            return true
+        }
+        return false
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self, performCanvasShortcut(event) {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func keyDown(with event: NSEvent) {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let characters = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if flags.contains(.command) {
+            if performCanvasShortcut(event) {
+                return
+            }
             switch characters {
             case "a": selectEverything()
             case "z":

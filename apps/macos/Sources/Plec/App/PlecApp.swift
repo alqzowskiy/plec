@@ -13,6 +13,9 @@ struct PlecApp: App {
         let model = AppModel()
         _model = State(initialValue: model)
         CaptureController.shared.attach(model: model)
+        OpenEditors.shared.failureHandler = { [weak model] message in
+            model?.alertMessage = message
+        }
     }
 
     var body: some Scene {
@@ -122,6 +125,8 @@ struct PlecCommands: Commands {
             Button("Move to Trash") {
                 if let textView = NSApp.keyWindow?.firstResponder as? NSTextView {
                     textView.deleteToBeginningOfLine(nil)
+                } else if BoardCanvasView.handleMenuShortcut(NSApp.currentEvent, in: NSApp.keyWindow) {
+                    return
                 } else {
                     Task {
                         await model.trashSelection()
@@ -151,6 +156,9 @@ struct PlecCommands: Commands {
             .keyboardShortcut("k", modifiers: .command)
             Divider()
             Button("Home") {
+                if BoardCanvasView.handleMenuShortcut(NSApp.currentEvent, in: NSApp.keyWindow) {
+                    return
+                }
                 model.selection = .home
                 model.selectedObjectID = nil
             }

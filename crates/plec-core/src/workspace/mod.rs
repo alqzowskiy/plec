@@ -83,7 +83,7 @@ fn resolved_root(root: &Path) -> PathBuf {
 
 impl Workspace {
     pub fn open(root: impl Into<PathBuf>, language: Language) -> PlecResult<Arc<Self>> {
-        Self::open_with_starter_data(root, language, true)
+        Self::open_with_starter_data(root, language, false)
     }
 
     pub fn open_with_starter_data(
@@ -126,6 +126,10 @@ impl Workspace {
 
     pub fn absolute_path(&self, relative: &str) -> PathBuf {
         VaultPaths::new(self.root.clone()).absolute(relative)
+    }
+
+    pub fn backup_path(&self, relative: &str) -> PathBuf {
+        VaultPaths::new(self.root.clone()).backup_of(relative)
     }
 
     pub fn subscribe(&self, observer: Arc<dyn VaultObserver>) {
@@ -375,6 +379,10 @@ impl Workspace {
 
     pub fn graph(&self, node_limit: u32) -> PlecResult<GraphData> {
         self.read(|inner| inner.index.graph(node_limit))
+    }
+
+    pub fn local_graph(&self, id: &str) -> PlecResult<GraphData> {
+        self.read(|inner| inner.index.local_graph(id.trim()))
     }
 
     pub fn list_tags(&self) -> PlecResult<Vec<TagCount>> {

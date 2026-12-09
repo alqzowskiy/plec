@@ -1007,7 +1007,7 @@ impl Index {
         Ok(edges)
     }
 
-    pub fn graph(&self, node_limit: u32) -> PlecResult<GraphData> {
+    fn all_graph_edges(&self) -> PlecResult<Vec<GraphEdge>> {
         let mut edges = self.graph_edges(
             "SELECT s.id, (SELECT o.id FROM names n JOIN objects o ON o.row_id = n.object_row \
              WHERE n.name_key = l.target_key ORDER BY n.rank, n.object_row LIMIT 1), 'link' \
@@ -1032,9 +1032,16 @@ impl Index {
             };
             seen.insert((low.clone(), high.clone(), edge.kind.clone()))
         });
+        Ok(edges)
+    }
 
+    fn graph_nodes(
+        &self,
+        edges: &[GraphEdge],
+        wanted: Option<&std::collections::HashSet<&str>>,
+    ) -> PlecResult<Vec<GraphNode>> {
         let mut degrees: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
-        for edge in &edges {
+        for edge in edges {
             *degrees.entry(edge.source.as_str()).or_default() += 1;
             *degrees.entry(edge.target.as_str()).or_default() += 1;
         }
@@ -1051,6 +1058,9 @@ impl Index {
         let mut nodes: Vec<GraphNode> = Vec::new();
         for row in rows {
             let (id, object_type, title) = row?;
+            if wanted.is_some_and(|wanted| !wanted.contains(id.as_str())) {
+                continue;
+            }
             let degree = degrees.get(id.as_str()).copied().unwrap_or(0);
             nodes.push(GraphNode {
                 id,
@@ -1059,6 +1069,12 @@ impl Index {
                 degree,
             });
         }
+        Ok(nodes)
+    }
+
+    pub fn graph(&self, node_limit: u32) -> PlecResult<GraphData> {
+        let mut edges = self.all_graph_edges()?;
+        let mut nodes = self.graph_nodes(&edges, None)?;
         let total_nodes = nodes.len() as u64;
         if node_limit > 0 && nodes.len() > node_limit as usize {
             nodes.sort_by_key(|node| std::cmp::Reverse(node.degree));
@@ -1073,6 +1089,28 @@ impl Index {
             nodes,
             edges,
             total_nodes,
+        })
+    }
+
+    pub fn local_graph(&self, id: &str) -> PlecResult<GraphData> {
+        let mut edges = self.all_graph_edges()?;
+        let mut members: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        members.insert(id);
+        for edge in &edges {
+            if edge.source == id {
+                members.insert(edge.target.as_str());
+            } else if edge.target == id {
+                members.insert(edge.source.as_str());
+            }
+        }
+        let nodes = self.graph_nodes(&edges, Some(&members))?;
+        let present: std::collections::HashSet<String> =
+            nodes.iter().map(|node| node.id.clone()).collect();
+        edges.retain(|edge| present.contains(&edge.source) && present.contains(&edge.target));
+        Ok(GraphData {
+            total_nodes: nodes.len() as u64,
+            nodes,
+            edges,
         })
     }
 
