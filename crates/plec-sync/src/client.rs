@@ -849,7 +849,8 @@ impl Client {
                 connection.last_backlog = Instant::now();
                 self.refreshed = false;
                 self.context.status.update(|state| state.connected(false));
-                if connection.last_seq < compacted_before {
+                let full_fetch = self.context.store.needs_full_fetch().unwrap_or(false);
+                if connection.last_seq < compacted_before || full_fetch {
                     let state_vector = self
                         .ask_worker(|reply| WorkerEvent::StateVector(SPACE_DOC.to_owned(), reply));
                     let Some(state_vector) = state_vector else {

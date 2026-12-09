@@ -67,6 +67,7 @@ pub struct Bridge {
     unwritten: BTreeMap<String, String>,
     unwritten_changed: bool,
     failed_renders: HashMap<String, SyncActor>,
+    lost: bool,
     local_actor: SyncActor,
     attachment_hashes: BTreeMap<String, String>,
     hash_cache: Mutex<HashMap<String, (FileStamp, String)>>,
@@ -169,16 +170,29 @@ impl Bridge {
     pub fn new(workspace: Arc<Workspace>, store: SyncStore) -> Result<Self, SyncError> {
         let mut docs: HashMap<String, Doc> = HashMap::new();
         let mut dirty = HashSet::new();
-        for stored_id in store.doc_ids()? {
-            let Some(state) = store.load_doc(&stored_id)? else {
-                continue;
+        let (stored_ids, mut lost) = match store.indexed_doc_ids() {
+            Ok(ids) => (ids, false),
+            Err(_) => (Vec::new(), true),
+        };
+        for stored_id in stored_ids {
+            let state = match store.load_doc(&stored_id) {
+                Ok(Some(state)) => state,
+                _ => {
+                    lost = true;
+                    continue;
+                }
             };
             let doc_id = canonical_doc_id(&stored_id);
             if doc_id != stored_id {
                 dirty.insert(doc_id.clone());
             }
             let doc = docs.entry(doc_id).or_insert_with(new_doc);
-            let _ = apply_bytes(doc, &state);
+            if apply_bytes(doc, &state).is_err() {
+                lost = true;
+            }
+        }
+        if store.last_seq().unwrap_or(0) > 0 && !docs.contains_key(SPACE_DOC) {
+            lost = true;
         }
         let attachment_hashes = store.attachment_hashes().unwrap_or_default();
         let unwritten = store.unwritten().unwrap_or_default();
@@ -193,6 +207,7 @@ impl Bridge {
             unwritten,
             unwritten_changed: false,
             failed_renders: HashMap::new(),
+            lost,
             local_actor: SyncActor {
                 name: LOCAL_ACTOR_NAME.to_owned(),
                 session: LOCAL_ACTOR_SESSION.to_owned(),
@@ -202,6 +217,10 @@ impl Bridge {
             problems: Vec::new(),
             changed_objects: Vec::new(),
         })
+    }
+
+    pub fn lost_documents(&self) -> bool {
+        self.lost
     }
 
     pub fn workspace(&self) -> &Arc<Workspace> {

@@ -29,9 +29,11 @@ pub struct Link {
     pub user_id: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 struct Cursor {
     last_seq: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    full_fetch: bool,
 }
 
 pub type PendingEntry = (u64, String, Vec<u8>);
@@ -259,6 +261,15 @@ impl SyncStore {
         Ok(())
     }
 
+    pub fn indexed_doc_ids(&self) -> Result<Vec<String>, SyncError> {
+        let index: BTreeMap<String, String> =
+            read_json(&self.doc_index_path())?.unwrap_or_default();
+        let mut ids: Vec<String> = index.into_values().collect();
+        ids.sort();
+        ids.dedup();
+        Ok(ids)
+    }
+
     pub fn doc_ids(&self) -> Result<Vec<String>, SyncError> {
         let index: BTreeMap<String, String> =
             read_json(&self.doc_index_path())?.unwrap_or_default();
@@ -399,15 +410,31 @@ impl SyncStore {
         Ok(())
     }
 
+    fn cursor(&self) -> Result<Cursor, SyncError> {
+        Ok(read_json::<Cursor>(&self.root.join(CURSOR_FILE))?.unwrap_or_default())
+    }
+
+    fn update_cursor(&self, change: impl FnOnce(&mut Cursor)) -> Result<(), SyncError> {
+        let _guard = self.guard();
+        let mut cursor = self.cursor().unwrap_or_default();
+        change(&mut cursor);
+        write_json(&self.root.join(CURSOR_FILE), &cursor)
+    }
+
     pub fn last_seq(&self) -> Result<u64, SyncError> {
-        Ok(read_json::<Cursor>(&self.root.join(CURSOR_FILE))?
-            .map(|cursor| cursor.last_seq)
-            .unwrap_or(0))
+        Ok(self.cursor()?.last_seq)
     }
 
     pub fn set_last_seq(&self, seq: u64) -> Result<(), SyncError> {
-        let _guard = self.guard();
-        write_json(&self.root.join(CURSOR_FILE), &Cursor { last_seq: seq })
+        self.update_cursor(|cursor| cursor.last_seq = seq)
+    }
+
+    pub fn needs_full_fetch(&self) -> Result<bool, SyncError> {
+        Ok(self.cursor()?.full_fetch)
+    }
+
+    pub fn set_full_fetch(&self, needed: bool) -> Result<(), SyncError> {
+        self.update_cursor(|cursor| cursor.full_fetch = needed)
     }
 
     pub fn unwritten(&self) -> Result<BTreeMap<String, String>, SyncError> {

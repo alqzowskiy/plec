@@ -402,6 +402,9 @@ impl Worker {
             WorkerEvent::CaughtUp(seq) => {
                 if let Some(seq) = seq {
                     self.applied_seq = seq;
+                    if self.save() && self.store.needs_full_fetch().unwrap_or(false) {
+                        let _ = self.store.set_full_fetch(false);
+                    }
                 }
                 if !self.ingested {
                     self.ingested = true;
@@ -514,23 +517,28 @@ impl Worker {
         }
     }
 
-    fn save(&mut self) {
+    fn save(&mut self) -> bool {
         let persisted = if self.bridge.has_plans() {
             self.bridge.persist()
         } else {
             self.bridge.save_dirty()
         };
         if persisted.is_err() {
-            return;
+            return false;
         }
-        if self.applied_seq != self.saved_seq && self.store.set_last_seq(self.applied_seq).is_ok() {
-            self.saved_seq = self.applied_seq;
+        let mut saved = true;
+        if self.applied_seq != self.saved_seq {
+            saved = self.store.set_last_seq(self.applied_seq).is_ok();
+            if saved {
+                self.saved_seq = self.applied_seq;
+            }
         }
         let mut updates = self.bridge.render_received();
         updates.extend(self.bridge.retry_renders());
         self.push(updates);
         self.report_changes();
         let _ = self.bridge.flush_unwritten();
+        saved
     }
 }
 
@@ -586,6 +594,9 @@ impl Session {
         let url = client::sync_url(&config.server, &config.space_id)?;
         let store = SyncStore::open(workspace.root())?;
         let mut bridge = Bridge::new(workspace.clone(), store.clone())?;
+        if bridge.lost_documents() {
+            store.set_full_fetch(true)?;
+        }
         let pending = split_pending(&store, store.pending()?)?;
         for (_, doc_id, update) in &pending {
             let _ = bridge.apply_local(doc_id, update);

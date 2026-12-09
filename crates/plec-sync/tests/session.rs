@@ -1054,3 +1054,60 @@ fn the_cursor_waits_while_documents_cannot_be_saved() {
             .is_some_and(|object| object.body.contains("Arrives while the disk is full."))
     );
 }
+
+fn damage_documents(member: &Member, damage: impl Fn(&Path, usize)) {
+    let folder = member.workspace.root().join(".plec/sync/docs");
+    let mut files: Vec<_> = fs::read_dir(&folder)
+        .expect("docs")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "bin"))
+        .collect();
+    files.sort();
+    for (index, path) in files.iter().enumerate() {
+        damage(path, index);
+    }
+}
+
+fn lost_documents_case(damage: impl Fn(&Path, usize)) {
+    let server = FakeServer::start();
+    let (ann, mut bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    settled(&server, &ann);
+    settled(&server, &bob);
+    thread::sleep(Duration::from_millis(700));
+    bob.stop();
+    assert!(cursor(&bob) > 0);
+    let body = ann.body(&id).expect("body");
+    let files = ann.files();
+    damage_documents(&bob, damage);
+    bob.start(&server.url());
+    assert!(
+        wait_until(RECOVER, || bob.session().status() == SyncStatus::Synced),
+        "bob did not finish syncing"
+    );
+    settled(&server, &bob);
+    settled(&server, &ann);
+    assert_eq!(ann.body(&id), Some(body), "the content was pushed twice");
+    assert_eq!(ann.files(), files);
+    assert_eq!(bob.files(), files);
+    assert_eq!(
+        server
+            .state_requests("client-bob")
+            .first()
+            .map(String::as_str),
+        Some("space")
+    );
+}
+
+#[test]
+fn deleted_documents_are_fetched_again_instead_of_seeded_twice() {
+    let _slot = Slot::take();
+    lost_documents_case(|path, _| fs::remove_file(path).expect("remove"));
+}
+
+#[test]
+fn a_corrupt_document_is_fetched_again_instead_of_seeded_twice() {
+    let _slot = Slot::take();
+    lost_documents_case(|path, _| fs::write(path, b"\xff\xfe not yjs").expect("corrupt"));
+}
