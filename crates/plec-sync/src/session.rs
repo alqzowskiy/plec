@@ -13,7 +13,8 @@ use crate::bridge::{Bridge, LocalUpdate};
 use crate::client::{self, ClientCommand, ClientContext};
 use crate::doc::AttachmentEntry;
 use crate::protocol::RemoteUpdate;
-use crate::store::SyncStore;
+use crate::split::{LARGEST_PUSH_BYTES, split_update};
+use crate::store::{PendingEntry, SyncStore};
 
 const SAVE_INTERVAL: Duration = Duration::from_millis(500);
 const ATTACHMENT_SCAN_INTERVAL: Duration = Duration::from_secs(3);
@@ -456,15 +457,18 @@ impl Worker {
 
     fn push(&mut self, updates: Vec<LocalUpdate>) {
         for LocalUpdate { doc_id, update } in updates {
-            let request_id = self.next_request_id;
-            self.next_request_id += 1;
-            let _ = self.store.append_pending(request_id, &doc_id, &update);
-            self.status.update(|state| state.queued(request_id));
-            let _ = self.client.send(ClientCommand::Push {
-                request_id,
-                doc_id,
-                update,
-            });
+            let pieces = split_update(&update, LARGEST_PUSH_BYTES).unwrap_or_else(|_| vec![update]);
+            for update in pieces {
+                let request_id = self.next_request_id;
+                self.next_request_id += 1;
+                let _ = self.store.append_pending(request_id, &doc_id, &update);
+                self.status.update(|state| state.queued(request_id));
+                let _ = self.client.send(ClientCommand::Push {
+                    request_id,
+                    doc_id: doc_id.clone(),
+                    update,
+                });
+            }
         }
     }
 
@@ -476,6 +480,30 @@ impl Worker {
             self.saved_seq = self.applied_seq;
         }
     }
+}
+
+fn split_pending(
+    store: &SyncStore,
+    pending: Vec<PendingEntry>,
+) -> Result<Vec<PendingEntry>, SyncError> {
+    let mut next_request_id = pending.iter().map(|(id, _, _)| id + 1).max().unwrap_or(1);
+    let mut kept = Vec::new();
+    for (request_id, doc_id, update) in pending {
+        let pieces = match split_update(&update, LARGEST_PUSH_BYTES) {
+            Ok(pieces) if pieces.len() > 1 => pieces,
+            _ => {
+                kept.push((request_id, doc_id, update));
+                continue;
+            }
+        };
+        for piece in pieces {
+            store.append_pending(next_request_id, &doc_id, &piece)?;
+            kept.push((next_request_id, doc_id.clone(), piece));
+            next_request_id += 1;
+        }
+        store.acknowledge(request_id)?;
+    }
+    Ok(kept)
 }
 
 pub struct Session {
@@ -499,7 +527,7 @@ impl Session {
         let url = client::sync_url(&config.server, &config.space_id)?;
         let store = SyncStore::open(workspace.root())?;
         let mut bridge = Bridge::new(workspace.clone(), store.clone())?;
-        let pending = store.pending()?;
+        let pending = split_pending(&store, store.pending()?)?;
         for (_, doc_id, update) in &pending {
             let _ = bridge.apply_local(doc_id, update);
         }

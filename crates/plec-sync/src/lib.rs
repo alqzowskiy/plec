@@ -5,6 +5,7 @@ pub mod diff;
 pub mod doc;
 pub mod protocol;
 pub mod session;
+pub mod split;
 pub mod store;
 
 use plec_core::PlecError;

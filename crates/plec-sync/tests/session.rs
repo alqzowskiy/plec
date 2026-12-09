@@ -18,6 +18,8 @@ use plec_sync::session::{
 };
 use plec_sync::store::SyncStore;
 use tempfile::TempDir;
+use yrs::updates::decoder::Decode;
+use yrs::{Text, Transact, WriteTxn};
 
 const SPACE: &str = "5b0c8c8e-1111-4a43-9d0c-6f1f8f1d2a11";
 const CONVERGE: Duration = Duration::from_secs(5);
@@ -716,5 +718,74 @@ fn objects_whose_ids_are_not_uuids_sync_without_blocking_others() {
             .iter()
             .filter_map(|doc_id| doc_id.strip_prefix("o:"))
             .all(fake_server::is_uuid)
+    );
+}
+
+#[test]
+fn a_note_larger_than_one_frame_is_split_and_arrives_whole() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let large: String = (0..60_000)
+        .map(|index| format!("Line {index} 😀 текст\n"))
+        .collect();
+    assert!(large.len() > 3 * 1024 * 1024 / 2);
+    let id = ann.create("Large transcript", &large);
+    let other = ann.create("Written after the large note", "Small.\n");
+    assert!(
+        wait_until(RECOVER, || bob.body(&id).as_deref() == Some(large.as_str())
+            && bob.body(&other).is_some()),
+        "the large note did not arrive whole"
+    );
+    settled(&server, &ann);
+    assert_eq!(server.hellos("client-ann").len(), 1);
+    assert!(wait_until(CONVERGE, || ann.files() == bob.files()));
+}
+
+#[test]
+fn an_oversized_entry_left_in_the_pending_log_is_split_on_start() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (mut ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    settled(&server, &ann);
+    ann.stop();
+    let large: String = (0..80_000)
+        .map(|index| format!("Kept line {index} 🎉\n"))
+        .collect();
+    let store = SyncStore::open(ann.workspace.root()).expect("store");
+    let doc_id = plec_sync::doc::object_doc_id(&id);
+    let doc = plec_sync::doc::new_doc();
+    {
+        let state = store.load_doc(&doc_id).expect("load").expect("saved");
+        let update = yrs::Update::decode_v1(&state).expect("decode");
+        doc.transact_mut().apply_update(update).expect("apply");
+    }
+    let update = {
+        let mut txn = doc.transact_mut();
+        let body = txn.get_or_insert_text("body");
+        let end = body.len(&txn);
+        body.insert(&mut txn, end, &large);
+        txn.encode_update_v1()
+    };
+    assert!(update.len() > 1024 * 1024);
+    store
+        .append_pending(1_000, &doc_id, &update)
+        .expect("old entry");
+    ann.edit_body(&id, |body| format!("{body}{large}"));
+    ann.start(&server.url());
+    assert!(
+        wait_until(RECOVER, || bob
+            .body(&id)
+            .is_some_and(|body| body.ends_with(&large))),
+        "the oversized pending entry did not arrive"
+    );
+    settled(&server, &ann);
+    assert!(
+        store
+            .pending()
+            .expect("pending")
+            .iter()
+            .all(|(request_id, _, _)| *request_id != 1_000)
     );
 }
