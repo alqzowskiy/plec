@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-09
+
+### Fixed
+
+- Leaving a note while it says "This object was changed elsewhere" no longer throws away your edits. Your version is saved as a separate note, and the app tells you its name.
+- Quitting the app saves a title or note text you were still typing.
+- ⌘⌫ on a board deletes the selected cards instead of moving the whole board to the trash, and ⌘0 resets the board zoom instead of going to Home.
+- When an agent changes a board while you are editing it, your change is combined with theirs instead of being undone. If a board cannot be saved, your change stays on screen and the app says so.
+- Opening an existing folder as a space no longer adds the example notes to it.
+- Highlighting a PDF writes the file safely, checks that it opens, and first keeps a copy of the original in the space's `.plec/backups` folder.
+- The app no longer reads the Documents folder at launch or while you type the name of a new space.
+- The local graph of an object shows all of its links in spaces with more than 2000 objects.
+
 ## [0.3.1] - 2026-12-07
 
 ### Changed
