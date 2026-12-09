@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -52,6 +53,37 @@ pub trait SessionObserver: Send + Sync {
 pub trait TokenProvider: Send + Sync {
     fn access_token(&self) -> Result<String, SyncError>;
     fn refresh(&self) -> Result<String, SyncError>;
+}
+
+pub(crate) struct SharedTokens {
+    provider: Arc<dyn TokenProvider>,
+    generation: AtomicU64,
+    flight: Mutex<()>,
+}
+
+impl SharedTokens {
+    fn new(provider: Arc<dyn TokenProvider>) -> Self {
+        Self {
+            provider,
+            generation: AtomicU64::new(0),
+            flight: Mutex::new(()),
+        }
+    }
+
+    pub fn access(&self) -> Result<(String, u64), SyncError> {
+        let generation = self.generation.load(Ordering::SeqCst);
+        Ok((self.provider.access_token()?, generation))
+    }
+
+    pub fn refresh(&self, seen: u64) -> Result<String, SyncError> {
+        let _flight = lock(&self.flight);
+        if self.generation.load(Ordering::SeqCst) != seen {
+            return self.provider.access_token();
+        }
+        let token = self.provider.refresh()?;
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        Ok(token)
+    }
 }
 
 pub struct SessionConfig {
@@ -208,15 +240,16 @@ struct Transfers {
     api: Api,
     space_id: String,
     root: PathBuf,
-    tokens: Arc<dyn TokenProvider>,
+    tokens: Arc<SharedTokens>,
     jobs: Receiver<Transfer>,
     events: Sender<WorkerEvent>,
 }
 
 impl Transfers {
     fn authorized<T>(&self, call: impl Fn(&str) -> Result<T, SyncError>) -> Result<T, SyncError> {
-        match call(&self.tokens.access_token()?) {
-            Err(SyncError::Unauthorized) => call(&self.tokens.refresh()?),
+        let (token, generation) = self.tokens.access()?;
+        match call(&token) {
+            Err(SyncError::Unauthorized) => call(&self.tokens.refresh(generation)?),
             other => other,
         }
     }
@@ -624,6 +657,7 @@ impl Session {
         });
         let forwarder: Arc<dyn VaultObserver> = forwarding.clone();
         workspace.subscribe(forwarder.clone());
+        let tokens = Arc::new(SharedTokens::new(tokens));
         let (transfers, transfer_jobs) = mpsc::channel();
         let transfer_thread = Transfers {
             api: config.api.clone(),

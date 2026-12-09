@@ -4,7 +4,7 @@ mod fake_server;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -50,13 +50,31 @@ impl Drop for Slot {
     }
 }
 
+#[derive(Default)]
 struct Tokens {
     user: String,
     refreshes: AtomicUsize,
+    access_failures: AtomicUsize,
+    refresh_failures: Mutex<Vec<SyncError>>,
+    refresh_delay: Mutex<Duration>,
+    refreshing: AtomicBool,
+    overlapping: AtomicUsize,
 }
 
 impl TokenProvider for Tokens {
     fn access_token(&self) -> Result<String, SyncError> {
+        let mut failures = self.access_failures.load(Ordering::SeqCst);
+        while failures > 0 {
+            match self.access_failures.compare_exchange(
+                failures,
+                failures - 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => return Err(SyncError::Network("offline".to_owned())),
+                Err(current) => failures = current,
+            }
+        }
         Ok(format!(
             "token-{}-{}",
             self.user,
@@ -65,8 +83,22 @@ impl TokenProvider for Tokens {
     }
 
     fn refresh(&self) -> Result<String, SyncError> {
-        let count = self.refreshes.fetch_add(1, Ordering::SeqCst) + 1;
-        Ok(format!("token-{}-{count}", self.user))
+        if self.refreshing.swap(true, Ordering::SeqCst) {
+            self.overlapping.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(*self.refresh_delay.lock().expect("delay"));
+            return Err(SyncError::Unauthorized);
+        }
+        thread::sleep(*self.refresh_delay.lock().expect("delay"));
+        let failure = self.refresh_failures.lock().expect("failures").pop();
+        let result = match failure {
+            Some(error) => Err(error),
+            None => {
+                let count = self.refreshes.fetch_add(1, Ordering::SeqCst) + 1;
+                Ok(format!("token-{}-{count}", self.user))
+            }
+        };
+        self.refreshing.store(false, Ordering::SeqCst);
+        result
     }
 }
 
@@ -121,7 +153,7 @@ impl Member {
             watcher: Arc::new(Watcher::default()),
             tokens: Arc::new(Tokens {
                 user: user.to_owned(),
-                refreshes: AtomicUsize::new(0),
+                ..Tokens::default()
             }),
             session: None,
             user: user.to_owned(),
@@ -1137,4 +1169,90 @@ fn a_server_restored_from_a_backup_gets_newer_content_back() {
         "the restored server never got the newer content back"
     );
     assert!(wait_until(RECOVER, || carl.files() == ann.files()));
+}
+
+fn ever_failed(member: &Member) -> bool {
+    member
+        .watcher
+        .statuses
+        .lock()
+        .expect("statuses")
+        .iter()
+        .any(|status| matches!(status, SyncStatus::Error(_)))
+}
+
+#[test]
+fn network_errors_while_getting_a_token_are_retried() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let mut bob = Member::new(false, "bob", "client-bob");
+    bob.tokens.access_failures.store(3, Ordering::SeqCst);
+    bob.start(&server.url());
+    assert!(
+        wait_until(RECOVER, || bob.session().status() == SyncStatus::Synced),
+        "a network error while reading the token stopped the session"
+    );
+    assert!(!ever_failed(&bob));
+    assert_eq!(bob.tokens.refreshes.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_refresh_that_fails_on_the_network_is_tried_again() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    server.reject_tokens_below(1);
+    let mut bob = Member::new(false, "bob", "client-bob");
+    bob.tokens
+        .refresh_failures
+        .lock()
+        .expect("failures")
+        .push(SyncError::Network("timed out".to_owned()));
+    bob.start(&server.url());
+    assert!(
+        wait_until(RECOVER, || bob.session().status() == SyncStatus::Synced),
+        "a refresh that failed on the network stopped the session"
+    );
+    assert!(!ever_failed(&bob));
+    assert_eq!(bob.tokens.refreshes.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_refresh_the_server_rejects_asks_to_sign_in_again() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    server.reject_tokens_below(1);
+    let mut bob = Member::new(false, "bob", "client-bob");
+    bob.tokens
+        .refresh_failures
+        .lock()
+        .expect("failures")
+        .push(SyncError::Unauthorized);
+    bob.start(&server.url());
+    assert!(wait_until(CONVERGE, || bob.session().status()
+        == SyncStatus::Error("Sign in again".to_owned())));
+}
+
+#[test]
+fn the_socket_and_an_attachment_upload_share_one_token_refresh() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (_ann, bob) = joined(&server);
+    *bob.tokens.refresh_delay.lock().expect("delay") = Duration::from_millis(1_500);
+    server.reject_tokens_below(1);
+    bob.workspace
+        .save_attachment("Shared notes.pdf", b"%PDF-1.7 tiny")
+        .expect("attachment");
+    assert!(
+        wait_until(RECOVER, || bob.tokens.refreshing.load(Ordering::SeqCst)),
+        "the upload never asked for a new token"
+    );
+    server.close_connections();
+    assert!(
+        wait_until(RECOVER, || server.uploads() == 1
+            && bob.session().status() == SyncStatus::Synced),
+        "the upload or the socket did not recover"
+    );
+    assert_eq!(bob.tokens.overlapping.load(Ordering::SeqCst), 0);
+    assert_eq!(bob.tokens.refreshes.load(Ordering::SeqCst), 1);
+    assert!(!ever_failed(&bob));
 }

@@ -18,7 +18,7 @@ use tungstenite::{ClientRequestBuilder, Connector, HandshakeError, WebSocket};
 use crate::SyncError;
 use crate::doc::{SPACE_DOC, canonical_doc_id, is_valid_doc_id};
 use crate::protocol::{Message, PROTOCOL_VERSION, RemoteUpdate, decode, encode};
-use crate::session::{Presence, SessionObserver, StatusCell, TokenProvider, WorkerEvent};
+use crate::session::{Presence, SessionObserver, SharedTokens, StatusCell, WorkerEvent};
 use crate::store::{PendingEntry, SyncStore};
 
 pub const SIGN_IN_AGAIN: &str = "Sign in again";
@@ -146,7 +146,7 @@ pub(crate) struct ClientContext {
     pub url: String,
     pub client_id: String,
     pub me: Presence,
-    pub tokens: Arc<dyn TokenProvider>,
+    pub tokens: Arc<SharedTokens>,
     pub observer: Arc<dyn SessionObserver>,
     pub store: SyncStore,
     pub worker: Sender<WorkerEvent>,
@@ -161,6 +161,7 @@ struct Client {
     own: OwnPushes,
     backoff: Duration,
     refreshed: bool,
+    generation: u64,
     strikes: HashMap<u64, u32>,
     suspect: Option<u64>,
 }
@@ -405,6 +406,7 @@ pub(crate) fn run(context: ClientContext) {
         own: OwnPushes::default(),
         backoff: FIRST_BACKOFF,
         refreshed: false,
+        generation: 0,
         strikes: HashMap::new(),
         suspect: None,
     };
@@ -416,27 +418,13 @@ impl Client {
     fn run(&mut self) {
         loop {
             self.context.status.update(|state| state.connecting());
-            let outcome = match self.context.tokens.access_token() {
-                Ok(token) => match open_socket(&self.context.url, &token) {
-                    Ok(mut socket) => {
-                        let mut connection =
-                            Connection::new(self.context.store.last_seq().unwrap_or(0));
-                        self.own.passed(connection.last_seq);
-                        let outcome = self.serve(&mut socket, &mut connection);
-                        self.flush_acks(&mut connection);
-                        self.judge_close(&connection);
-                        if connection.was_stable() {
-                            self.backoff = FIRST_BACKOFF;
-                        }
-                        let _ = socket.close(None);
-                        let _ = socket.flush();
-                        outcome
-                    }
-                    Err(ConnectFailure::Unauthorized) => Outcome::Unauthorized,
-                    Err(ConnectFailure::Fatal(message)) => Outcome::Fatal(message),
-                    Err(ConnectFailure::Network) => Outcome::Disconnected,
-                },
-                Err(_) => Outcome::Unauthorized,
+            let outcome = match self.context.tokens.access() {
+                Ok((token, generation)) => {
+                    self.generation = generation;
+                    self.connect(&token)
+                }
+                Err(SyncError::Unauthorized) => Outcome::Unauthorized,
+                Err(_) => Outcome::Disconnected,
             };
             self.others.clear();
             self.publish_presence();
@@ -444,9 +432,20 @@ impl Client {
                 Outcome::Stopped => return,
                 Outcome::Unauthorized if !self.refreshed => {
                     self.refreshed = true;
-                    if self.context.tokens.refresh().is_err() {
-                        self.fail(SIGN_IN_AGAIN);
-                        return;
+                    match self.context.tokens.refresh(self.generation) {
+                        Ok(_) => {}
+                        Err(SyncError::Unauthorized) => {
+                            self.fail(SIGN_IN_AGAIN);
+                            return;
+                        }
+                        Err(_) => {
+                            self.refreshed = false;
+                            self.context.status.update(|state| state.offline());
+                            if !self.wait(jittered(self.backoff)) {
+                                return;
+                            }
+                            self.backoff = (self.backoff * 2).min(LONGEST_BACKOFF);
+                        }
                     }
                 }
                 Outcome::Unauthorized => {
@@ -465,6 +464,27 @@ impl Client {
                     self.backoff = (self.backoff * 2).min(LONGEST_BACKOFF);
                 }
             }
+        }
+    }
+
+    fn connect(&mut self, token: &str) -> Outcome {
+        match open_socket(&self.context.url, token) {
+            Ok(mut socket) => {
+                let mut connection = Connection::new(self.context.store.last_seq().unwrap_or(0));
+                self.own.passed(connection.last_seq);
+                let outcome = self.serve(&mut socket, &mut connection);
+                self.flush_acks(&mut connection);
+                self.judge_close(&connection);
+                if connection.was_stable() {
+                    self.backoff = FIRST_BACKOFF;
+                }
+                let _ = socket.close(None);
+                let _ = socket.flush();
+                outcome
+            }
+            Err(ConnectFailure::Unauthorized) => Outcome::Unauthorized,
+            Err(ConnectFailure::Fatal(message)) => Outcome::Fatal(message),
+            Err(ConnectFailure::Network) => Outcome::Disconnected,
         }
     }
 

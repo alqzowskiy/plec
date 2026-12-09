@@ -58,6 +58,7 @@ struct Shared {
     peers: Vec<Peer>,
     presence: HashMap<String, HashMap<String, Vec<u8>>>,
     reject_tokens: bool,
+    lowest_token: u64,
     reject_members: bool,
     hide_authors: bool,
     rate_limited_pushes: u64,
@@ -157,6 +158,10 @@ impl FakeServer {
 
     pub fn reject_tokens(&self, reject: bool) {
         self.state.lock().reject_tokens = reject;
+    }
+
+    pub fn reject_tokens_below(&self, generation: u64) {
+        self.state.lock().lowest_token = generation;
     }
 
     pub fn reject_members(&self, reject: bool) {
@@ -390,13 +395,12 @@ fn accept_loop(
     }
 }
 
-fn user_of(authorization: Option<&str>) -> Option<String> {
+fn user_of(authorization: Option<&str>, lowest: u64) -> Option<String> {
     let token = authorization?.strip_prefix("Bearer ")?;
-    token.strip_prefix("token-").map(|user| {
-        user.split_once('-')
-            .map_or(user, |(name, _)| name)
-            .to_owned()
-    })
+    let rest = token.strip_prefix("token-")?;
+    let (name, generation) = rest.split_once('-').unwrap_or((rest, "0"));
+    let generation: u64 = generation.parse().unwrap_or(0);
+    (generation >= lowest).then(|| name.to_owned())
 }
 
 fn space_of(request: &Request) -> Option<String> {
@@ -477,7 +481,8 @@ fn serve_http(stream: TcpStream, state: &Arc<ServerState>, port: u16) {
     }
     let mut stream = stream;
     let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
-    let authorized = user_of(headers.get("authorization").map(String::as_str)).is_some();
+    let lowest = state.lock().lowest_token;
+    let authorized = user_of(headers.get("authorization").map(String::as_str), lowest).is_some();
     let stored_at = |sha: &str| format!("http://127.0.0.1:{port}/blob/{sha}");
     match (method.as_str(), segments.as_slice()) {
         ("POST", ["api", "spaces", _, "attachments"]) if authorized => {
@@ -557,9 +562,13 @@ fn serve(stream: TcpStream, state: &Arc<ServerState>, stop: &Arc<AtomicBool>) {
     let Ok(handle) = stream.try_clone() else {
         return;
     };
-    let (reject, not_member) = {
+    let (reject, not_member, lowest) = {
         let shared = state.lock();
-        (shared.reject_tokens, shared.reject_members)
+        (
+            shared.reject_tokens,
+            shared.reject_members,
+            shared.lowest_token,
+        )
     };
     let mut identity: Option<(Option<String>, String)> = None;
     let callback = |request: &Request, response: Response| {
@@ -569,7 +578,7 @@ fn serve(stream: TcpStream, state: &Arc<ServerState>, stop: &Arc<AtomicBool>) {
             .and_then(|value| value.to_str().ok());
         match space_of(request) {
             Some(space) => {
-                let user = user_of(authorization).filter(|_| !reject);
+                let user = user_of(authorization, lowest).filter(|_| !reject);
                 identity = Some((user, space));
                 Ok(response)
             }
