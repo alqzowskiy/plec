@@ -1,3 +1,4 @@
+pub mod api;
 pub mod bridge;
 mod client;
 pub mod diff;
@@ -9,6 +10,7 @@ pub mod store;
 use plec_core::PlecError;
 use thiserror::Error;
 
+pub use api::{Api, Member, SharedSpace, Team, Tokens, User};
 pub use bridge::{Bridge, LocalUpdate};
 pub use doc::{AttachmentEntry, DocKind, SpaceEntry};
 pub use protocol::{Message, PROTOCOL_VERSION, ProtocolError, RemoteUpdate};
@@ -31,6 +33,8 @@ pub enum SyncError {
     Network(String),
     #[error("the sign-in has expired")]
     Unauthorized,
+    #[error("server error {status}: {message}")]
+    Http { status: u16, message: String },
 }
 
 impl From<std::io::Error> for SyncError {

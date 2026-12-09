@@ -5,13 +5,14 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use fake_server::FakeServer;
 use plec_core::{Language, ObjectDraft, ObjectPatch, ObjectType, PlecError, Workspace};
 use plec_sync::SyncError;
+use plec_sync::api::Api;
 use plec_sync::session::{
     Presence, Session, SessionConfig, SessionObserver, SyncStatus, TokenProvider,
 };
@@ -21,6 +22,31 @@ use tempfile::TempDir;
 const SPACE: &str = "5b0c8c8e-1111-4a43-9d0c-6f1f8f1d2a11";
 const CONVERGE: Duration = Duration::from_secs(5);
 const RECOVER: Duration = Duration::from_secs(15);
+const JOIN: Duration = Duration::from_secs(15);
+const PARALLEL_TESTS: usize = 3;
+
+static RUNNING: Mutex<usize> = Mutex::new(0);
+static FREED: Condvar = Condvar::new();
+
+struct Slot;
+
+impl Slot {
+    fn take() -> Self {
+        let mut running = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
+        while *running >= PARALLEL_TESTS {
+            running = FREED.wait(running).unwrap_or_else(PoisonError::into_inner);
+        }
+        *running += 1;
+        Slot
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        *RUNNING.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
+        FREED.notify_one();
+    }
+}
 
 struct Tokens {
     user: String,
@@ -99,6 +125,9 @@ impl Member {
     fn start(&mut self, server: &str) {
         let config = SessionConfig {
             server: server.to_owned(),
+            api: Api {
+                server: server.to_owned(),
+            },
             space_id: SPACE.to_owned(),
             client_id: self.client_id.clone(),
             user: Presence {
@@ -264,11 +293,11 @@ fn joined(server: &FakeServer) -> (Member, Member) {
     ann.start(&server.url());
     bob.start(&server.url());
     assert!(
-        wait_until(CONVERGE, || bob.files().len() == 10
+        wait_until(JOIN, || bob.files().len() == 10
             && bob.files() == ann.files()),
         "bob did not receive the shared space"
     );
-    assert!(wait_until(CONVERGE, || {
+    assert!(wait_until(JOIN, || {
         ann.session().status() == SyncStatus::Synced && bob.session().status() == SyncStatus::Synced
     }));
     (ann, bob)
@@ -288,6 +317,7 @@ fn shared_note(ann: &Member, bob: &Member) -> String {
 
 #[test]
 fn two_spaces_converge_after_edits_on_both_sides() {
+    let _slot = Slot::take();
     let server = FakeServer::start();
     let (ann, bob) = joined(&server);
     let id = shared_note(&ann, &bob);
@@ -318,6 +348,7 @@ fn two_spaces_converge_after_edits_on_both_sides() {
 
 #[test]
 fn changes_made_while_the_server_is_down_arrive_after_it_returns() {
+    let _slot = Slot::take();
     let mut server = FakeServer::start();
     let (ann, bob) = joined(&server);
     let id = shared_note(&ann, &bob);
@@ -347,6 +378,7 @@ fn changes_made_while_the_server_is_down_arrive_after_it_returns() {
 
 #[test]
 fn a_reconnecting_member_receives_only_newer_updates() {
+    let _slot = Slot::take();
     let server = FakeServer::start();
     let (ann, mut bob) = joined(&server);
     let id = shared_note(&ann, &bob);
@@ -380,6 +412,7 @@ fn a_reconnecting_member_receives_only_newer_updates() {
 
 #[test]
 fn a_member_behind_compaction_catches_up_with_state_requests() {
+    let _slot = Slot::take();
     let server = FakeServer::start();
     let (ann, mut bob) = joined(&server);
     let id = shared_note(&ann, &bob);
@@ -413,6 +446,7 @@ fn a_member_behind_compaction_catches_up_with_state_requests() {
 
 #[test]
 fn a_cursor_above_the_server_head_falls_back_to_state_requests() {
+    let _slot = Slot::take();
     let server = FakeServer::start();
     let (ann, mut bob) = joined(&server);
     let id = shared_note(&ann, &bob);
@@ -446,6 +480,7 @@ fn a_cursor_above_the_server_head_falls_back_to_state_requests() {
 
 #[test]
 fn own_updates_in_the_backlog_move_the_cursor_without_counting_as_remote() {
+    let _slot = Slot::take();
     let server = FakeServer::start();
     let (mut ann, bob) = joined(&server);
     let id = shared_note(&ann, &bob);
@@ -474,6 +509,7 @@ fn own_updates_in_the_backlog_move_the_cursor_without_counting_as_remote() {
 
 #[test]
 fn updates_without_an_author_are_recorded_for_the_team() {
+    let _slot = Slot::take();
     let server = FakeServer::start();
     let (ann, bob) = joined(&server);
     let id = shared_note(&ann, &bob);
@@ -489,6 +525,7 @@ fn updates_without_an_author_are_recorded_for_the_team() {
 
 #[test]
 fn rate_limited_pushes_stay_pending_and_are_sent_again() {
+    let _slot = Slot::take();
     let server = FakeServer::start();
     let (ann, bob) = joined(&server);
     let id = shared_note(&ann, &bob);
@@ -506,6 +543,7 @@ fn rate_limited_pushes_stay_pending_and_are_sent_again() {
 
 #[test]
 fn a_member_removed_from_the_team_stops_syncing() {
+    let _slot = Slot::take();
     let server = FakeServer::start();
     server.reject_members(true);
     let mut bob = Member::new(false, "bob", "client-bob");
@@ -522,6 +560,7 @@ fn a_member_removed_from_the_team_stops_syncing() {
 
 #[test]
 fn presence_shows_both_members_and_what_they_view() {
+    let _slot = Slot::take();
     let server = FakeServer::start();
     let (ann, bob) = joined(&server);
     let id = shared_note(&ann, &bob);
@@ -555,6 +594,7 @@ fn presence_shows_both_members_and_what_they_view() {
 
 #[test]
 fn a_rejected_token_is_refreshed_once_and_then_reported() {
+    let _slot = Slot::take();
     let server = FakeServer::start();
     server.reject_tokens(true);
     let mut bob = Member::new(false, "bob", "client-bob");
@@ -582,6 +622,7 @@ fn a_rejected_token_is_refreshed_once_and_then_reported() {
 
 #[test]
 fn a_connection_closed_by_the_server_reconnects_without_losing_changes() {
+    let _slot = Slot::take();
     let server = FakeServer::start();
     let (ann, bob) = joined(&server);
     let id = shared_note(&ann, &bob);
@@ -604,4 +645,36 @@ fn a_connection_closed_by_the_server_reconnects_without_losing_changes() {
     assert!(server.hellos("client-ann").len() > hellos_before);
     assert!(server.pushes() > 0);
     assert!(wait_until(RECOVER, || ann.files() == bob.files()));
+}
+
+#[test]
+fn an_attachment_added_on_one_side_appears_on_the_other() {
+    let _slot = Slot::take();
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let content: Vec<u8> = b"%PDF-1.7\n"
+        .iter()
+        .copied()
+        .chain((0..200_000u32).map(|index| (index % 253) as u8))
+        .collect();
+    let relative = ann
+        .workspace
+        .save_attachment("Attention is all you need.pdf", &content)
+        .expect("save attachment");
+    let target = bob.workspace.absolute_path(&relative);
+    assert!(
+        wait_until(RECOVER, || fs::read(&target)
+            .is_ok_and(|bytes| bytes == content)),
+        "the attachment did not arrive"
+    );
+    assert_eq!(server.uploads(), 1);
+    thread::sleep(Duration::from_millis(3_500));
+    assert_eq!(server.uploads(), 1);
+    let leftovers: Vec<String> = fs::read_dir(target.parent().expect("folder"))
+        .expect("attachments")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with('.'))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
 }

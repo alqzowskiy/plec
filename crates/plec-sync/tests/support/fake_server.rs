@@ -1,11 +1,11 @@
 use std::collections::HashMap;
-use std::io::ErrorKind;
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use plec_sync::protocol::{Message, RemoteUpdate, decode, encode};
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -14,7 +14,7 @@ use tungstenite::protocol::CloseFrame;
 use tungstenite::protocol::frame::coding::CloseCode;
 use tungstenite::{Message as Frame, WebSocket, accept_hdr};
 
-const POLL: Duration = Duration::from_millis(5);
+const POLL: Duration = Duration::from_millis(10);
 const LARGEST_MESSAGE_BYTES: usize = 256 * 1024;
 
 #[derive(Clone)]
@@ -55,6 +55,8 @@ struct Shared {
     kick_generation: u64,
     next_connection: u64,
     pushes: u64,
+    blobs: HashMap<String, Vec<u8>>,
+    uploads: u64,
 }
 
 #[derive(Default)]
@@ -90,7 +92,7 @@ impl FakeServer {
         let thread = {
             let state = state.clone();
             let stop = stop.clone();
-            thread::spawn(move || accept_loop(&listener, &state, &stop))
+            thread::spawn(move || accept_loop(&listener, &state, &stop, port))
         };
         Self {
             port,
@@ -171,6 +173,10 @@ impl FakeServer {
             .collect()
     }
 
+    pub fn uploads(&self) -> u64 {
+        self.state.lock().uploads
+    }
+
     pub fn pushes(&self) -> u64 {
         self.state.lock().pushes
     }
@@ -201,14 +207,28 @@ fn head_seq(shared: &Shared, space: &str) -> u64 {
         .unwrap_or(0)
 }
 
-fn accept_loop(listener: &TcpListener, state: &Arc<ServerState>, stop: &Arc<AtomicBool>) {
+fn accept_loop(
+    listener: &TcpListener,
+    state: &Arc<ServerState>,
+    stop: &Arc<AtomicBool>,
+    port: u16,
+) {
     let mut handlers: Vec<JoinHandle<()>> = Vec::new();
     while !stop.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, _)) => {
+                if stream.set_nonblocking(false).is_err() {
+                    continue;
+                }
                 let state = state.clone();
                 let stop = stop.clone();
-                handlers.push(thread::spawn(move || serve(stream, &state, &stop)));
+                handlers.push(thread::spawn(move || {
+                    if request_path(&stream).is_some_and(|path| path.starts_with("/api/sync")) {
+                        serve(stream, &state, &stop);
+                    } else {
+                        serve_http(stream, &state, port);
+                    }
+                }));
             }
             Err(error) if error.kind() == ErrorKind::WouldBlock => thread::sleep(POLL),
             Err(_) => thread::sleep(POLL),
@@ -240,6 +260,143 @@ fn rejection(status: StatusCode) -> ErrorResponse {
     let mut response = ErrorResponse::new(Some(status.to_string()));
     *response.status_mut() = status;
     response
+}
+
+fn request_path(stream: &TcpStream) -> Option<String> {
+    let mut buffer = [0u8; 4096];
+    let deadline = Instant::now() + Duration::from_secs(5);
+    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    loop {
+        let read = stream.peek(&mut buffer).ok()?;
+        if let Some(end) = buffer[..read].windows(2).position(|pair| pair == b"\r\n") {
+            let line = std::str::from_utf8(&buffer[..end]).ok()?;
+            return line.split_whitespace().nth(1).map(str::to_owned);
+        }
+        if read == buffer.len() || Instant::now() > deadline {
+            return None;
+        }
+        thread::sleep(POLL);
+    }
+}
+
+fn respond(stream: &mut TcpStream, status: u16, content_type: &str, body: &[u8]) {
+    let head = format!(
+        "HTTP/1.1 {status} Fake\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(head.as_bytes());
+    let _ = stream.write_all(body);
+    let _ = stream.flush();
+}
+
+fn serve_http(stream: TcpStream, state: &Arc<ServerState>, port: u16) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let Ok(clone) = stream.try_clone() else {
+        return;
+    };
+    let mut reader = BufReader::new(clone);
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).is_err() {
+        return;
+    }
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or_default().to_owned();
+    let path = parts.next().unwrap_or_default().to_owned();
+    let mut headers: HashMap<String, String> = HashMap::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).is_err() {
+            return;
+        }
+        let line = line.trim_end();
+        if line.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            headers.insert(name.trim().to_lowercase(), value.trim().to_owned());
+        }
+    }
+    let length: usize = headers
+        .get("content-length")
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    let mut body = vec![0u8; length];
+    if reader.read_exact(&mut body).is_err() {
+        return;
+    }
+    let mut stream = stream;
+    let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    let authorized = user_of(headers.get("authorization").map(String::as_str)).is_some();
+    let stored_at = |sha: &str| format!("http://127.0.0.1:{port}/blob/{sha}");
+    match (method.as_str(), segments.as_slice()) {
+        ("POST", ["api", "spaces", _, "attachments"]) if authorized => {
+            let request: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+            let sha = request["sha256"].as_str().unwrap_or_default().to_owned();
+            let exists = state.lock().blobs.contains_key(&sha);
+            let reply = if exists {
+                serde_json::json!({ "exists": true })
+            } else {
+                serde_json::json!({ "upload_url": stored_at(&sha) })
+            };
+            respond(
+                &mut stream,
+                200,
+                "application/json",
+                reply.to_string().as_bytes(),
+            );
+        }
+        ("GET", ["api", "spaces", _, "attachments", sha]) if authorized => {
+            if state.lock().blobs.contains_key(*sha) {
+                let reply = serde_json::json!({ "url": stored_at(sha) });
+                respond(
+                    &mut stream,
+                    200,
+                    "application/json",
+                    reply.to_string().as_bytes(),
+                );
+            } else {
+                respond(
+                    &mut stream,
+                    404,
+                    "application/json",
+                    br#"{"error":"not found"}"#,
+                );
+            }
+        }
+        ("PUT", ["blob", sha]) => {
+            let mut shared = state.lock();
+            shared.uploads += 1;
+            shared.blobs.insert((*sha).to_owned(), body);
+            drop(shared);
+            respond(&mut stream, 200, "application/json", b"{}");
+        }
+        ("GET", ["blob", sha]) => {
+            let stored = state.lock().blobs.get(*sha).cloned();
+            match stored {
+                Some(stored) => respond(&mut stream, 200, "application/octet-stream", &stored),
+                None => respond(
+                    &mut stream,
+                    404,
+                    "application/json",
+                    br#"{"error":"not found"}"#,
+                ),
+            }
+        }
+        (_, ["api", ..]) if !authorized => {
+            respond(
+                &mut stream,
+                401,
+                "application/json",
+                br#"{"error":"unauthorized"}"#,
+            );
+        }
+        _ => respond(
+            &mut stream,
+            404,
+            "application/json",
+            br#"{"error":"not found"}"#,
+        ),
+    }
 }
 
 fn serve(stream: TcpStream, state: &Arc<ServerState>, stop: &Arc<AtomicBool>) {

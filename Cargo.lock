@@ -1377,6 +1377,7 @@ name = "plec-sync"
 version = "0.3.2"
 dependencies = [
  "plec-core",
+ "reqwest",
  "rustls",
  "rustls-platform-verifier",
  "serde",

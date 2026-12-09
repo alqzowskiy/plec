@@ -1,4 +1,5 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -7,12 +8,16 @@ use std::time::{Duration, Instant};
 use plec_core::{SyncActor, VaultChange, VaultObserver, Workspace};
 
 use crate::SyncError;
+use crate::api::Api;
 use crate::bridge::{Bridge, LocalUpdate};
 use crate::client::{self, ClientCommand, ClientContext};
+use crate::doc::AttachmentEntry;
 use crate::protocol::RemoteUpdate;
 use crate::store::SyncStore;
 
 const SAVE_INTERVAL: Duration = Duration::from_millis(500);
+const ATTACHMENT_SCAN_INTERVAL: Duration = Duration::from_secs(3);
+const TRANSFER_RETRY_DELAY: Duration = Duration::from_secs(30);
 const UNKNOWN_MEMBER: &str = "Team member";
 const TEAM_NAME: &str = "Team";
 const TEAM_SESSION: &str = "sync:team";
@@ -51,6 +56,7 @@ pub struct SessionConfig {
     pub space_id: String,
     pub client_id: String,
     pub user: Presence,
+    pub api: Api,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,14 +160,92 @@ impl StatusCell {
 
 pub(crate) enum WorkerEvent {
     Local(Vec<VaultChange>),
-    Remote { update: RemoteUpdate, advance: bool },
+    Remote {
+        update: RemoteUpdate,
+        advance: bool,
+    },
     Skip(u64),
-    State { doc_id: String, update: Vec<u8> },
+    State {
+        doc_id: String,
+        update: Vec<u8>,
+    },
     CaughtUp(Option<u64>),
     StateVector(String, Sender<Vec<u8>>),
     DocList(Sender<Vec<(String, Vec<u8>)>>),
     Connected,
+    Uploaded {
+        relative: String,
+        entry: AttachmentEntry,
+    },
+    Downloaded {
+        relative: String,
+        entry: AttachmentEntry,
+    },
+    TransferFailed {
+        relative: String,
+    },
     Stop,
+}
+
+enum Transfer {
+    Upload {
+        relative: String,
+        absolute: PathBuf,
+    },
+    Download {
+        relative: String,
+        entry: AttachmentEntry,
+    },
+}
+
+struct Transfers {
+    api: Api,
+    space_id: String,
+    root: PathBuf,
+    tokens: Arc<dyn TokenProvider>,
+    jobs: Receiver<Transfer>,
+    events: Sender<WorkerEvent>,
+}
+
+impl Transfers {
+    fn authorized<T>(&self, call: impl Fn(&str) -> Result<T, SyncError>) -> Result<T, SyncError> {
+        match call(&self.tokens.access_token()?) {
+            Err(SyncError::Unauthorized) => call(&self.tokens.refresh()?),
+            other => other,
+        }
+    }
+
+    fn run(self) {
+        while let Ok(job) = self.jobs.recv() {
+            let event = match job {
+                Transfer::Upload { relative, absolute } => match self.authorized(|token| {
+                    self.api.upload_attachment(token, &self.space_id, &absolute)
+                }) {
+                    Ok(entry) => WorkerEvent::Uploaded { relative, entry },
+                    Err(_) => WorkerEvent::TransferFailed { relative },
+                },
+                Transfer::Download { relative, entry } => {
+                    let destination = relative
+                        .split('/')
+                        .fold(self.root.clone(), |path, segment| path.join(segment));
+                    match self.authorized(|token| {
+                        self.api.download_attachment(
+                            token,
+                            &self.space_id,
+                            &entry.sha256,
+                            &destination,
+                        )
+                    }) {
+                        Ok(()) => WorkerEvent::Downloaded { relative, entry },
+                        Err(_) => WorkerEvent::TransferFailed { relative },
+                    }
+                }
+            };
+            if self.events.send(event).is_err() {
+                return;
+            }
+        }
+    }
 }
 
 struct Forwarder {
@@ -188,13 +272,19 @@ struct Worker {
     applied_seq: u64,
     saved_seq: u64,
     ingested: bool,
+    transfers: Sender<Transfer>,
+    in_flight: HashSet<String>,
+    failed: HashMap<String, Instant>,
 }
 
 impl Worker {
     fn run(mut self) {
         let mut next_save = Instant::now() + SAVE_INTERVAL;
+        let mut next_scan = Instant::now() + ATTACHMENT_SCAN_INTERVAL;
         loop {
-            let timeout = next_save.saturating_duration_since(Instant::now());
+            let timeout = next_save
+                .min(next_scan)
+                .saturating_duration_since(Instant::now());
             match self.events.recv_timeout(timeout) {
                 Ok(WorkerEvent::Stop) | Err(RecvTimeoutError::Disconnected) => {
                     self.save();
@@ -206,6 +296,42 @@ impl Worker {
             if Instant::now() >= next_save {
                 self.save();
                 next_save = Instant::now() + SAVE_INTERVAL;
+            }
+            if Instant::now() >= next_scan {
+                self.check_attachments(true);
+                next_scan = Instant::now() + ATTACHMENT_SCAN_INTERVAL;
+            }
+        }
+    }
+
+    fn check_attachments(&mut self, uploads: bool) {
+        if !self.ingested {
+            return;
+        }
+        let mut jobs: Vec<Transfer> = Vec::new();
+        if uploads {
+            for (relative, absolute) in self.bridge.local_attachment_changes().unwrap_or_default() {
+                jobs.push(Transfer::Upload { relative, absolute });
+            }
+        }
+        for (relative, entry) in self.bridge.attachment_needs() {
+            jobs.push(Transfer::Download { relative, entry });
+        }
+        for job in jobs {
+            let relative = match &job {
+                Transfer::Upload { relative, .. } | Transfer::Download { relative, .. } => {
+                    relative.clone()
+                }
+            };
+            let waiting = self
+                .failed
+                .get(&relative)
+                .is_some_and(|retry_at| Instant::now() < *retry_at);
+            if self.in_flight.contains(&relative) || waiting {
+                continue;
+            }
+            if self.transfers.send(job).is_ok() {
+                self.in_flight.insert(relative);
             }
         }
     }
@@ -240,6 +366,7 @@ impl Worker {
                     }
                 }
                 self.bridge.take_changed_objects();
+                self.check_attachments(true);
             }
             WorkerEvent::Remote { update, advance } => {
                 let actor = self.actor_for(&update.author_user_id);
@@ -252,6 +379,9 @@ impl Worker {
                 self.report_changes();
                 if advance {
                     self.applied_seq = self.applied_seq.max(update.seq);
+                }
+                if update.doc_id == crate::doc::SPACE_DOC {
+                    self.check_attachments(false);
                 }
             }
             WorkerEvent::Skip(seq) => {
@@ -276,6 +406,7 @@ impl Worker {
                         self.push(updates);
                     }
                 }
+                self.check_attachments(true);
             }
             WorkerEvent::StateVector(doc_id, reply) => {
                 let _ = reply.send(self.bridge.state_vector(&doc_id));
@@ -292,7 +423,26 @@ impl Worker {
                     .collect();
                 let _ = reply.send(documents);
             }
-            WorkerEvent::Connected | WorkerEvent::Stop => {}
+            WorkerEvent::Connected => {
+                self.failed.clear();
+                self.check_attachments(true);
+            }
+            WorkerEvent::Uploaded { relative, entry } => {
+                self.in_flight.remove(&relative);
+                if let Ok(updates) = self.bridge.attachment_uploaded(&relative, &entry) {
+                    self.push(updates);
+                }
+            }
+            WorkerEvent::Downloaded { relative, entry } => {
+                self.in_flight.remove(&relative);
+                let _ = self.bridge.attachment_downloaded(&relative, &entry);
+            }
+            WorkerEvent::TransferFailed { relative } => {
+                self.in_flight.remove(&relative);
+                self.failed
+                    .insert(relative, Instant::now() + TRANSFER_RETRY_DELAY);
+            }
+            WorkerEvent::Stop => {}
         }
         self.bridge.take_problems();
     }
@@ -369,6 +519,18 @@ impl Session {
         });
         let forwarder: Arc<dyn VaultObserver> = forwarding.clone();
         workspace.subscribe(forwarder.clone());
+        let (transfers, transfer_jobs) = mpsc::channel();
+        let transfer_thread = Transfers {
+            api: config.api.clone(),
+            space_id: config.space_id.clone(),
+            root: workspace.root().to_path_buf(),
+            tokens: tokens.clone(),
+            jobs: transfer_jobs,
+            events: events.clone(),
+        };
+        thread::Builder::new()
+            .name("plec-sync-transfers".to_owned())
+            .spawn(move || transfer_thread.run())?;
         let worker = Worker {
             bridge,
             store: store.clone(),
@@ -381,6 +543,9 @@ impl Session {
             applied_seq,
             saved_seq: applied_seq,
             ingested: false,
+            transfers,
+            in_flight: HashSet::new(),
+            failed: HashMap::new(),
         };
         let worker = thread::Builder::new()
             .name("plec-sync-worker".to_owned())
