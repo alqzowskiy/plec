@@ -44,11 +44,20 @@ final class AppModel {
     var isNewSpacePresented = false
     var alertMessage: String?
 
+    let account: AccountModel
+
     private var changeTask: Task<Void, Never>?
+
+    init(account: AccountModel = .live()) {
+        self.account = account
+    }
 
     func start() async {
         guard !AppEnvironment.isRunningTests, client == nil else {
             return
+        }
+        Task {
+            await account.restore()
         }
         let saved = AppEnvironment.vaultOverride ?? savedVaultPath()
         guard let saved, FileManager.default.fileExists(atPath: saved) else {

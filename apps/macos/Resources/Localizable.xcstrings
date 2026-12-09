@@ -71,6 +71,16 @@
         }
       }
     },
+    "Account": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аккаунт"
+          }
+        }
+      }
+    },
     "Add": {
       "localizations": {
         "ru": {
@@ -127,6 +137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Добавлено"
+          }
+        }
+      }
+    },
+    "Admin": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Администратор"
           }
         }
       }
@@ -541,6 +561,16 @@
         }
       }
     },
+    "Create teams and invite people on the Plec website. Everyone in a team can open the spaces shared with it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команды создаются и люди приглашаются на сайте Plec. Каждый участник команды может открыть пространства, которыми с ней поделились."
+          }
+        }
+      }
+    },
     "Create your first space": {
       "localizations": {
         "ru": {
@@ -857,6 +887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Найти объект"
+          }
+        }
+      }
+    },
+    "Finish signing in in your browser.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершите вход в браузере."
           }
         }
       }
@@ -1271,6 +1311,16 @@
         }
       }
     },
+    "Manage Teams…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Управлять командами…"
+          }
+        }
+      }
+    },
     "Match System": {
       "localizations": {
         "ru": {
@@ -1287,6 +1337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Измерение"
+          }
+        }
+      }
+    },
+    "Member": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Участник"
           }
         }
       }
@@ -1631,6 +1691,16 @@
         }
       }
     },
+    "Not signed in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход не выполнен"
+          }
+        }
+      }
+    },
     "Nothing here": {
       "localizations": {
         "ru": {
@@ -1931,6 +2001,16 @@
         }
       }
     },
+    "Plec cannot reach the sync server. Check your connection and try again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plec не может связаться с сервером синхронизации. Проверьте подключение и попробуйте снова."
+          }
+        }
+      }
+    },
     "Plec cannot replace itself where it is now. Move it to the Applications folder, or download the new version from the release page.": {
       "localizations": {
         "ru": {
@@ -1977,6 +2057,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plec на GitHub"
+          }
+        }
+      }
+    },
+    "Plec opens your browser to sign in. Spaces you do not share stay only on this Mac, and nothing is sent anywhere until you share one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для входа Plec откроет браузер. Пространства, которыми вы не поделились, остаются только на этом Mac, и ничего никуда не отправляется, пока вы не поделитесь пространством."
           }
         }
       }
@@ -2341,6 +2431,36 @@
         }
       }
     },
+    "Sign In…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти…"
+          }
+        }
+      }
+    },
+    "Sign Out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выйти"
+          }
+        }
+      }
+    },
+    "Sign in to work in a space together with your team.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войдите, чтобы работать в пространстве вместе с командой."
+          }
+        }
+      }
+    },
     "Skip": {
       "localizations": {
         "ru": {
@@ -2487,6 +2607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Теги"
+          }
+        }
+      }
+    },
+    "Teams": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команды"
           }
         }
       }
@@ -2687,6 +2817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Объект изменён в другом месте"
+          }
+        }
+      }
+    },
+    "This sign-in link was not started by Plec. Try signing in again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эту ссылку для входа открыл не Plec. Попробуйте войти ещё раз."
           }
         }
       }
@@ -3011,6 +3151,16 @@
         }
       }
     },
+    "You are not in a team yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы пока не состоите ни в одной команде."
+          }
+        }
+      }
+    },
     "You have version %@.": {
       "localizations": {
         "ru": {
@@ -3067,6 +3217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Последние изменения доски ещё не сохранены"
+          }
+        }
+      }
+    },
+    "Your sign-in has expired. Sign in again to keep syncing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Срок входа истёк. Войдите снова, чтобы синхронизация продолжилась."
           }
         }
       }

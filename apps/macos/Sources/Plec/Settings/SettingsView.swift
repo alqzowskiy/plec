@@ -13,6 +13,9 @@ struct SettingsView: View {
             Tab("Agents", systemImage: "cable.connector") {
                 AgentSettingsView()
             }
+            Tab("Account", systemImage: "person.crop.circle") {
+                AccountSettingsView()
+            }
             Tab(CaptureStrings.Settings.tab, systemImage: "tray.and.arrow.down") {
                 CaptureSettingsView()
             }
