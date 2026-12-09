@@ -1353,9 +1353,11 @@ name = "plec-ffi"
 version = "0.3.2"
 dependencies = [
  "plec-core",
+ "plec-sync",
  "tempfile",
  "thiserror",
  "uniffi",
+ "yrs",
 ]
 
 [[package]]
@@ -1377,6 +1379,7 @@ name = "plec-sync"
 version = "0.3.2"
 dependencies = [
  "plec-core",
+ "plec-sync",
  "reqwest",
  "rustls",
  "rustls-platform-verifier",

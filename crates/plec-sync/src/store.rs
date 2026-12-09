@@ -198,6 +198,15 @@ fn live_entries(records: Vec<(Record, usize)>) -> Vec<(PendingEntry, usize)> {
     entries.into_iter().flatten().collect()
 }
 
+pub fn existing_link(space_root: &Path) -> Result<Option<Link>, SyncError> {
+    read_json(
+        &space_root
+            .join(PLEC_FOLDER)
+            .join(SYNC_FOLDER)
+            .join(LINK_FILE),
+    )
+}
+
 impl SyncStore {
     pub fn open(space_root: &Path) -> Result<Self, SyncError> {
         let root = space_root.join(PLEC_FOLDER).join(SYNC_FOLDER);

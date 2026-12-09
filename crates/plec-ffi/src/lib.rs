@@ -1,6 +1,7 @@
 mod board;
 mod error;
 mod functions;
+mod sync;
 mod types;
 mod updates;
 mod workspace;
@@ -14,6 +15,11 @@ pub use functions::{
     agent_configuration_snippet, agent_statuses, apply_agent_connection, core_version, field_specs,
     forget_space, found_space_folders, list_spaces, new_space_folder, plan_agent_connection,
     register_space, save_vault_path, saved_vault_path, system_language,
+};
+pub use sync::{
+    LinkRecord, MeRecord, MemberRecord, PresenceRecord, SharedSpaceRecord, SyncAccount,
+    SyncFailure, SyncObserver, SyncPhase, SyncProgress, SyncSession, SyncSpaces, SyncState,
+    SyncTokens, TeamRecord, TokensRecord, UserRecord, default_sync_server, sync_link,
 };
 pub use types::*;
 pub use updates::{

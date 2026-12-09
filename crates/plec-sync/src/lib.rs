@@ -3,6 +3,9 @@ pub mod bridge;
 mod client;
 pub mod diff;
 pub mod doc;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub mod fake_server;
 pub mod protocol;
 pub mod session;
 pub mod split;

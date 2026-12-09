@@ -12,8 +12,11 @@ crate-type = ["lib", "staticlib", "cdylib"]
 
 [dependencies]
 plec-core = { path = "../plec-core" }
+plec-sync = { path = "../plec-sync" }
 thiserror = "2"
 uniffi = { workspace = true }
+yrs = "=0.28.2"
 
 [dev-dependencies]
+plec-sync = { path = "../plec-sync", features = ["test-support"] }
 tempfile = "3"

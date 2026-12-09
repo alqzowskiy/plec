@@ -62,6 +62,10 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    pub(crate) fn core(&self) -> &Arc<core::Workspace> {
+        &self.inner
+    }
+
     fn arxiv_source(&self) -> PlecOutcome<&HttpArxivSource> {
         if let Some(source) = self.arxiv.get() {
             return Ok(source);

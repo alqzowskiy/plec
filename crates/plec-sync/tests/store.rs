@@ -2,7 +2,7 @@ use std::fs::{self, OpenOptions};
 use std::os::unix::fs::MetadataExt;
 
 use plec_core::{Language, Workspace};
-use plec_sync::store::{Link, SyncStore};
+use plec_sync::store::{Link, SyncStore, existing_link};
 
 fn space() -> tempfile::TempDir {
     tempfile::tempdir().expect("tempdir")
@@ -33,6 +33,22 @@ fn the_link_round_trips_and_can_be_removed() {
     reopened.remove_link().expect("remove");
     reopened.remove_link().expect("removing twice is fine");
     assert_eq!(store.link().expect("no link"), None);
+}
+
+#[test]
+fn looking_up_a_link_never_creates_the_sync_folder() {
+    let directory = space();
+    assert_eq!(existing_link(directory.path()).expect("lookup"), None);
+    assert!(!directory.path().join(".plec").exists());
+    let store = SyncStore::open(directory.path()).expect("open");
+    assert_eq!(existing_link(directory.path()).expect("lookup"), None);
+    store.set_link(&link()).expect("set link");
+    assert_eq!(
+        existing_link(directory.path()).expect("lookup"),
+        Some(link())
+    );
+    store.remove_link().expect("remove");
+    assert_eq!(existing_link(directory.path()).expect("lookup"), None);
 }
 
 #[test]

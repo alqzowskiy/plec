@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use plec_sync::protocol::{Message, RemoteUpdate, decode, encode};
+use crate::protocol::{Message, RemoteUpdate, decode, encode};
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tungstenite::http::StatusCode;
 use tungstenite::protocol::frame::coding::CloseCode;
@@ -76,6 +76,28 @@ struct Shared {
     snapshots: Vec<Snapshot>,
     holding: HashSet<String>,
     held: HashMap<String, Vec<RemoteUpdate>>,
+    accounts: Accounts,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FakeTeam {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+}
+
+struct FakeSpace {
+    id: String,
+    name: String,
+    org_id: String,
+}
+
+#[derive(Default)]
+struct Accounts {
+    teams: HashMap<String, Vec<FakeTeam>>,
+    spaces: Vec<FakeSpace>,
+    used_refresh_tokens: HashSet<String>,
+    signed_out: Vec<String>,
 }
 
 pub struct ServerState {
@@ -330,6 +352,34 @@ impl FakeServer {
         ids
     }
 
+    pub fn sign_in_code(user: &str) -> String {
+        format!("code-{user}")
+    }
+
+    pub fn add_team(&self, user: &str, team: FakeTeam) {
+        self.state
+            .lock()
+            .accounts
+            .teams
+            .entry(user.to_owned())
+            .or_default()
+            .push(team);
+    }
+
+    pub fn signed_out(&self) -> Vec<String> {
+        self.state.lock().accounts.signed_out.clone()
+    }
+
+    pub fn space_ids(&self) -> Vec<String> {
+        self.state
+            .lock()
+            .accounts
+            .spaces
+            .iter()
+            .map(|space| space.id.clone())
+            .collect()
+    }
+
     pub fn stored_count(&self, space: &str) -> usize {
         self.state
             .lock()
@@ -484,6 +534,18 @@ fn serve_http(stream: TcpStream, state: &Arc<ServerState>, port: u16) {
     let lowest = state.lock().lowest_token;
     let authorized = user_of(headers.get("authorization").map(String::as_str), lowest).is_some();
     let stored_at = |sha: &str| format!("http://127.0.0.1:{port}/blob/{sha}");
+    let caller = user_of(headers.get("authorization").map(String::as_str), lowest);
+    if let Some((status, reply)) =
+        account_reply(state, &method, &segments, caller.as_deref(), &body)
+    {
+        respond(
+            &mut stream,
+            status,
+            "application/json",
+            reply.to_string().as_bytes(),
+        );
+        return;
+    }
     match (method.as_str(), segments.as_slice()) {
         ("POST", ["api", "spaces", _, "attachments"]) if authorized => {
             let request: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
@@ -553,6 +615,179 @@ fn serve_http(stream: TcpStream, state: &Arc<ServerState>, port: u16) {
             br#"{"error":"not found"}"#,
         ),
     }
+}
+
+fn capitalized(user: &str) -> String {
+    let mut characters = user.chars();
+    characters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(characters).collect()
+    })
+}
+
+fn user_json(user: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": user,
+        "name": capitalized(user),
+        "email": format!("{user}@example.com"),
+        "image_url": null,
+    })
+}
+
+fn team_json(team: &FakeTeam) -> serde_json::Value {
+    serde_json::json!({ "id": team.id, "name": team.name, "role": team.role })
+}
+
+fn tokens_json(user: &str, generation: u64) -> serde_json::Value {
+    serde_json::json!({
+        "access_token": format!("token-{user}-{generation}"),
+        "refresh_token": format!("refresh-{user}-{}", generation + 1),
+        "user": user_json(user),
+    })
+}
+
+fn error_json(message: &str) -> serde_json::Value {
+    serde_json::json!({ "error": message })
+}
+
+fn space_json(space: &FakeSpace, team: &FakeTeam, members: usize) -> serde_json::Value {
+    serde_json::json!({
+        "id": space.id,
+        "name": space.name,
+        "team": team_json(team),
+        "member_count": members,
+    })
+}
+
+fn team_members(accounts: &Accounts, org_id: &str) -> Vec<(String, FakeTeam)> {
+    let mut members: Vec<(String, FakeTeam)> = accounts
+        .teams
+        .iter()
+        .filter_map(|(user, teams)| {
+            teams
+                .iter()
+                .find(|team| team.id == org_id)
+                .map(|team| (user.clone(), team.clone()))
+        })
+        .collect();
+    members.sort_by(|first, second| first.0.cmp(&second.0));
+    members
+}
+
+fn account_reply(
+    state: &Arc<ServerState>,
+    method: &str,
+    segments: &[&str],
+    caller: Option<&str>,
+    body: &[u8],
+) -> Option<(u16, serde_json::Value)> {
+    let request: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    let mut shared = state.lock();
+    let accounts = &mut shared.accounts;
+    let reply = match (method, segments, caller) {
+        ("POST", ["api", "auth", "exchange"], _) => {
+            match request["code"]
+                .as_str()
+                .and_then(|code| code.strip_prefix("code-"))
+            {
+                Some(user) if !user.is_empty() => (200, tokens_json(user, 0)),
+                _ => (400, error_json("invalid code")),
+            }
+        }
+        ("POST", ["api", "auth", "refresh"], _) => {
+            let token = request["refresh_token"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            let parsed = token.strip_prefix("refresh-").and_then(|rest| {
+                let (user, generation) = rest.rsplit_once('-')?;
+                Some((user.to_owned(), generation.parse::<u64>().ok()?))
+            });
+            match parsed {
+                Some((user, generation)) if accounts.used_refresh_tokens.insert(token) => {
+                    (200, tokens_json(&user, generation))
+                }
+                _ => (401, error_json("unauthorized")),
+            }
+        }
+        ("POST", ["api", "auth", "signout"], Some(user)) => {
+            accounts.signed_out.push(user.to_owned());
+            (200, serde_json::json!({}))
+        }
+        ("GET", ["api", "me"], Some(user)) => {
+            let teams: Vec<serde_json::Value> = accounts
+                .teams
+                .get(user)
+                .map(|teams| teams.iter().map(team_json).collect())
+                .unwrap_or_default();
+            (
+                200,
+                serde_json::json!({ "user": user_json(user), "teams": teams }),
+            )
+        }
+        ("GET", ["api", "spaces"], Some(user)) => {
+            let teams = accounts.teams.get(user).cloned().unwrap_or_default();
+            let listed: Vec<serde_json::Value> = accounts
+                .spaces
+                .iter()
+                .filter_map(|space| {
+                    let team = teams.iter().find(|team| team.id == space.org_id)?;
+                    let members = team_members(accounts, &space.org_id).len();
+                    Some(space_json(space, team, members))
+                })
+                .collect();
+            (200, serde_json::Value::Array(listed))
+        }
+        ("POST", ["api", "spaces"], Some(user)) => {
+            let org_id = request["org_id"].as_str().unwrap_or_default();
+            let name = request["name"].as_str().unwrap_or_default();
+            let team = accounts
+                .teams
+                .get(user)
+                .and_then(|teams| teams.iter().find(|team| team.id == org_id))
+                .cloned();
+            match team {
+                Some(team) if !name.trim().is_empty() => {
+                    let space = FakeSpace {
+                        id: format!("5b0c8c8e-0000-4000-8000-{:012x}", accounts.spaces.len() + 1),
+                        name: name.to_owned(),
+                        org_id: org_id.to_owned(),
+                    };
+                    let members = team_members(accounts, org_id).len();
+                    let reply = space_json(&space, &team, members);
+                    accounts.spaces.push(space);
+                    (200, reply)
+                }
+                Some(_) => (400, error_json("a name is required")),
+                None => (403, error_json("not a member")),
+            }
+        }
+        ("GET", ["api", "spaces", id, "members"], Some(user)) => {
+            match accounts.spaces.iter().find(|space| space.id == *id) {
+                Some(space) => {
+                    let members = team_members(accounts, &space.org_id);
+                    if members.iter().any(|(member, _)| member == user) {
+                        let listed: Vec<serde_json::Value> = members
+                            .iter()
+                            .map(|(member, team)| {
+                                serde_json::json!({
+                                    "user_id": member,
+                                    "name": capitalized(member),
+                                    "image_url": null,
+                                    "role": team.role,
+                                })
+                            })
+                            .collect();
+                        (200, serde_json::Value::Array(listed))
+                    } else {
+                        (403, error_json("not a member"))
+                    }
+                }
+                None => (404, error_json("not found")),
+            }
+        }
+        _ => return None,
+    };
+    Some(reply)
 }
 
 fn serve(stream: TcpStream, state: &Arc<ServerState>, stop: &Arc<AtomicBool>) {

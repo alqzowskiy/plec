@@ -1,6 +1,3 @@
-#[path = "support/fake_server.rs"]
-mod fake_server;
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -9,10 +6,10 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use fake_server::FakeServer;
 use plec_core::{Language, ObjectDraft, ObjectPatch, ObjectType, PlecError, Workspace};
 use plec_sync::SyncError;
 use plec_sync::api::Api;
+use plec_sync::fake_server::{self, FakeServer};
 use plec_sync::session::{
     Presence, Session, SessionConfig, SessionObserver, SyncStatus, TokenProvider,
 };
