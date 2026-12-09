@@ -1,0 +1,607 @@
+#[path = "support/fake_server.rs"]
+mod fake_server;
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use fake_server::FakeServer;
+use plec_core::{Language, ObjectDraft, ObjectPatch, ObjectType, PlecError, Workspace};
+use plec_sync::SyncError;
+use plec_sync::session::{
+    Presence, Session, SessionConfig, SessionObserver, SyncStatus, TokenProvider,
+};
+use plec_sync::store::SyncStore;
+use tempfile::TempDir;
+
+const SPACE: &str = "5b0c8c8e-1111-4a43-9d0c-6f1f8f1d2a11";
+const CONVERGE: Duration = Duration::from_secs(5);
+const RECOVER: Duration = Duration::from_secs(15);
+
+struct Tokens {
+    user: String,
+    refreshes: AtomicUsize,
+}
+
+impl TokenProvider for Tokens {
+    fn access_token(&self) -> Result<String, SyncError> {
+        Ok(format!(
+            "token-{}-{}",
+            self.user,
+            self.refreshes.load(Ordering::SeqCst)
+        ))
+    }
+
+    fn refresh(&self) -> Result<String, SyncError> {
+        let count = self.refreshes.fetch_add(1, Ordering::SeqCst) + 1;
+        Ok(format!("token-{}-{count}", self.user))
+    }
+}
+
+#[derive(Default)]
+struct Watcher {
+    statuses: Mutex<Vec<SyncStatus>>,
+    presence: Mutex<Vec<Presence>>,
+    remote: Mutex<Vec<String>>,
+}
+
+impl SessionObserver for Watcher {
+    fn status_changed(&self, status: SyncStatus) {
+        self.statuses.lock().expect("statuses").push(status);
+    }
+
+    fn presence_changed(&self, members: Vec<Presence>) {
+        *self.presence.lock().expect("presence") = members;
+    }
+
+    fn remote_objects_changed(&self, object_ids: Vec<String>) {
+        self.remote.lock().expect("remote").extend(object_ids);
+    }
+}
+
+struct Member {
+    _directory: TempDir,
+    workspace: Arc<Workspace>,
+    watcher: Arc<Watcher>,
+    tokens: Arc<Tokens>,
+    session: Option<Session>,
+    user: String,
+    client_id: String,
+}
+
+impl Member {
+    fn new(seeded: bool, user: &str, client_id: &str) -> Self {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let workspace = Workspace::open_with_starter_data(
+            directory.path().join(format!("Space of {user}")),
+            Language::English,
+            seeded,
+        )
+        .expect("open space");
+        Self {
+            _directory: directory,
+            workspace,
+            watcher: Arc::new(Watcher::default()),
+            tokens: Arc::new(Tokens {
+                user: user.to_owned(),
+                refreshes: AtomicUsize::new(0),
+            }),
+            session: None,
+            user: user.to_owned(),
+            client_id: client_id.to_owned(),
+        }
+    }
+
+    fn start(&mut self, server: &str) {
+        let config = SessionConfig {
+            server: server.to_owned(),
+            space_id: SPACE.to_owned(),
+            client_id: self.client_id.clone(),
+            user: Presence {
+                client_id: self.client_id.clone(),
+                user_id: self.user.clone(),
+                name: capitalized(&self.user),
+                color: "#3366ff".to_owned(),
+                object_id: None,
+            },
+        };
+        let session = Session::start(
+            self.workspace.clone(),
+            config,
+            self.tokens.clone(),
+            self.watcher.clone(),
+        )
+        .expect("start session");
+        self.session = Some(session);
+    }
+
+    fn stop(&mut self) {
+        if let Some(session) = self.session.take() {
+            session.stop();
+        }
+    }
+
+    fn session(&self) -> &Session {
+        self.session.as_ref().expect("running session")
+    }
+
+    fn files(&self) -> BTreeMap<String, String> {
+        let root = self.workspace.root();
+        let mut found = BTreeMap::new();
+        for folder in ["Papers", "Concepts", "Ideas", "Directions", "Boards"] {
+            collect(root, &root.join(folder), &mut found);
+        }
+        found
+    }
+
+    fn body(&self, id: &str) -> Option<String> {
+        self.workspace.get_object(id).ok().map(|detail| detail.body)
+    }
+
+    fn edit_body(&self, id: &str, edit: impl Fn(&str) -> String) {
+        for _ in 0..50 {
+            let detail = self.workspace.get_object(id).expect("object");
+            let patch = ObjectPatch {
+                body: Some(edit(&detail.body)),
+                ..ObjectPatch::default()
+            };
+            match self.workspace.update_object(id, patch, &detail.revision) {
+                Ok(_) => return,
+                Err(PlecError::RevisionConflict { .. }) => thread::sleep(Duration::from_millis(10)),
+                Err(error) => panic!("edit failed: {error}"),
+            }
+        }
+        panic!("the object kept changing");
+    }
+
+    fn create(&self, title: &str, body: &str) -> String {
+        let mut draft = ObjectDraft::titled(ObjectType::Idea, title);
+        draft.body = body.to_owned();
+        self.workspace.create_object(draft).expect("create").id
+    }
+
+    fn presence(&self) -> Vec<Presence> {
+        self.watcher.presence.lock().expect("presence").clone()
+    }
+
+    fn last_status(&self) -> Option<SyncStatus> {
+        self.watcher
+            .statuses
+            .lock()
+            .expect("statuses")
+            .last()
+            .cloned()
+    }
+}
+
+impl Drop for Member {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn capitalized(text: &str) -> String {
+    let mut characters = text.chars();
+    characters
+        .next()
+        .map(|first| first.to_uppercase().chain(characters).collect())
+        .unwrap_or_default()
+}
+
+fn collect(root: &Path, folder: &Path, found: &mut BTreeMap<String, String>) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            collect(root, &path, found);
+        } else if let Ok(text) = fs::read_to_string(&path) {
+            let relative = path
+                .strip_prefix(root)
+                .expect("inside")
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            found.insert(relative, text);
+        }
+    }
+}
+
+fn wait_until(limit: Duration, mut condition: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + limit;
+    while Instant::now() < deadline {
+        if condition() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    condition()
+}
+
+fn pending_count(member: &Member) -> usize {
+    SyncStore::open(member.workspace.root())
+        .expect("store")
+        .pending()
+        .expect("pending")
+        .len()
+}
+
+fn cursor(member: &Member) -> u64 {
+    SyncStore::open(member.workspace.root())
+        .expect("store")
+        .last_seq()
+        .expect("cursor")
+}
+
+fn settled(server: &FakeServer, member: &Member) {
+    let mut pushes = server.pushes();
+    let mut quiet_since = Instant::now();
+    let quiet = wait_until(RECOVER, || {
+        let now = server.pushes();
+        if now != pushes {
+            pushes = now;
+            quiet_since = Instant::now();
+        }
+        member.session().status() == SyncStatus::Synced
+            && pending_count(member) == 0
+            && quiet_since.elapsed() >= Duration::from_millis(300)
+    });
+    assert!(quiet, "{} did not settle", member.user);
+}
+
+fn joined(server: &FakeServer) -> (Member, Member) {
+    let mut ann = Member::new(true, "ann", "client-ann");
+    let mut bob = Member::new(false, "bob", "client-bob");
+    ann.start(&server.url());
+    bob.start(&server.url());
+    assert!(
+        wait_until(CONVERGE, || bob.files().len() == 10
+            && bob.files() == ann.files()),
+        "bob did not receive the shared space"
+    );
+    assert!(wait_until(CONVERGE, || {
+        ann.session().status() == SyncStatus::Synced && bob.session().status() == SyncStatus::Synced
+    }));
+    (ann, bob)
+}
+
+fn shared_note(ann: &Member, bob: &Member) -> String {
+    let id = ann.create(
+        "Shared idea",
+        "Ann's paragraph.\n\nMiddle paragraph.\n\nBob's paragraph.\n",
+    );
+    assert!(
+        wait_until(CONVERGE, || bob.body(&id).is_some()),
+        "the new note did not arrive"
+    );
+    id
+}
+
+#[test]
+fn two_spaces_converge_after_edits_on_both_sides() {
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    ann.edit_body(&id, |body| {
+        body.replace("Ann's paragraph.", "Ann's paragraph, edited.")
+    });
+    bob.edit_body(&id, |body| {
+        body.replace("Bob's paragraph.", "Bob's paragraph, edited.")
+    });
+    let other = bob.create("Bob's own idea", "Created on the second device.\n");
+    assert!(
+        wait_until(CONVERGE, || {
+            let files = ann.files();
+            files == bob.files()
+                && ann.body(&id).is_some_and(|body| {
+                    body.contains("Ann's paragraph, edited.")
+                        && body.contains("Bob's paragraph, edited.")
+                })
+                && ann.body(&other).is_some()
+        }),
+        "the spaces did not converge"
+    );
+    assert!(ann.watcher.remote.lock().expect("remote").contains(&other));
+    assert!(bob.watcher.remote.lock().expect("remote").contains(&id));
+    let activity = ann.workspace.list_activity(50).expect("activity");
+    assert!(activity.iter().any(|entry| entry.actor == "Bob"));
+}
+
+#[test]
+fn changes_made_while_the_server_is_down_arrive_after_it_returns() {
+    let mut server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    let port = server.port;
+    let state = server.state();
+    server.stop();
+    assert!(wait_until(RECOVER, || ann.session().status() == SyncStatus::Offline));
+    ann.edit_body(&id, |body| format!("{body}Written while offline.\n"));
+    assert!(
+        wait_until(CONVERGE, || pending_count(&ann) > 0),
+        "the offline change was not kept in the pending log"
+    );
+    assert!(matches!(
+        ann.session().status(),
+        SyncStatus::Offline | SyncStatus::Connecting
+    ));
+    let _server = FakeServer::start_on(port, state);
+    assert!(
+        wait_until(RECOVER, || bob
+            .body(&id)
+            .is_some_and(|body| body.contains("Written while offline."))),
+        "the offline change did not arrive"
+    );
+    assert!(wait_until(RECOVER, || ann.session().status() == SyncStatus::Synced));
+    assert!(wait_until(RECOVER, || pending_count(&ann) == 0));
+}
+
+#[test]
+fn a_reconnecting_member_receives_only_newer_updates() {
+    let server = FakeServer::start();
+    let (ann, mut bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    assert!(wait_until(CONVERGE, || bob.files() == ann.files()));
+    bob.stop();
+    let last_seq = cursor(&bob);
+    assert!(last_seq > 0);
+    for round in 0..3 {
+        ann.edit_body(&id, |body| format!("{body}Round {round}.\n"));
+    }
+    settled(&server, &ann);
+    let head = server.head_seq(SPACE);
+    assert!(head > last_seq);
+    bob.start(&server.url());
+    assert!(
+        wait_until(CONVERGE, || bob
+            .body(&id)
+            .is_some_and(|body| body.contains("Round 2."))),
+        "bob did not catch up"
+    );
+    let hello = server
+        .hellos("client-bob")
+        .last()
+        .cloned()
+        .expect("bob said hello again");
+    assert_eq!(hello.last_seq, last_seq);
+    assert_eq!(hello.streamed, head - last_seq);
+    assert!((hello.streamed as usize) < server.stored_count(SPACE));
+    assert!(server.state_requests("client-bob").is_empty());
+}
+
+#[test]
+fn a_member_behind_compaction_catches_up_with_state_requests() {
+    let server = FakeServer::start();
+    let (ann, mut bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    bob.stop();
+    ann.edit_body(&id, |body| format!("{body}After compaction.\n"));
+    let other = ann.create("Made while Bob was away", "Hello Bob.\n");
+    settled(&server, &ann);
+    let head = server.head_seq(SPACE);
+    assert!(head > cursor(&bob));
+    server.set_compacted_before(SPACE, head);
+    bob.start(&server.url());
+    assert!(
+        wait_until(CONVERGE, || {
+            bob.body(&id)
+                .is_some_and(|body| body.contains("After compaction."))
+                && bob.body(&other).is_some()
+                && bob.files() == ann.files()
+        }),
+        "bob did not catch up through state requests"
+    );
+    let requests = server.state_requests("client-bob");
+    assert_eq!(requests.first().map(String::as_str), Some("space"));
+    assert!(requests.contains(&format!("o:{id}")));
+    assert!(requests.contains(&format!("o:{other}")));
+    assert_eq!(
+        server.hellos("client-bob").last().expect("hello").streamed,
+        0
+    );
+    assert!(wait_until(CONVERGE, || cursor(&bob) >= head));
+}
+
+#[test]
+fn a_cursor_above_the_server_head_falls_back_to_state_requests() {
+    let server = FakeServer::start();
+    let (ann, mut bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    bob.stop();
+    SyncStore::open(bob.workspace.root())
+        .expect("store")
+        .set_last_seq(1_000_000)
+        .expect("restored database");
+    ann.edit_body(&id, |body| format!("{body}Seen after the restore.\n"));
+    settled(&server, &ann);
+    let head = server.head_seq(SPACE);
+    bob.start(&server.url());
+    assert!(
+        wait_until(CONVERGE, || bob
+            .body(&id)
+            .is_some_and(|body| body.contains("Seen after the restore."))),
+        "bob did not recover from the restored server"
+    );
+    assert_eq!(
+        server
+            .state_requests("client-bob")
+            .first()
+            .map(String::as_str),
+        Some("space")
+    );
+    assert!(wait_until(CONVERGE, || {
+        let seq = cursor(&bob);
+        seq >= head && seq < 1_000_000
+    }));
+}
+
+#[test]
+fn own_updates_in_the_backlog_move_the_cursor_without_counting_as_remote() {
+    let server = FakeServer::start();
+    let (mut ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    ann.edit_body(&id, |body| format!("{body}Ann's own line.\n"));
+    settled(&server, &ann);
+    let files = ann.files();
+    ann.stop();
+    SyncStore::open(ann.workspace.root())
+        .expect("store")
+        .set_last_seq(0)
+        .expect("forget the cursor");
+    ann.watcher.remote.lock().expect("remote").clear();
+    let head = server.head_seq(SPACE);
+    ann.start(&server.url());
+    assert!(
+        wait_until(CONVERGE, || cursor(&ann) >= head),
+        "the cursor did not move past ann's own updates"
+    );
+    assert_eq!(
+        server.hellos("client-ann").last().expect("hello").last_seq,
+        0
+    );
+    assert!(ann.watcher.remote.lock().expect("remote").is_empty());
+    assert_eq!(ann.files(), files);
+}
+
+#[test]
+fn updates_without_an_author_are_recorded_for_the_team() {
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    server.hide_authors(true);
+    bob.edit_body(&id, |body| format!("{body}Compacted line.\n"));
+    assert!(wait_until(CONVERGE, || ann
+        .body(&id)
+        .is_some_and(|body| body.contains("Compacted line."))));
+    let latest = ann.workspace.list_activity(1).expect("activity");
+    assert_eq!(latest[0].actor, "Team");
+    assert_eq!(latest[0].session, "sync:team");
+}
+
+#[test]
+fn rate_limited_pushes_stay_pending_and_are_sent_again() {
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    server.rate_limit_next_pushes(2);
+    ann.edit_body(&id, |body| format!("{body}Sent after a rate limit.\n"));
+    assert!(
+        wait_until(RECOVER, || bob
+            .body(&id)
+            .is_some_and(|body| body.contains("Sent after a rate limit."))),
+        "the rate limited change never arrived"
+    );
+    settled(&server, &ann);
+    assert_eq!(server.hellos("client-ann").len(), 1);
+}
+
+#[test]
+fn a_member_removed_from_the_team_stops_syncing() {
+    let server = FakeServer::start();
+    server.reject_members(true);
+    let mut bob = Member::new(false, "bob", "client-bob");
+    bob.start(&server.url());
+    assert!(
+        wait_until(CONVERGE, || bob.session().status()
+            == SyncStatus::Error(
+                "This space is no longer shared with you".to_owned()
+            )),
+        "the session did not stop"
+    );
+    assert_eq!(bob.tokens.refreshes.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn presence_shows_both_members_and_what_they_view() {
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    assert!(
+        wait_until(CONVERGE, || ann.presence().len() == 2
+            && bob.presence().len() == 2),
+        "presence did not show both members"
+    );
+    let names: Vec<String> = ann
+        .presence()
+        .into_iter()
+        .map(|member| member.name)
+        .collect();
+    assert_eq!(names, vec!["Ann".to_owned(), "Bob".to_owned()]);
+    bob.session().set_viewing(Some(id.clone()));
+    assert!(
+        wait_until(CONVERGE, || ann.presence().iter().any(|member| {
+            member.user_id == "bob" && member.object_id.as_deref() == Some(id.as_str())
+        })),
+        "ann did not see what bob is viewing"
+    );
+    assert!(bob.presence().iter().any(|member| {
+        member.client_id == "client-bob" && member.object_id.as_deref() == Some(id.as_str())
+    }));
+    drop(bob);
+    assert!(
+        wait_until(CONVERGE, || ann.presence().len() == 1),
+        "bob did not leave"
+    );
+}
+
+#[test]
+fn a_rejected_token_is_refreshed_once_and_then_reported() {
+    let server = FakeServer::start();
+    server.reject_tokens(true);
+    let mut bob = Member::new(false, "bob", "client-bob");
+    bob.start(&server.url());
+    assert!(
+        wait_until(CONVERGE, || matches!(
+            bob.session().status(),
+            SyncStatus::Error(_)
+        )),
+        "the session did not report the rejected token"
+    );
+    assert_eq!(bob.tokens.refreshes.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        bob.session().status(),
+        SyncStatus::Error("Sign in again".to_owned())
+    );
+    assert_eq!(
+        bob.last_status(),
+        Some(SyncStatus::Error("Sign in again".to_owned()))
+    );
+    thread::sleep(Duration::from_millis(600));
+    assert_eq!(bob.tokens.refreshes.load(Ordering::SeqCst), 1);
+    assert!(server.hellos("client-bob").is_empty());
+}
+
+#[test]
+fn a_connection_closed_by_the_server_reconnects_without_losing_changes() {
+    let server = FakeServer::start();
+    let (ann, bob) = joined(&server);
+    let id = shared_note(&ann, &bob);
+    let hellos_before = server.hellos("client-ann").len();
+    server.close_connections();
+    ann.edit_body(&id, |body| format!("{body}Typed during the reconnect.\n"));
+    bob.edit_body(&id, |body| {
+        body.replace("Middle paragraph.", "Middle paragraph by Bob.")
+    });
+    assert!(
+        wait_until(RECOVER, || {
+            ann.body(&id) == bob.body(&id)
+                && ann.body(&id).is_some_and(|body| {
+                    body.contains("Typed during the reconnect.")
+                        && body.contains("Middle paragraph by Bob.")
+                })
+        }),
+        "a change was lost across the reconnect"
+    );
+    assert!(server.hellos("client-ann").len() > hellos_before);
+    assert!(server.pushes() > 0);
+    assert!(wait_until(RECOVER, || ann.files() == bob.files()));
+}

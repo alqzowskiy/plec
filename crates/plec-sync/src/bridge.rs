@@ -45,6 +45,7 @@ pub struct Bridge {
     attachment_hashes: BTreeMap<String, String>,
     hash_cache: Mutex<HashMap<String, (FileStamp, String)>>,
     problems: Vec<String>,
+    changed_objects: Vec<String>,
 }
 
 fn same_path(first: &str, second: &str) -> bool {
@@ -165,6 +166,7 @@ impl Bridge {
             attachment_hashes,
             hash_cache: Mutex::new(HashMap::new()),
             problems: Vec::new(),
+            changed_objects: Vec::new(),
         })
     }
 
@@ -295,10 +297,13 @@ impl Bridge {
         std::mem::take(&mut self.problems)
     }
 
-    pub fn object_id_for_doc(doc_id: &str) -> Option<String> {
-        match parse_doc_id(doc_id) {
-            Some(DocKind::Object(id)) => Some(id),
-            _ => None,
+    pub fn take_changed_objects(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.changed_objects)
+    }
+
+    fn object_touched(&mut self, id: &str) {
+        if !self.changed_objects.iter().any(|known| known == id) {
+            self.changed_objects.push(id.to_owned());
         }
     }
 
@@ -659,6 +664,7 @@ impl Bridge {
             .workspace
             .write_synced_object(&target, &object, actor)?;
         self.record_echo(&written);
+        self.object_touched(id);
         if written != entry.path {
             return Ok(self
                 .set_object_path(id, &written, object.object_type.as_str())
@@ -713,7 +719,10 @@ impl Bridge {
             return Ok(Vec::new());
         }
         if entry.trashed {
-            self.workspace.set_synced_trashed(id, true, actor)?;
+            if self.workspace.object_summary(id)?.is_some() {
+                self.workspace.set_synced_trashed(id, true, actor)?;
+                self.object_touched(id);
+            }
             return Ok(Vec::new());
         }
         let mut local = self
@@ -726,8 +735,9 @@ impl Bridge {
                 .workspace
                 .object_summary(id)?
                 .map(|summary| summary.path);
-            if let Some(restored) = &local {
-                self.record_echo(&restored.clone());
+            if let Some(restored) = local.clone() {
+                self.record_echo(&restored);
+                self.object_touched(id);
             }
         }
         let mut updates = Vec::new();
@@ -736,6 +746,7 @@ impl Bridge {
         {
             let moved = self.workspace.move_synced_file(&path, &entry.path, actor)?;
             self.record_echo(&moved);
+            self.object_touched(id);
             if moved != entry.path {
                 updates.extend(self.set_object_path(id, &moved, &entry.kind));
             }

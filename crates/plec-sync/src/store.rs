@@ -1,8 +1,8 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use plec_core::vault::{PLEC_FOLDER, write_atomic};
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,18 @@ pub type PendingEntry = (u64, String, Vec<u8>);
 pub struct SyncStore {
     root: PathBuf,
     lock: Arc<Mutex<()>>,
+}
+
+fn shared_lock(root: &Path) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+    let key = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    LOCKS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(key)
+        .or_default()
+        .clone()
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -107,10 +119,8 @@ impl SyncStore {
     pub fn open(space_root: &Path) -> Result<Self, SyncError> {
         let root = space_root.join(PLEC_FOLDER).join(SYNC_FOLDER);
         fs::create_dir_all(root.join(DOCS_FOLDER))?;
-        let store = Self {
-            root,
-            lock: Arc::new(Mutex::new(())),
-        };
+        let lock = shared_lock(&root);
+        let store = Self { root, lock };
         store.repair_pending()?;
         Ok(store)
     }

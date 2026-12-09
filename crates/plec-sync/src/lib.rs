@@ -1,7 +1,9 @@
 pub mod bridge;
+mod client;
 pub mod diff;
 pub mod doc;
 pub mod protocol;
+pub mod session;
 pub mod store;
 
 use plec_core::PlecError;
@@ -10,6 +12,7 @@ use thiserror::Error;
 pub use bridge::{Bridge, LocalUpdate};
 pub use doc::{AttachmentEntry, DocKind, SpaceEntry};
 pub use protocol::{Message, PROTOCOL_VERSION, ProtocolError, RemoteUpdate};
+pub use session::{Presence, Session, SessionConfig, SessionObserver, SyncStatus, TokenProvider};
 pub use store::{Link, SyncStore};
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -24,6 +27,10 @@ pub enum SyncError {
     Document(String),
     #[error("workspace error: {0}")]
     Workspace(String),
+    #[error("network error: {0}")]
+    Network(String),
+    #[error("the sign-in has expired")]
+    Unauthorized,
 }
 
 impl From<std::io::Error> for SyncError {

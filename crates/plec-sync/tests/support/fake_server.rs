@@ -1,0 +1,622 @@
+use std::collections::HashMap;
+use std::io::ErrorKind;
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use plec_sync::protocol::{Message, RemoteUpdate, decode, encode};
+use tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tungstenite::http::StatusCode;
+use tungstenite::protocol::CloseFrame;
+use tungstenite::protocol::frame::coding::CloseCode;
+use tungstenite::{Message as Frame, WebSocket, accept_hdr};
+
+const POLL: Duration = Duration::from_millis(5);
+const LARGEST_MESSAGE_BYTES: usize = 256 * 1024;
+
+#[derive(Clone)]
+struct Stored {
+    seq: u64,
+    space: String,
+    doc_id: String,
+    author: String,
+    update: Vec<u8>,
+}
+
+struct Peer {
+    connection: u64,
+    space: String,
+    outbox: Sender<Vec<u8>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hello {
+    pub client_id: String,
+    pub last_seq: u64,
+    pub streamed: u64,
+}
+
+#[derive(Default)]
+struct Shared {
+    next_seq: u64,
+    stored: Vec<Stored>,
+    compacted_before: HashMap<String, u64>,
+    peers: Vec<Peer>,
+    presence: HashMap<String, HashMap<String, Vec<u8>>>,
+    reject_tokens: bool,
+    reject_members: bool,
+    hide_authors: bool,
+    rate_limited_pushes: u64,
+    hellos: Vec<Hello>,
+    state_requests: Vec<(String, String)>,
+    kick_generation: u64,
+    next_connection: u64,
+    pushes: u64,
+}
+
+#[derive(Default)]
+pub struct ServerState {
+    shared: Mutex<Shared>,
+}
+
+impl ServerState {
+    fn lock(&self) -> MutexGuard<'_, Shared> {
+        self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+pub struct FakeServer {
+    pub port: u16,
+    state: Arc<ServerState>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl FakeServer {
+    pub fn start() -> Self {
+        Self::start_on(0, Arc::new(ServerState::default()))
+    }
+
+    pub fn start_on(port: u16, state: Arc<ServerState>) -> Self {
+        let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind the fake server");
+        listener
+            .set_nonblocking(true)
+            .expect("non-blocking listener");
+        let port = listener.local_addr().expect("address").port();
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let state = state.clone();
+            let stop = stop.clone();
+            thread::spawn(move || accept_loop(&listener, &state, &stop))
+        };
+        Self {
+            port,
+            state,
+            stop,
+            thread: Some(thread),
+        }
+    }
+
+    pub fn url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    pub fn state(&self) -> Arc<ServerState> {
+        self.state.clone()
+    }
+
+    pub fn stop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        let mut shared = self.state.lock();
+        shared.peers.clear();
+        shared.presence.clear();
+    }
+
+    pub fn set_compacted_before(&self, space: &str, seq: u64) {
+        self.state
+            .lock()
+            .compacted_before
+            .insert(space.to_owned(), seq);
+    }
+
+    pub fn reject_tokens(&self, reject: bool) {
+        self.state.lock().reject_tokens = reject;
+    }
+
+    pub fn reject_members(&self, reject: bool) {
+        self.state.lock().reject_members = reject;
+    }
+
+    pub fn hide_authors(&self, hide: bool) {
+        self.state.lock().hide_authors = hide;
+    }
+
+    pub fn rate_limit_next_pushes(&self, count: u64) {
+        self.state.lock().rate_limited_pushes = count;
+    }
+
+    pub fn close_connections(&self) {
+        let mut shared = self.state.lock();
+        shared.kick_generation += 1;
+        shared.peers.clear();
+    }
+
+    pub fn head_seq(&self, space: &str) -> u64 {
+        head_seq(&self.state.lock(), space)
+    }
+
+    pub fn hellos(&self, client_id: &str) -> Vec<Hello> {
+        self.state
+            .lock()
+            .hellos
+            .iter()
+            .filter(|hello| hello.client_id == client_id)
+            .cloned()
+            .collect()
+    }
+
+    pub fn state_requests(&self, client_id: &str) -> Vec<String> {
+        self.state
+            .lock()
+            .state_requests
+            .iter()
+            .filter(|(client, _)| client == client_id)
+            .map(|(_, doc_id)| doc_id.clone())
+            .collect()
+    }
+
+    pub fn pushes(&self) -> u64 {
+        self.state.lock().pushes
+    }
+
+    pub fn stored_count(&self, space: &str) -> usize {
+        self.state
+            .lock()
+            .stored
+            .iter()
+            .filter(|stored| stored.space == space)
+            .count()
+    }
+}
+
+impl Drop for FakeServer {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn head_seq(shared: &Shared, space: &str) -> u64 {
+    shared
+        .stored
+        .iter()
+        .filter(|stored| stored.space == space)
+        .map(|stored| stored.seq)
+        .max()
+        .unwrap_or(0)
+}
+
+fn accept_loop(listener: &TcpListener, state: &Arc<ServerState>, stop: &Arc<AtomicBool>) {
+    let mut handlers: Vec<JoinHandle<()>> = Vec::new();
+    while !stop.load(Ordering::SeqCst) {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                let state = state.clone();
+                let stop = stop.clone();
+                handlers.push(thread::spawn(move || serve(stream, &state, &stop)));
+            }
+            Err(error) if error.kind() == ErrorKind::WouldBlock => thread::sleep(POLL),
+            Err(_) => thread::sleep(POLL),
+        }
+    }
+    for handler in handlers {
+        let _ = handler.join();
+    }
+}
+
+fn user_of(authorization: Option<&str>) -> Option<String> {
+    let token = authorization?.strip_prefix("Bearer ")?;
+    token.strip_prefix("token-").map(|user| {
+        user.split_once('-')
+            .map_or(user, |(name, _)| name)
+            .to_owned()
+    })
+}
+
+fn space_of(request: &Request) -> Option<String> {
+    request.uri().query()?.split('&').find_map(|pair| {
+        pair.strip_prefix("space=")
+            .map(str::to_owned)
+            .filter(|space| !space.is_empty())
+    })
+}
+
+fn rejection(status: StatusCode) -> ErrorResponse {
+    let mut response = ErrorResponse::new(Some(status.to_string()));
+    *response.status_mut() = status;
+    response
+}
+
+fn serve(stream: TcpStream, state: &Arc<ServerState>, stop: &Arc<AtomicBool>) {
+    let _ = stream.set_nodelay(true);
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let Ok(handle) = stream.try_clone() else {
+        return;
+    };
+    let (reject, not_member) = {
+        let shared = state.lock();
+        (shared.reject_tokens, shared.reject_members)
+    };
+    let mut identity: Option<(Option<String>, String)> = None;
+    let callback = |request: &Request, response: Response| {
+        let authorization = request
+            .headers()
+            .get("authorization")
+            .and_then(|value| value.to_str().ok());
+        match space_of(request) {
+            Some(space) => {
+                let user = user_of(authorization).filter(|_| !reject);
+                identity = Some((user, space));
+                Ok(response)
+            }
+            None => Err(rejection(StatusCode::NOT_FOUND)),
+        }
+    };
+    let Ok(mut socket) = accept_hdr(stream, callback) else {
+        return;
+    };
+    let Some((user, space)) = identity else {
+        return;
+    };
+    let rejected = match &user {
+        None => Some((1, "unauthorized")),
+        Some(_) if not_member => Some((2, "not a member")),
+        Some(_) => None,
+    };
+    if let Some((code, message)) = rejected {
+        send(
+            &mut socket,
+            &Message::Error {
+                code,
+                message: message.to_owned(),
+            },
+        );
+        let _ = socket.close(Some(CloseFrame {
+            code: CloseCode::Policy,
+            reason: message.into(),
+        }));
+        let _ = socket.flush();
+        return;
+    }
+    let Some(user) = user else {
+        return;
+    };
+    let _ = handle.set_read_timeout(Some(POLL));
+    let (outbox, inbox) = mpsc::channel::<Vec<u8>>();
+    let (connection, generation) = {
+        let mut shared = state.lock();
+        shared.next_connection += 1;
+        let connection = shared.next_connection;
+        shared.peers.push(Peer {
+            connection,
+            space: space.clone(),
+            outbox,
+        });
+        (connection, shared.kick_generation)
+    };
+    let mut client_id: Option<String> = None;
+    run_connection(
+        &mut socket,
+        &inbox,
+        state,
+        stop,
+        &Identity {
+            user: &user,
+            space: &space,
+            connection,
+            generation,
+        },
+        &mut client_id,
+    );
+    let _ = socket.close(None);
+    let _ = socket.flush();
+    let mut shared = state.lock();
+    shared.peers.retain(|peer| peer.connection != connection);
+    if let Some(client_id) = client_id {
+        if let Some(presence) = shared.presence.get_mut(&space) {
+            presence.remove(&client_id);
+        }
+        let gone = encode(&Message::Awareness {
+            client_id,
+            payload: Vec::new(),
+        });
+        for peer in shared.peers.iter().filter(|peer| peer.space == space) {
+            let _ = peer.outbox.send(gone.clone());
+        }
+    }
+}
+
+struct Identity<'a> {
+    user: &'a str,
+    space: &'a str,
+    connection: u64,
+    generation: u64,
+}
+
+fn send(socket: &mut WebSocket<TcpStream>, message: &Message) -> bool {
+    socket.send(Frame::Binary(encode(message).into())).is_ok()
+}
+
+fn run_connection(
+    socket: &mut WebSocket<TcpStream>,
+    inbox: &Receiver<Vec<u8>>,
+    state: &Arc<ServerState>,
+    stop: &Arc<AtomicBool>,
+    identity: &Identity<'_>,
+    client_id: &mut Option<String>,
+) {
+    loop {
+        if stop.load(Ordering::SeqCst) || state.lock().kick_generation != identity.generation {
+            return;
+        }
+        match socket.read() {
+            Ok(Frame::Binary(bytes)) => {
+                let Ok(message) = decode(&bytes) else {
+                    return;
+                };
+                if !handle(socket, state, identity, client_id, message) {
+                    return;
+                }
+            }
+            Ok(Frame::Close(_)) => return,
+            Ok(_) => {}
+            Err(tungstenite::Error::Io(error))
+                if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(_) => return,
+        }
+        while let Ok(bytes) = inbox.try_recv() {
+            if socket.send(Frame::Binary(bytes.into())).is_err() {
+                return;
+            }
+        }
+    }
+}
+
+fn handle(
+    socket: &mut WebSocket<TcpStream>,
+    state: &Arc<ServerState>,
+    identity: &Identity<'_>,
+    client_id: &mut Option<String>,
+    message: Message,
+) -> bool {
+    match message {
+        Message::Hello {
+            last_seq,
+            client_id: hello_client,
+            protocol,
+        } => {
+            if protocol != 1 {
+                send(
+                    socket,
+                    &Message::Error {
+                        code: 6,
+                        message: "protocol version unsupported".to_owned(),
+                    },
+                );
+                return false;
+            }
+            *client_id = Some(hello_client.clone());
+            let (welcome, batches, presence) =
+                {
+                    let mut shared = state.lock();
+                    let head = head_seq(&shared, identity.space);
+                    let compacted = if last_seq > head {
+                        last_seq + 1
+                    } else {
+                        shared
+                            .compacted_before
+                            .get(identity.space)
+                            .copied()
+                            .unwrap_or(0)
+                    };
+                    let hide_authors = shared.hide_authors;
+                    let mut batches: Vec<Vec<RemoteUpdate>> = Vec::new();
+                    let mut streamed = 0u64;
+                    if last_seq >= compacted {
+                        let mut batch: Vec<RemoteUpdate> = Vec::new();
+                        let mut batch_bytes = 0usize;
+                        for stored in shared.stored.iter().filter(|stored| {
+                            stored.space == identity.space && stored.seq > last_seq
+                        }) {
+                            let size = stored.update.len() + stored.doc_id.len() + 32;
+                            if !batch.is_empty() && batch_bytes + size > LARGEST_MESSAGE_BYTES {
+                                batches.push(std::mem::take(&mut batch));
+                                batch_bytes = 0;
+                            }
+                            batch_bytes += size;
+                            streamed += 1;
+                            batch.push(RemoteUpdate {
+                                seq: stored.seq,
+                                doc_id: stored.doc_id.clone(),
+                                author_user_id: if hide_authors {
+                                    String::new()
+                                } else {
+                                    stored.author.clone()
+                                },
+                                update: stored.update.clone(),
+                            });
+                        }
+                        if !batch.is_empty() {
+                            batches.push(batch);
+                        }
+                    }
+                    shared.hellos.push(Hello {
+                        client_id: hello_client.clone(),
+                        last_seq,
+                        streamed,
+                    });
+                    let presence: Vec<(String, Vec<u8>)> = shared
+                        .presence
+                        .get(identity.space)
+                        .map(|known| {
+                            known
+                                .iter()
+                                .filter(|(client, _)| **client != hello_client)
+                                .map(|(client, payload)| (client.clone(), payload.clone()))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    (
+                        Message::Welcome {
+                            head_seq: head,
+                            compacted_before: compacted,
+                        },
+                        batches,
+                        presence,
+                    )
+                };
+            if !send(socket, &welcome) {
+                return false;
+            }
+            for batch in batches {
+                if !send(socket, &Message::Updates(batch)) {
+                    return false;
+                }
+            }
+            presence.into_iter().all(|(client, payload)| {
+                send(
+                    socket,
+                    &Message::Awareness {
+                        client_id: client,
+                        payload,
+                    },
+                )
+            })
+        }
+        Message::Push {
+            request_id,
+            doc_id,
+            update,
+        } => {
+            let seq = {
+                let mut shared = state.lock();
+                if shared.rate_limited_pushes > 0 {
+                    shared.rate_limited_pushes -= 1;
+                    drop(shared);
+                    return send(
+                        socket,
+                        &Message::Error {
+                            code: 5,
+                            message: "rate limited".to_owned(),
+                        },
+                    );
+                }
+                shared.next_seq += 1;
+                shared.pushes += 1;
+                let seq = shared.next_seq;
+                shared.stored.push(Stored {
+                    seq,
+                    space: identity.space.to_owned(),
+                    doc_id: doc_id.clone(),
+                    author: identity.user.to_owned(),
+                    update: update.clone(),
+                });
+                let author = if shared.hide_authors {
+                    String::new()
+                } else {
+                    identity.user.to_owned()
+                };
+                let broadcast = encode(&Message::Updates(vec![RemoteUpdate {
+                    seq,
+                    doc_id,
+                    author_user_id: author,
+                    update,
+                }]));
+                for peer in shared.peers.iter().filter(|peer| {
+                    peer.space == identity.space && peer.connection != identity.connection
+                }) {
+                    let _ = peer.outbox.send(broadcast.clone());
+                }
+                seq
+            };
+            send(socket, &Message::Ack { request_id, seq })
+        }
+        Message::StateRequest {
+            doc_id,
+            state_vector,
+        } => {
+            let (seq, updates) = {
+                let mut shared = state.lock();
+                if let Some(client) = client_id.clone() {
+                    shared.state_requests.push((client, doc_id.clone()));
+                }
+                let updates: Vec<Vec<u8>> = shared
+                    .stored
+                    .iter()
+                    .filter(|stored| stored.space == identity.space && stored.doc_id == doc_id)
+                    .map(|stored| stored.update.clone())
+                    .collect();
+                (head_seq(&shared, identity.space), updates)
+            };
+            let merged = if updates.is_empty() {
+                vec![0, 0]
+            } else {
+                yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).expect("merge")
+            };
+            let diff = yrs::diff_updates_v1(&merged, &state_vector).expect("diff");
+            send(
+                socket,
+                &Message::State {
+                    doc_id,
+                    seq,
+                    update: diff,
+                },
+            )
+        }
+        Message::Awareness {
+            client_id: sender,
+            payload,
+        } => {
+            let mut shared = state.lock();
+            let presence = shared
+                .presence
+                .entry(identity.space.to_owned())
+                .or_default();
+            if payload.is_empty() {
+                presence.remove(&sender);
+            } else {
+                presence.insert(sender.clone(), payload.clone());
+            }
+            let relayed = encode(&Message::Awareness {
+                client_id: sender,
+                payload,
+            });
+            for peer in shared.peers.iter().filter(|peer| {
+                peer.space == identity.space && peer.connection != identity.connection
+            }) {
+                let _ = peer.outbox.send(relayed.clone());
+            }
+            true
+        }
+        Message::Welcome { .. }
+        | Message::Updates(_)
+        | Message::Ack { .. }
+        | Message::State { .. }
+        | Message::Error { .. } => {
+            send(
+                socket,
+                &Message::Error {
+                    code: 6,
+                    message: "unexpected message".to_owned(),
+                },
+            );
+            false
+        }
+    }
+}

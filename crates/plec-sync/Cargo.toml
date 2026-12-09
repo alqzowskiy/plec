@@ -8,12 +8,15 @@ repository.workspace = true
 
 [dependencies]
 plec-core = { path = "../plec-core" }
+rustls = { version = "0.23", default-features = false, features = ["std", "aws_lc_rs"] }
+rustls-platform-verifier = "0.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_yaml = "0.9"
 sha2 = "0.11"
 similar = "=3.2.1"
 thiserror = "2"
+tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake", "rustls-tls-native-roots"] }
 yrs = { version = "=0.28.2", features = ["small-client"] }
 
 [dev-dependencies]
