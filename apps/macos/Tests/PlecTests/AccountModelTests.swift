@@ -52,14 +52,55 @@ struct AccountModelTests {
     }
 
     @Test
-    func aCallbackWithAnotherStateIsRejected() async {
+    func aCallbackWithAnotherStateIsIgnoredAndTheSignInGoesOn() async {
         let fixture = fixture()
         fixture.model.signIn()
         let handled = await fixture.model.handle(url: callback(state: "forged"))
         #expect(handled)
-        #expect(fixture.model.state == .error(TeamStrings.unexpectedCallback))
+        #expect(fixture.model.state == .waitingForBrowser(state: "state-1"))
         #expect(fixture.service.calls("exchange").isEmpty)
         #expect(fixture.store.saved == nil)
+        await fixture.model.handle(url: callback(state: "state-1"))
+        #expect(fixture.model.state == .signedIn(user: TeamFixtures.ada, teams: [TeamFixtures.lab]))
+    }
+
+    @Test
+    func aCallbackWithoutACodeStopsTheSignIn() async {
+        let fixture = fixture()
+        fixture.model.signIn()
+        await fixture.model.handle(url: callback(code: "", state: "state-1"))
+        #expect(fixture.model.state == .error(TeamStrings.unexpectedCallback))
+        #expect(fixture.service.calls("exchange").isEmpty)
+    }
+
+    @Test
+    func cancellingDuringTheExchangeKeepsNoTokens() async {
+        let fixture = fixture()
+        fixture.service.hold("exchange")
+        fixture.model.signIn()
+        let handling = Task { await fixture.model.handle(url: callback(state: "state-1")) }
+        await waitFor("the exchange to start") { fixture.service.calls("exchange").count == 1 }
+        fixture.model.cancelSignIn()
+        fixture.service.release("exchange")
+        #expect(await handling.value)
+        #expect(fixture.model.state == .signedOut)
+        #expect(fixture.store.saved == nil)
+        #expect(fixture.model.tokens.storedAccount == nil)
+        #expect(fixture.model.tokens.currentAccessToken == nil)
+        #expect(fixture.service.calls("signout") == ["signout:access-1"])
+    }
+
+    @Test
+    func aFailedExchangeAfterCancellingLeavesTheAccountSignedOut() async {
+        let fixture = fixture()
+        fixture.service.hold("exchange")
+        fixture.model.signIn()
+        let handling = Task { await fixture.model.handle(url: callback(code: "expired", state: "state-1")) }
+        await waitFor("the exchange to start") { fixture.service.calls("exchange").count == 1 }
+        fixture.model.cancelSignIn()
+        fixture.service.release("exchange")
+        _ = await handling.value
+        #expect(fixture.model.state == .signedOut)
     }
 
     @Test

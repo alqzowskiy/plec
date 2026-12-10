@@ -130,6 +130,7 @@ nonisolated final class FakeSyncAccount: SyncAccountProtocol, @unchecked Sendabl
 
     func exchange(code: String) throws -> TokensRecord {
         record("exchange:\(code)")
+        gates.pass("exchange")
         guard code == "good-code" else {
             throw SyncFailure.Rejected(message: "invalid code")
         }

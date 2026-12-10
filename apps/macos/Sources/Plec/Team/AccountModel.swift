@@ -320,10 +320,10 @@ final class AccountModel {
         guard let callback = SignInCallback(url: url) else {
             return false
         }
-        guard case .waitingForBrowser(let expected) = state else {
+        guard case .waitingForBrowser(let expected) = state, callback.state == expected else {
             return true
         }
-        guard !callback.code.isEmpty, callback.state == expected else {
+        guard !callback.code.isEmpty else {
             setState(.error(TeamStrings.unexpectedCallback))
             return true
         }
@@ -332,25 +332,29 @@ final class AccountModel {
             isWorking = false
         }
         let service = service
-        let tokens = tokens
         do {
-            let profile = try await Task.detached(priority: .userInitiated) {
+            let (signedIn, teams) = try await Task.detached(priority: .userInitiated) {
                 let signedIn = try service.exchange(code: callback.code)
                 let teams = (try? service.me(accessToken: signedIn.accessToken).teams) ?? []
-                do {
-                    try tokens.adopt(signedIn, teams: teams)
-                } catch {
-                    tokens.clear()
-                    throw error
-                }
-                return (signedIn.user, teams)
+                return (signedIn, teams)
             }.value
             guard case .waitingForBrowser(expected) = state else {
+                await Task.detached(priority: .utility) {
+                    try? service.signOut(accessToken: signedIn.accessToken)
+                }.value
                 return true
             }
-            setState(.signedIn(user: profile.0, teams: profile.1))
+            do {
+                try tokens.adopt(signedIn, teams: teams)
+            } catch {
+                tokens.clear()
+                throw error
+            }
+            setState(.signedIn(user: signedIn.user, teams: teams))
         } catch {
-            setState(.error(describeSync(error)))
+            if case .waitingForBrowser(expected) = state {
+                setState(.error(describeSync(error)))
+            }
         }
         return true
     }
