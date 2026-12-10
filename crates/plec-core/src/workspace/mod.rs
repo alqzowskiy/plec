@@ -281,6 +281,7 @@ impl Workspace {
         let mut scoped: Vec<String> = Vec::new();
         let mut needs_full_scan = false;
         let mut trash_changed = false;
+        let mut activity_changed = false;
         let trash_prefix = format!("{PLEC_FOLDER}/{TRASH_FOLDER}");
         for path in paths {
             let Some(relative) = self.relative_event_path(path) else {
@@ -288,6 +289,8 @@ impl Workspace {
             };
             if relative.starts_with(&trash_prefix) {
                 trash_changed = true;
+            } else if journal::is_activity_log(&relative) {
+                activity_changed = true;
             } else if relative.split('/').any(|segment| segment.starts_with('.')) {
                 continue;
             } else if classify(&relative).is_some() {
@@ -296,12 +299,15 @@ impl Workspace {
                 needs_full_scan = true;
             }
         }
-        if scoped.is_empty() && !needs_full_scan && !trash_changed {
+        if scoped.is_empty() && !needs_full_scan && !trash_changed && !activity_changed {
             return;
         }
         let _ = self.mutate(|inner, changes| {
             if trash_changed {
                 changes.push(VaultChange::TrashChanged);
+            }
+            if activity_changed {
+                changes.push(VaultChange::ActivityChanged);
             }
             if needs_full_scan {
                 inner.reconcile(None, changes)

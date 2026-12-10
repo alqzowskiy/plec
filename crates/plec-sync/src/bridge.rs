@@ -279,7 +279,7 @@ impl Bridge {
             VaultChange::BoardChanged { path } | VaultChange::BoardRemoved { path } => {
                 self.board_changed(path)
             }
-            VaultChange::TrashChanged => Ok(Vec::new()),
+            VaultChange::TrashChanged | VaultChange::ActivityChanged => Ok(Vec::new()),
             VaultChange::IndexRebuilt => self.seed_from_files(),
         }
     }

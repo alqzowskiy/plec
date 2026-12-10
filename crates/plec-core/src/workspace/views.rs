@@ -14,6 +14,7 @@ pub enum VaultChange {
     BoardRemoved { path: String },
     TrashChanged,
     IndexRebuilt,
+    ActivityChanged,
 }
 
 pub trait VaultObserver: Send + Sync {

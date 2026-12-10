@@ -690,6 +690,7 @@ pub enum VaultChange {
     BoardRemoved { path: String },
     TrashChanged,
     IndexRebuilt,
+    ActivityChanged,
 }
 
 impl From<core::VaultChange> for VaultChange {
@@ -701,6 +702,7 @@ impl From<core::VaultChange> for VaultChange {
             core::VaultChange::BoardRemoved { path } => VaultChange::BoardRemoved { path },
             core::VaultChange::TrashChanged => VaultChange::TrashChanged,
             core::VaultChange::IndexRebuilt => VaultChange::IndexRebuilt,
+            core::VaultChange::ActivityChanged => VaultChange::ActivityChanged,
         }
     }
 }

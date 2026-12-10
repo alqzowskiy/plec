@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{PlecError, PlecResult};
 use crate::vault::write_atomic;
 
-const LOG_FILE_NAME: &str = "log.jsonl";
+pub(crate) const LOG_FILE_NAME: &str = "log.jsonl";
 const CHANGES_FOLDER_NAME: &str = "changes";
 const MOST_ENTRIES_KEPT: usize = 500;
 const ENTRIES_KEPT_AFTER_PRUNING: usize = 300;

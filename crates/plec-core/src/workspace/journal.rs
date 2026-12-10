@@ -24,6 +24,14 @@ fn is_internal(relative: &str) -> bool {
     )
 }
 
+pub(super) fn is_activity_log(relative: &str) -> bool {
+    relative
+        == format!(
+            "{PLEC_FOLDER}/{ACTIVITY_FOLDER}/{}",
+            crate::activity::LOG_FILE_NAME
+        )
+}
+
 fn current_path(relative: &str) -> String {
     match relative.split_once('/') {
         Some((LEGACY_FOLDER, rest)) => format!("{PLEC_FOLDER}/{rest}"),
@@ -192,5 +200,13 @@ mod tests {
         assert!(is_internal(".plura/trash/Ideas/Old.md"));
         assert!(is_internal(".plec/trash/Ideas/New.md"));
         assert!(!is_internal("Ideas/Note.md"));
+    }
+
+    #[test]
+    fn only_the_journal_itself_counts_as_the_activity_log() {
+        assert!(is_activity_log(".plec/activity/log.jsonl"));
+        assert!(!is_activity_log(".plec/activity/changes/one.json"));
+        assert!(!is_activity_log(".plura/activity/log.jsonl"));
+        assert!(!is_activity_log("Ideas/log.jsonl"));
     }
 }

@@ -1,9 +1,9 @@
 use std::fs;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use plec_core::{
     ActivityAction, BoardItemDraft, Language, ListQuery, ObjectDraft, ObjectPatch, ObjectType,
-    RelationType, SubjectKind, Workspace,
+    RelationType, SubjectKind, VaultChange, VaultObserver, Workspace,
 };
 use tempfile::TempDir;
 
@@ -229,4 +229,43 @@ fn trash_links_and_board_changes_are_recorded_and_undone() {
         workspace.get_object(&idea.id).expect("idea").revision,
         idea.revision
     );
+}
+
+#[derive(Default)]
+struct Recorder {
+    changes: Mutex<Vec<VaultChange>>,
+}
+
+impl VaultObserver for Recorder {
+    fn vault_changed(&self, changes: &[VaultChange]) {
+        self.changes
+            .lock()
+            .expect("recorder lock")
+            .extend_from_slice(changes);
+    }
+}
+
+impl Recorder {
+    fn take(&self) -> Vec<VaultChange> {
+        std::mem::take(&mut *self.changes.lock().expect("recorder lock"))
+    }
+}
+
+#[test]
+fn a_change_recorded_by_another_process_is_announced() {
+    let (_directory, app) = open_vault();
+    let recorder = Arc::new(Recorder::default());
+    app.subscribe(recorder.clone());
+    let agent = Workspace::open(app.root(), Language::English).expect("agent");
+    agent.set_actor("Claude Code", "session-5");
+    agent
+        .create_object(ObjectDraft::titled(ObjectType::Idea, "From elsewhere"))
+        .expect("create");
+    let activity = app.root().join(".plec").join("activity");
+
+    app.handle_file_events(&[activity.join("log.jsonl")]);
+    assert_eq!(recorder.take(), vec![VaultChange::ActivityChanged]);
+
+    app.handle_file_events(&[activity.join("changes").join("saved.json")]);
+    assert!(recorder.take().is_empty());
 }
