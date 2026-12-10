@@ -73,4 +73,22 @@ struct CardSnapshotTests {
             window.close()
         }
     }
+
+    @Test
+    @MainActor
+    func theLinkListShowsHowTheNewLinkWillRelate() async {
+        let model = LinkCompletionModel()
+        model.items = [
+            LinkSuggestion(id: "1", title: "Entropy", linkTarget: "Entropy", objectType: .concept),
+            LinkSuggestion(id: "2", title: "Mode Collapse", linkTarget: "Directions/Mode Collapse", objectType: .direction),
+        ]
+        model.hasResults = true
+        model.offersRelations = true
+        model.relation = .supports
+        await snapshot(
+            "link-list",
+            size: CGSize(width: LinkCompletionPopup.width, height: 2 * LinkCompletionPopup.rowHeight + 10 + LinkCompletionPopup.footerHeight + 28),
+            content: LinkSuggestionList(model: model) { _ in }
+        )
+    }
 }

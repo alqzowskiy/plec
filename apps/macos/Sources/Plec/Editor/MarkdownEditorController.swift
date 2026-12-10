@@ -1,4 +1,5 @@
 import AppKit
+import PlecCore
 import SwiftUI
 
 enum MarkdownHit {
@@ -16,6 +17,14 @@ final class MarkdownEditorController: NSObject {
     var onTextChange: ((String) -> Void)?
     var linkSuggestions: (@Sendable (String) async -> [LinkSuggestion])?
     var onOpenLink: ((String) -> Void)?
+    var onLinkRelation: ((String, RelationType) -> Void)? {
+        didSet {
+            let offers = onLinkRelation != nil
+            if completion.model.offersRelations != offers {
+                completion.model.offersRelations = offers
+            }
+        }
+    }
     var focusRequest = 0
     var onImportImage: ((ImageImport) async -> String?)? {
         didSet {
@@ -903,12 +912,16 @@ final class MarkdownEditorController: NSObject {
     }
 
     private func accept(_ suggestion: LinkSuggestion) {
+        let relation = completion.model.relation
         guard let query = currentQuery() else {
             closeCompletion()
             return
         }
         closeCompletion()
         apply(WikilinkCompletion.acceptance(of: suggestion.linkTarget, for: query))
+        if let relation {
+            onLinkRelation?(suggestion.id, relation)
+        }
     }
 
     private func handleCompletionCommand(_ selector: Selector) -> Bool? {
@@ -919,6 +932,12 @@ final class MarkdownEditorController: NSObject {
             return true
         case #selector(NSResponder.moveDown(_:)):
             completion.moveSelection(by: 1)
+            return true
+        case #selector(NSResponder.insertTab(_:)) where completion.model.offersRelations:
+            completion.model.cycleRelation(by: 1)
+            return true
+        case #selector(NSResponder.insertBacktab(_:)) where completion.model.offersRelations:
+            completion.model.cycleRelation(by: -1)
             return true
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
             if let suggestion = completion.selectedSuggestion {

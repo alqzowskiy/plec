@@ -294,7 +294,12 @@ struct ObjectDetailView: View {
                         try? await model.client?.perform { try $0.saveAttachment(suggestedName: item.suggestedFileName, bytes: item.data) }
                     },
                     focusRequest: bodyFocusRequest,
-                    placeholder: detail.objectType.bodyGuidance
+                    placeholder: detail.objectType.bodyGuidance,
+                    onLinkRelation: { targetID, type in
+                        Task {
+                            await editor.addRelation(to: targetID, type: type)
+                        }
+                    }
                 )
                 .frame(minHeight: 160, alignment: .top)
                 if !editor.isNew {

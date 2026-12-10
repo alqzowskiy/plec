@@ -8,9 +8,26 @@ final class LinkCompletionModel {
     var items: [LinkSuggestion] = []
     var selectedIndex = 0
     var hasResults = false
+    var offersRelations = false
+    var relation: RelationType?
+
+    static let relationChoices: [RelationType?] = [nil, .supports, .contradicts, .buildsOn, .partOf, .relatesTo]
 
     var selectedSuggestion: LinkSuggestion? {
         items.indices.contains(selectedIndex) ? items[selectedIndex] : nil
+    }
+
+    func cycleRelation(by delta: Int) {
+        let choices = Self.relationChoices
+        let index = choices.firstIndex(of: relation) ?? 0
+        relation = choices[(index + delta + choices.count) % choices.count]
+    }
+
+    static func title(of relation: RelationType?) -> String {
+        guard let relation else {
+            return String(localized: "Mention", table: "Editor")
+        }
+        return DisplayText.relation(relation)
     }
 }
 
@@ -19,6 +36,7 @@ final class LinkCompletionPopup {
     static let rowHeight: CGFloat = Metrics.compactRowHeight
     static let padding: CGFloat = 5
     static let maximumVisibleRows = 8
+    static let footerHeight: CGFloat = 28
 
     let model = LinkCompletionModel()
     var onPick: ((LinkSuggestion) -> Void)?
@@ -39,6 +57,7 @@ final class LinkCompletionPopup {
             model.items = []
             model.selectedIndex = 0
             model.hasResults = false
+            model.relation = nil
         }
         let panel = self.panel ?? makePanel()
         self.panel = panel
@@ -93,7 +112,8 @@ final class LinkCompletionPopup {
 
     private var contentHeight: CGFloat {
         let rows = max(1, min(model.items.count, Self.maximumVisibleRows))
-        return CGFloat(rows) * Self.rowHeight + Self.padding * 2
+        let footer = model.offersRelations ? Self.footerHeight : 0
+        return CGFloat(rows) * Self.rowHeight + Self.padding * 2 + footer
     }
 
     private func layout() {
@@ -173,6 +193,45 @@ struct LinkSuggestionList: View {
     let onPick: (LinkSuggestion) -> Void
 
     var body: some View {
+        VStack(spacing: 0) {
+            suggestions
+            if model.offersRelations {
+                relationFooter
+            }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: Metrics.cornerMedium, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+        }
+    }
+
+    private var relationFooter: some View {
+        HStack(spacing: 6) {
+            Text("Link as", tableName: "Editor")
+                .foregroundStyle(.secondary)
+            Button {
+                model.cycleRelation(by: 1)
+            } label: {
+                Text(LinkCompletionModel.title(of: model.relation))
+                    .foregroundStyle(model.relation == nil ? Color.primary : Color.accentColor)
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 6)
+            Text("Tab changes it", tableName: "Editor")
+                .foregroundStyle(.tertiary)
+        }
+        .font(.system(size: 11))
+        .lineLimit(1)
+        .padding(.horizontal, 13)
+        .frame(height: LinkCompletionPopup.footerHeight)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color.primary.opacity(0.08))
+                .frame(height: 0.5)
+        }
+    }
+
+    private var suggestions: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
@@ -197,10 +256,6 @@ struct LinkSuggestionList: View {
                 guard model.items.indices.contains(index) else { return }
                 proxy.scrollTo(model.items[index].id)
             }
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: Metrics.cornerMedium, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
         }
     }
 }

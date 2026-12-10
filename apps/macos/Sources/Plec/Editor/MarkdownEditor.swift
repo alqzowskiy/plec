@@ -1,3 +1,4 @@
+import PlecCore
 import SwiftUI
 
 struct MarkdownEditor: View {
@@ -8,6 +9,7 @@ struct MarkdownEditor: View {
     private let onImportImage: ((ImageImport) async -> String?)?
     private let focusRequest: Int
     private let placeholder: String?
+    private let onLinkRelation: ((String, RelationType) -> Void)?
 
     init(
         text: Binding<String>,
@@ -16,7 +18,8 @@ struct MarkdownEditor: View {
         imageBaseURL: URL? = nil,
         onImportImage: ((ImageImport) async -> String?)? = nil,
         focusRequest: Int = 0,
-        placeholder: String? = nil
+        placeholder: String? = nil,
+        onLinkRelation: ((String, RelationType) -> Void)? = nil
     ) {
         _text = text
         self.linkSuggestions = linkSuggestions
@@ -25,6 +28,7 @@ struct MarkdownEditor: View {
         self.onImportImage = onImportImage
         self.focusRequest = focusRequest
         self.placeholder = placeholder
+        self.onLinkRelation = onLinkRelation
     }
 
     var body: some View {
@@ -35,7 +39,8 @@ struct MarkdownEditor: View {
             imageBaseURL: imageBaseURL,
             onImportImage: onImportImage,
             focusRequest: focusRequest,
-            placeholder: placeholder
+            placeholder: placeholder,
+            onLinkRelation: onLinkRelation
         )
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -50,6 +55,7 @@ private struct MarkdownEditorRepresentable: NSViewRepresentable {
     let onImportImage: ((ImageImport) async -> String?)?
     let focusRequest: Int
     let placeholder: String?
+    let onLinkRelation: ((String, RelationType) -> Void)?
 
     func makeCoordinator() -> MarkdownEditorController {
         MarkdownEditorController()
@@ -88,6 +94,7 @@ private struct MarkdownEditorRepresentable: NSViewRepresentable {
         controller.onOpenLink = onOpenLink
         controller.imageBaseURL = imageBaseURL
         controller.onImportImage = onImportImage
+        controller.onLinkRelation = onLinkRelation
         if let placeholder, controller.textView.placeholder != placeholder {
             controller.textView.placeholder = placeholder
         }

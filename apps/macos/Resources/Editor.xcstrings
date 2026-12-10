@@ -103,6 +103,26 @@
         }
       }
     },
+    "Link as": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связь"
+          }
+        }
+      }
+    },
+    "Mention": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Упоминание"
+          }
+        }
+      }
+    },
     "No matches": {
       "extractionState": "manual",
       "localizations": {
@@ -150,6 +170,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Начните писать. Введите [[, чтобы сослаться на другой объект."
+          }
+        }
+      }
+    },
+    "Tab changes it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab меняет"
           }
         }
       }

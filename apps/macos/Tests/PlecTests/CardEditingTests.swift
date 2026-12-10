@@ -420,4 +420,22 @@ struct CardEditingTests {
         #expect(try row().isMentioned)
         #expect(try await space.object(entropy.id).backlinks.map(\.kind) == ["link"])
     }
+
+    @Test
+    func tabInTheLinkListChangesHowTheNewLinkRelates() {
+        let model = LinkCompletionModel()
+        #expect(model.relation == nil)
+
+        model.cycleRelation(by: 1)
+        #expect(model.relation == .supports)
+        model.cycleRelation(by: 1)
+        #expect(model.relation == .contradicts)
+        model.cycleRelation(by: -1)
+        model.cycleRelation(by: -1)
+        #expect(model.relation == nil)
+        model.cycleRelation(by: -1)
+        #expect(model.relation == .relatesTo)
+        #expect(LinkCompletionModel.relationChoices.count == 6)
+        #expect(LinkCompletionModel.title(of: .buildsOn) == DisplayText.relation(.buildsOn))
+    }
 }
