@@ -896,11 +896,7 @@ fn serve(stream: TcpStream, state: &Arc<ServerState>, stop: &Arc<AtomicBool>) {
                 message: message.to_owned(),
             },
         );
-        let _ = socket.close(Some(CloseFrame {
-            code: CloseCode::Policy,
-            reason: message.into(),
-        }));
-        let _ = socket.flush();
+        close_with(&mut socket, CloseCode::Policy, message);
         return;
     }
     let Some(user) = user else {
@@ -969,6 +965,8 @@ fn close_with(socket: &mut WebSocket<TcpStream>, code: CloseCode, reason: &str) 
         reason: reason.to_owned().into(),
     }));
     let _ = socket.flush();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && socket.read().is_ok() {}
 }
 
 fn fail(socket: &mut WebSocket<TcpStream>, code: u64, message: &str) -> bool {
