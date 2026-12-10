@@ -116,6 +116,39 @@ nonisolated enum ReaderStrings {
         static var showInFinder: String { String(localized: "Show in Finder", table: "Reader") }
     }
 
+    enum Pane {
+        static var label: String { String(localized: "PDF of the paper", table: "Reader") }
+        static var showPDF: String { String(localized: "Show PDF", table: "Reader") }
+        static var hidePDF: String { String(localized: "Hide PDF", table: "Reader") }
+        static var openInWindow: String { String(localized: "Open in Reader Window", table: "Reader") }
+        static var noPDFTitle: String { String(localized: "No PDF yet", table: "Reader") }
+        static var noPDFArxivMessage: String {
+            String(
+                localized: "Download it from arXiv, or attach a file you already have. You can also drop a PDF here.",
+                table: "Reader"
+            )
+        }
+        static var noPDFMessage: String {
+            String(
+                localized: "Attach the paper’s PDF to read it next to your notes. You can also drop a PDF here.",
+                table: "Reader"
+            )
+        }
+        static var downloadPDF: String { String(localized: "Download PDF", table: "Reader") }
+        static var attachPDF: String { String(localized: "Attach PDF…", table: "Reader") }
+        static var downloadingTitle: String { String(localized: "Downloading the PDF from arXiv", table: "Reader") }
+        static var waitingTitle: String { String(localized: "Waiting to download", table: "Reader") }
+        static var waitingMessage: String { String(localized: "Other PDFs are downloading first.", table: "Reader") }
+        static func received(_ received: String, of total: String) -> String {
+            String(localized: "\(received) of \(total)", table: "Reader")
+        }
+        static var failedTitle: String { String(localized: "The PDF could not be downloaded", table: "Reader") }
+        static var failedMessage: String {
+            String(localized: "Check the connection and try again, or attach the file yourself.", table: "Reader")
+        }
+        static var tryAgain: String { String(localized: "Try Again", table: "Reader") }
+    }
+
     enum Banners {
         static var noTextLayer: String {
             String(

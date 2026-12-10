@@ -53,6 +53,10 @@ struct ReaderLocalizationTests {
             ReaderStrings.Entry.read, ReaderStrings.Toolbar.highlight, ReaderStrings.Toolbar.addToNote,
             ReaderStrings.States.missingTitle, ReaderStrings.States.lockedTitle, ReaderStrings.Banners.noTextLayer,
             ReaderStrings.Sidebar.highlights, ReaderStrings.Notices.quoteAdded, HighlightColor.pink.title,
+            ReaderStrings.Pane.attachPDF, ReaderStrings.Pane.downloadPDF, ReaderStrings.Pane.noPDFTitle,
+            ReaderStrings.Pane.noPDFMessage, ReaderStrings.Pane.noPDFArxivMessage, ReaderStrings.Pane.downloadingTitle,
+            ReaderStrings.Pane.waitingTitle, ReaderStrings.Pane.failedTitle, ReaderStrings.Pane.tryAgain,
+            ReaderStrings.Pane.showPDF, ReaderStrings.Pane.hidePDF, ReaderStrings.Pane.openInWindow,
         ]
         for value in used {
             #expect(english.contains(value), "\(value) is not in the catalog")
@@ -72,6 +76,10 @@ struct ReaderLocalizationTests {
         #expect(localized("Add to Note") == "Добавить в заметку")
         #expect(localized("Highlights") == "Выделения")
         #expect(String(format: localized("Page %lld of %lld"), 3, 12) == "Страница 3 из 12")
+        #expect(localized("Attach PDF…") == "Прикрепить PDF…")
+        #expect(localized("Download PDF") == "Скачать PDF")
+        #expect(localized("No PDF yet") == "PDF пока нет")
+        #expect(String(format: localized("%@ of %@"), "1,2 МБ", "3,4 МБ") == "1,2 МБ из 3,4 МБ")
         #expect(String(format: localized("Highlight on page %lld: %@"), 5, "текст") == "Выделение на странице 5: текст")
         #expect(String(format: localized("It should be at %@. It may have been moved, renamed or deleted."), "A/b.pdf")
             .hasPrefix("Он должен лежать здесь: A/b.pdf."))

@@ -10,6 +10,8 @@ final class ReaderPDFView: PDFView {
     var pageChangeHandler: (() -> Void)?
     var selectionChangeHandler: (() -> Void)?
     var scaleChangeHandler: (() -> Void)?
+    var takesFocusWhenShown = true
+    var handlesKeysOnlyWhenFocused = false
     private(set) var pendingPageIndex: Int?
 
     private var keyMonitor: Any?
@@ -121,7 +123,9 @@ final class ReaderPDFView: PDFView {
         ]
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated {
-                guard let self, let window = self.window, event.window === window else {
+                guard let self, let window = self.window, event.window === window,
+                    !self.handlesKeysOnlyWhenFocused || self.holdsKeyboardFocus
+                else {
                     return false
                 }
                 return self.keyHandler?(event) == true
@@ -141,9 +145,18 @@ final class ReaderPDFView: PDFView {
             guard let self, let window = self.window else {
                 return
             }
-            window.makeFirstResponder(self)
+            if self.takesFocusWhenShown {
+                window.makeFirstResponder(self)
+            }
             self.applyPendingPageIfPossible()
         }
+    }
+
+    var holdsKeyboardFocus: Bool {
+        guard let responder = window?.firstResponder as? NSView else {
+            return false
+        }
+        return responder === self || responder.isDescendant(of: self)
     }
 
     private func removeWindowHooks() {

@@ -18,6 +18,23 @@
         }
       }
     },
+    "%@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ of %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ из %2$@"
+          }
+        }
+      }
+    },
     "%lld of %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -103,6 +120,40 @@
         }
       }
     },
+    "Attach PDF…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach PDF…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прикрепить PDF…"
+          }
+        }
+      }
+    },
+    "Attach the paper’s PDF to read it next to your notes. You can also drop a PDF here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach the paper’s PDF to read it next to your notes. You can also drop a PDF here."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прикрепите PDF статьи, чтобы читать его рядом с заметками. Файл можно и просто перетащить сюда."
+          }
+        }
+      }
+    },
     "Blue": {
       "extractionState": "manual",
       "localizations": {
@@ -137,6 +188,23 @@
         }
       }
     },
+    "Check the connection and try again, or attach the file yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the connection and try again, or attach the file yourself."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте подключение и попробуйте ещё раз или прикрепите файл сами."
+          }
+        }
+      }
+    },
     "Copy Text": {
       "extractionState": "manual",
       "localizations": {
@@ -167,6 +235,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Готово"
+          }
+        }
+      }
+    },
+    "Download PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download PDF"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать PDF"
+          }
+        }
+      }
+    },
+    "Download it from arXiv, or attach a file you already have. You can also drop a PDF here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download it from arXiv, or attach a file you already have. You can also drop a PDF here."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачайте его с arXiv или прикрепите файл, который у вас уже есть. PDF можно и просто перетащить сюда."
+          }
+        }
+      }
+    },
+    "Downloading the PDF from arXiv": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading the PDF from arXiv"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF скачивается с arXiv"
           }
         }
       }
@@ -286,6 +405,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Зелёный"
+          }
+        }
+      }
+    },
+    "Hide PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide PDF"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть PDF"
           }
         }
       }
@@ -443,6 +579,23 @@
         }
       }
     },
+    "No PDF yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No PDF yet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF пока нет"
+          }
+        }
+      }
+    },
     "No highlights yet": {
       "extractionState": "manual",
       "localizations": {
@@ -494,6 +647,40 @@
         }
       }
     },
+    "Open in Reader Window": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Reader Window"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в отдельном окне"
+          }
+        }
+      }
+    },
+    "Other PDFs are downloading first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other PDFs are downloading first."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала скачиваются другие PDF."
+          }
+        }
+      }
+    },
     "Outline": {
       "extractionState": "manual",
       "localizations": {
@@ -507,6 +694,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Оглавление"
+          }
+        }
+      }
+    },
+    "PDF of the paper": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF of the paper"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF статьи"
           }
         }
       }
@@ -698,6 +902,23 @@
         }
       }
     },
+    "Show PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show PDF"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать PDF"
+          }
+        }
+      }
+    },
     "Show in Finder": {
       "extractionState": "manual",
       "localizations": {
@@ -745,6 +966,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Пароль не подошёл. Попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "The PDF could not be downloaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PDF could not be downloaded"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось скачать PDF"
           }
         }
       }
@@ -1021,6 +1259,23 @@
         }
       }
     },
+    "Try Again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
+          }
+        }
+      }
+    },
     "Unlock": {
       "extractionState": "manual",
       "localizations": {
@@ -1034,6 +1289,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Открыть"
+          }
+        }
+      }
+    },
+    "Waiting to download": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to download"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт загрузки"
           }
         }
       }

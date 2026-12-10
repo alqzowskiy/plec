@@ -40,15 +40,40 @@ struct DetailColumn: View {
 
 struct ObjectDetailView: View {
     let objectID: String
+    private let client: VaultClient
     @Environment(AppModel.self) private var model
     @State private var editor: ObjectEditorModel
     @FocusState private var titleIsFocused: Bool
     @AppStorage("detail.linksVisible") private var linksAreVisible = true
+    @AppStorage("detail.paperLinksVisible") private var paperLinksAreVisible = false
+    @AppStorage("detail.pdfVisible") private var pdfIsVisible = true
+    @AppStorage("detail.pdfFraction") private var pdfFraction = PaperSplitLayout.defaultFraction
     @AppStorage("detail.propertiesExpanded") private var propertiesAreExpanded = true
 
     init(objectID: String, client: VaultClient) {
         self.objectID = objectID
+        self.client = client
         _editor = State(initialValue: ObjectEditorModel(objectID: objectID, client: client))
+    }
+
+    private var isPaper: Bool {
+        editor.detail?.objectType == .paper
+    }
+
+    private var showsPDF: Bool {
+        isPaper && pdfIsVisible
+    }
+
+    private var showsLinks: Bool {
+        isPaper ? paperLinksAreVisible : linksAreVisible
+    }
+
+    private func toggleLinks() {
+        if isPaper {
+            paperLinksAreVisible.toggle()
+        } else {
+            linksAreVisible.toggle()
+        }
     }
 
     var body: some View {
@@ -113,9 +138,33 @@ struct ObjectDetailView: View {
     }
 
     private func page(for detail: ObjectDetail) -> some View {
+        HStack(spacing: 0) {
+            if showsPDF {
+                PaperSplit(trailingFraction: $pdfFraction) {
+                    note(for: detail, isCompact: true)
+                } trailing: {
+                    PaperPDFPane(editor: editor, client: client)
+                }
+                .transition(.opacity)
+            } else {
+                note(for: detail, isCompact: false)
+            }
+            if showsLinks {
+                Rectangle()
+                    .fill(Palette.line)
+                    .frame(width: 1)
+                ObjectInspector(editor: editor, detail: detail)
+                    .frame(width: 286)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.gentle, value: showsLinks)
+        .animation(Motion.gentle, value: showsPDF)
+    }
+
+    private func note(for detail: ObjectDetail, isCompact: Bool) -> some View {
         @Bindable var editor = editor
-        return HStack(spacing: 0) {
-          ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if editor.hasConflict {
                     ConflictBanner(editor: editor)
@@ -183,27 +232,31 @@ struct ObjectDetailView: View {
                 )
                 .frame(minHeight: 160, alignment: .top)
             }
-            .padding(.horizontal, Metrics.pagePadding)
+            .padding(.horizontal, isCompact ? Metrics.compactPagePadding : Metrics.pagePadding)
             .padding(.vertical, 28)
             .frame(maxWidth: Metrics.pageWidth + Metrics.pagePadding * 2, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-          if linksAreVisible {
-            Rectangle()
-                .fill(Palette.line)
-                .frame(width: 1)
-            ObjectInspector(editor: editor, detail: detail)
-                .frame(width: 286)
-                .transition(.opacity)
-          }
-        }
-        .animation(Motion.gentle, value: linksAreVisible)
     }
 
     private func actions(for detail: ObjectDetail) -> some View {
         HStack(spacing: 4) {
+            if detail.objectType == .paper {
+                Button {
+                    pdfIsVisible.toggle()
+                } label: {
+                    Image(systemName: "doc.richtext")
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 28, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(pdfIsVisible ? Palette.textPrimary : Palette.textTertiary)
+                .help(pdfIsVisible ? ReaderStrings.Pane.hidePDF : ReaderStrings.Pane.showPDF)
+                .accessibilityLabel(pdfIsVisible ? ReaderStrings.Pane.hidePDF : ReaderStrings.Pane.showPDF)
+            }
             Button {
-                linksAreVisible.toggle()
+                toggleLinks()
             } label: {
                 Image(systemName: "sidebar.trailing")
                     .font(.system(size: 13, weight: .medium))
@@ -211,9 +264,9 @@ struct ObjectDetailView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(linksAreVisible ? Palette.textPrimary : Palette.textTertiary)
-            .help(linksAreVisible ? String(localized: "Hide Links") : String(localized: "Show Links"))
-            .accessibilityLabel(linksAreVisible ? String(localized: "Hide Links") : String(localized: "Show Links"))
+            .foregroundStyle(showsLinks ? Palette.textPrimary : Palette.textTertiary)
+            .help(showsLinks ? String(localized: "Hide Links") : String(localized: "Show Links"))
+            .accessibilityLabel(showsLinks ? String(localized: "Hide Links") : String(localized: "Show Links"))
             Menu {
                 Button("Show in Finder") {
                     let path = model.client?.workspace.absolutePath(relative: detail.path) ?? ""

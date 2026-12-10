@@ -137,10 +137,10 @@ SwiftUI, with AppKit where SwiftUI is not enough: the canvas and the Markdown ed
 | `Sidebar`, `List`, `Detail` | The three columns |
 | `Editor` | Markdown editor with live rendering and link completion |
 | `Canvas`, `Board` | The board canvas and the screen that hosts it |
-| `QuickOpen`, `Import`, `Trash`, `Settings` | The remaining screens |
+| `QuickOpen`, `Import`, `Trash`, `Settings` | The remaining screens; `Import` also holds the queue that downloads arXiv PDFs two at a time |
 | `Updates`, `WhatsNew`, `Onboarding` | Update check and installation, release notes, the welcome tour |
 | `Home` | The home page of a space and the graph of connections |
-| `Reader` | The PDF reader: highlights written into the PDF, quotes sent to the open note |
+| `Reader` | The PDF reader, in its own window and next to a paper's note: highlights written into the PDF, quotes sent to the open note |
 | `Capture` | Quick capture: the global shortcut, the floating panel, the menu bar item, the inbox |
 | `Activity` | The list of changes made by agents, with undo |
 | `Export` | Saving a space as a web page, a PDF or BibTeX |

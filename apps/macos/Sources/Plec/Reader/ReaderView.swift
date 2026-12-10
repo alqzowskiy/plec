@@ -335,6 +335,9 @@ struct ReaderFindBar: View {
                     .onSubmit {
                         reader.nextMatch()
                     }
+                    .onExitCommand {
+                        reader.closeFind()
+                    }
                 if !reader.findStatus.isEmpty {
                     Text(reader.findStatus)
                         .font(.caption)

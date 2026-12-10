@@ -61,6 +61,11 @@ final class ReaderModel {
         case unavailable
     }
 
+    enum Presentation {
+        case window
+        case embedded
+    }
+
     enum SidebarMode: String, CaseIterable, Identifiable {
         case thumbnails
         case outline
@@ -92,6 +97,7 @@ final class ReaderModel {
     }
 
     let objectID: String
+    let presentation: Presentation
     let pdfView = ReaderPDFView()
     private let client: VaultClient
     private let defaults: UserDefaults
@@ -155,9 +161,11 @@ final class ReaderModel {
         objectID: String,
         client: VaultClient,
         defaults: UserDefaults = .standard,
-        router: ReaderNoteRouter = .shared
+        router: ReaderNoteRouter = .shared,
+        presentation: Presentation = .window
     ) {
         self.objectID = objectID
+        self.presentation = presentation
         self.client = client
         self.defaults = defaults
         self.positions = ReaderPositionStore(defaults: defaults)
@@ -197,6 +205,8 @@ final class ReaderModel {
     }
 
     private func connectView() {
+        pdfView.takesFocusWhenShown = presentation == .window
+        pdfView.handlesKeysOnlyWhenFocused = presentation == .embedded
         pdfView.pageChangeHandler = { [weak self] in
             self?.pageDidChange()
         }
@@ -760,9 +770,12 @@ final class ReaderModel {
         case ([.command], "0"):
             actualSize()
         case ([.command, .option], "s"):
+            guard presentation == .window else {
+                return false
+            }
             toggleSidebar()
         case ([.command], "\u{7F}"):
-            guard !editingText else {
+            guard presentation == .window, !editingText else {
                 return false
             }
             if let selectedHighlight, sidebarMode == .highlights, isSidebarVisible {

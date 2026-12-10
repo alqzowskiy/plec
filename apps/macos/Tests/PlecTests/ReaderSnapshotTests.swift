@@ -45,9 +45,12 @@ struct ReaderSnapshotTests {
     }
 
     private func writeWithPages(_ window: SnapshotWindow, reader: ReaderModel, named name: String) throws {
+        try writeWithPages(window, pdfView: reader.pdfView, named: name)
+    }
+
+    private func writeWithPages(_ window: SnapshotWindow, pdfView: ReaderPDFView, named name: String) throws {
         let bitmap = try #require(window.image())
         let frameView = try #require(window.window.contentView?.superview)
-        let pdfView = reader.pdfView
         let context = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
@@ -317,6 +320,126 @@ struct ReaderSnapshotTests {
             expectConcealedOnSecondScreen(window)
             window.write(named: name)
             window.close()
+        }
+    }
+
+    private func attachSamplePDF(to paperID: String, in client: VaultClient) async throws {
+        let url = URL(fileURLWithPath: client.workspace.absolutePath(relative: Self.attachment))
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ReaderTestPDF.write(ReaderTestPDF.textDocumentData(), to: url)
+        let current = try await client.perform { try $0.getObject(id: paperID) }
+        let patch = ObjectPatch(
+            title: nil,
+            changedFields: [Field(name: "pdf", value: .text(value: Self.attachment))],
+            clearedFields: [],
+            tags: nil,
+            body: nil
+        )
+        _ = try await client.perform { try $0.updateObject(id: paperID, patch: patch, expectedRevision: current.revision) }
+    }
+
+    @Test
+    func aPaperOpensWithItsPDFNextToTheNote() async throws {
+        let vault = try await SampleVault.make()
+        let defaults = try ReaderTestDefaults.make()
+        defer {
+            ReaderTestDefaults.forget(objectID: vault.paperID, in: defaults)
+            vault.remove()
+        }
+        let client = try #require(vault.model.client)
+        try await attachSamplePDF(to: vault.paperID, in: client)
+        vault.model.selection = .objects(.paper)
+        vault.model.selectedObjectID = vault.paperID
+        let scratch = UserDefaults(suiteName: "plec-snapshot-tests") ?? defaults
+
+        for (name, appearance) in [("paper-pdf-light", NSAppearance.Name.aqua), ("paper-pdf-dark", .darkAqua)] {
+            let window = SnapshotWindow(
+                size: CGSize(width: 1360, height: 860),
+                appearance: appearance,
+                content: RootView()
+                    .environment(vault.model)
+                    .environment(UpdateModel(defaults: scratch))
+                    .environment(\.readerDefaults, defaults)
+            )
+            await window.settle(.milliseconds(1400))
+            expectConcealedOnSecondScreen(window)
+            let shown = pdfViews(in: window.window.contentView)
+            #expect(shown.count == 1)
+            let pdfView = try #require(shown.first)
+            #expect(pdfView.document?.pageCount == 3)
+            #expect(!pdfView.holdsKeyboardFocus)
+            try writeWithPages(window, pdfView: pdfView, named: name)
+            window.close()
+        }
+
+        for (name, appearance) in [("paper-page-light", NSAppearance.Name.aqua), ("paper-page-dark", .darkAqua)] {
+            let window = SnapshotWindow(
+                size: CGSize(width: 1040, height: 760),
+                appearance: appearance,
+                content: ObjectDetailView(objectID: vault.paperID, client: client)
+                    .background(Palette.base)
+                    .environment(vault.model)
+                    .environment(\.readerDefaults, defaults)
+            )
+            await window.settle(.milliseconds(1200))
+            expectConcealedOnSecondScreen(window)
+            let pdfView = try #require(pdfViews(in: window.window.contentView).first)
+            #expect(!pdfView.holdsKeyboardFocus)
+            try writeWithPages(window, pdfView: pdfView, named: name)
+            window.close()
+        }
+    }
+
+    @Test
+    func thePDFPlaceExplainsWhatIsMissing() async throws {
+        let space = try await PDFQueueSpace.make()
+        defer {
+            space.remove()
+        }
+        let arxivPaper = try await space.paper("Attention Is All You Need", arxiv: "1706.03762")
+        let plainPaper = try await space.paper("A book chapter", arxiv: nil)
+        let downloading = try await space.paper("Deep Residual Learning", arxiv: "1512.03385")
+        let failing = try await space.paper("Generative Adversarial Nets", arxiv: "1406.2661")
+        let halfway = PDFDownloadProgress(received: 1_400_000, total: 3_600_000)
+        let source = FakePDFSource(failing: [failing: 1], holding: [downloading], progress: halfway)
+        let queue = PDFDownloadQueue(downloader: source.downloader, needsDownload: { _, _ in true })
+        let model = AppModel(pdfDownloads: queue)
+        queue.use(space.client)
+        await queue.enqueue([downloading, failing])
+        await waitForQueue { queue.state(for: failing) == .failed("arXiv is unreachable") }
+        await waitForQueue { queue.state(for: downloading) == .downloading(halfway) }
+        #expect(queue.state(for: downloading) == .downloading(halfway))
+
+        let cases: [(String, String, NSAppearance.Name)] = [
+            ("pdf-place-download-light", arxivPaper, .aqua),
+            ("pdf-place-attach-dark", plainPaper, .darkAqua),
+            ("pdf-place-progress-light", downloading, .aqua),
+            ("pdf-place-progress-dark", downloading, .darkAqua),
+            ("pdf-place-failed-light", failing, .aqua),
+        ]
+        for (name, paperID, appearance) in cases {
+            let editor = ObjectEditorModel(objectID: paperID, client: space.client)
+            await editor.load()
+            let window = SnapshotWindow(
+                size: CGSize(width: 560, height: 620),
+                appearance: appearance,
+                content: PaperPDFPane(editor: editor, client: space.client)
+                    .environment(model)
+            )
+            await window.settle(.milliseconds(500))
+            expectConcealedOnSecondScreen(window)
+            #expect(pdfViews(in: window.window.contentView).isEmpty)
+            window.write(named: name)
+            window.close()
+        }
+        source.release(downloading)
+        await waitForQueue { queue.state(for: downloading) == nil }
+    }
+
+    private func waitForQueue(_ condition: () -> Bool) async {
+        let deadline = Date.now.addingTimeInterval(10)
+        while !condition(), Date.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
         }
     }
 

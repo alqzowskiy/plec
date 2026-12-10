@@ -7,6 +7,7 @@ enum Metrics {
     static let cornerLarge: CGFloat = 14
     static let pageWidth: CGFloat = 720
     static let pagePadding: CGFloat = 40
+    static let compactPagePadding: CGFloat = 28
     static let compactRowHeight: CGFloat = 30
     static let sidebarRowHeight: CGFloat = 28
 }
