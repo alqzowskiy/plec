@@ -26,6 +26,6 @@ pub use updates::{
     ChangelogRelease, ChangelogSection, ReleaseInfo, check_for_update, download_update,
     is_newer_version, released_changelog,
 };
-pub use workspace::{VaultObserver, Workspace};
+pub use workspace::{PdfDownloadObserver, VaultObserver, Workspace};
 
 uniffi::setup_scaffolding!();

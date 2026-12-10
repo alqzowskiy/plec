@@ -18,6 +18,11 @@ pub trait VaultObserver: Send + Sync {
     fn vault_changed(&self, changes: Vec<VaultChange>);
 }
 
+#[uniffi::export(foreign)]
+pub trait PdfDownloadObserver: Send + Sync {
+    fn progress_changed(&self, received: u64, total: Option<u64>);
+}
+
 struct ObserverBridge {
     observer: Arc<dyn VaultObserver>,
 }
@@ -312,8 +317,34 @@ impl Workspace {
         })
     }
 
-    pub fn download_pdf(&self, id: String) -> PlecOutcome<ObjectDetail> {
-        Ok(self.inner.download_pdf(self.arxiv_source()?, &id)?.into())
+    pub fn download_pdf(
+        &self,
+        id: String,
+        observer: Option<Arc<dyn PdfDownloadObserver>>,
+    ) -> PlecOutcome<ObjectDetail> {
+        let source = self.arxiv_source()?;
+        let detail = match observer {
+            Some(observer) => self
+                .inner
+                .download_pdf_reporting(source, &id, &|progress| {
+                    observer.progress_changed(progress.received, progress.total);
+                })?,
+            None => self.inner.download_pdf(source, &id)?,
+        };
+        Ok(detail.into())
+    }
+
+    pub fn needs_pdf_download(&self, id: String) -> PlecOutcome<bool> {
+        Ok(self.inner.needs_pdf_download(&id)?)
+    }
+
+    pub fn attach_pdf(
+        &self,
+        id: String,
+        suggested_name: String,
+        bytes: Vec<u8>,
+    ) -> PlecOutcome<ObjectDetail> {
+        Ok(self.inner.attach_pdf(&id, &suggested_name, &bytes)?.into())
     }
 
     pub fn import_reference(&self, reference: String) -> PlecOutcome<ImportOutcome> {

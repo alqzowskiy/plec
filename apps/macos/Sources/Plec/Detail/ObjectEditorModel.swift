@@ -367,7 +367,7 @@ final class ObjectEditorModel {
         isDownloadingPDF = true
         let objectID = objectID
         do {
-            let updated = try await client.perform { try $0.downloadPdf(id: objectID) }
+            let updated = try await client.perform { try $0.downloadPdf(id: objectID, observer: nil) }
             adopt(updated)
         } catch {
             actionFailure = describe(error)

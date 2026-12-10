@@ -1,3 +1,4 @@
+use std::io::{self, Read};
 use std::time::Duration;
 
 use quick_xml::Reader;
@@ -8,7 +9,13 @@ use crate::error::{PlecError, PlecResult};
 
 const QUERY_ENDPOINT: &str = "https://export.arxiv.org/api/query";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(45);
-const PDF_SIGNATURE: &[u8] = b"%PDF";
+const PDF_TIMEOUT: Duration = Duration::from_secs(300);
+const PDF_SIGNATURE: &[u8] = b"%PDF-";
+const PDF_HEADER_WINDOW: usize = 1024;
+const READ_CHUNK: usize = 64 * 1024;
+const REPORTS_PER_DOWNLOAD: u64 = 50;
+const SMALLEST_REPORT_STEP: u64 = 64 * 1024;
+const REPORT_STEP_WITHOUT_SIZE: u64 = 256 * 1024;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ArxivEntry {
@@ -21,9 +28,71 @@ pub struct ArxivEntry {
     pub category: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DownloadProgress {
+    pub received: u64,
+    pub total: Option<u64>,
+}
+
 pub trait ArxivSource: Send + Sync {
     fn metadata_xml(&self, arxiv_id: &str) -> PlecResult<String>;
     fn pdf(&self, arxiv_id: &str) -> PlecResult<Vec<u8>>;
+
+    fn pdf_reporting(
+        &self,
+        arxiv_id: &str,
+        progress: &dyn Fn(DownloadProgress),
+    ) -> PlecResult<Vec<u8>> {
+        let bytes = self.pdf(arxiv_id)?;
+        let size = bytes.len() as u64;
+        progress(DownloadProgress {
+            received: size,
+            total: Some(size),
+        });
+        Ok(bytes)
+    }
+}
+
+pub fn looks_like_pdf(bytes: &[u8]) -> bool {
+    let window = &bytes[..bytes.len().min(PDF_HEADER_WINDOW)];
+    let start = window
+        .iter()
+        .position(|byte| !byte.is_ascii_whitespace() && !matches!(byte, 0xEF | 0xBB | 0xBF))
+        .unwrap_or(window.len());
+    window[start..].starts_with(PDF_SIGNATURE)
+}
+
+pub fn read_reporting(
+    mut reader: impl Read,
+    total: Option<u64>,
+    progress: &dyn Fn(DownloadProgress),
+) -> io::Result<Vec<u8>> {
+    let step = match total {
+        Some(total) => (total / REPORTS_PER_DOWNLOAD).max(SMALLEST_REPORT_STEP),
+        None => REPORT_STEP_WITHOUT_SIZE,
+    };
+    let mut bytes = Vec::with_capacity(total.unwrap_or(0).min(64 * 1024 * 1024) as usize);
+    let mut chunk = vec![0; READ_CHUNK];
+    let mut reported = 0u64;
+    loop {
+        let count = match reader.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        bytes.extend_from_slice(&chunk[..count]);
+        let received = bytes.len() as u64;
+        if received - reported >= step {
+            reported = received;
+            progress(DownloadProgress { received, total });
+        }
+    }
+    let received = bytes.len() as u64;
+    if received != reported || received == 0 {
+        progress(DownloadProgress { received, total });
+    }
+    Ok(bytes)
 }
 
 pub fn query_url(arxiv_id: &str) -> String {
@@ -239,8 +308,17 @@ impl HttpArxivSource {
     }
 
     fn fetch(&self, url: &str) -> PlecResult<reqwest::blocking::Response> {
+        self.fetch_within(url, REQUEST_TIMEOUT)
+    }
+
+    fn fetch_within(
+        &self,
+        url: &str,
+        timeout: Duration,
+    ) -> PlecResult<reqwest::blocking::Response> {
         self.client
             .get(url)
+            .timeout(timeout)
             .send()
             .and_then(reqwest::blocking::Response::error_for_status)
             .map_err(network_error)
@@ -259,12 +337,20 @@ impl ArxivSource for HttpArxivSource {
     }
 
     fn pdf(&self, arxiv_id: &str) -> PlecResult<Vec<u8>> {
-        let bytes = self
-            .fetch(&pdf_url(arxiv_id))?
-            .bytes()
-            .map_err(network_error)?;
-        if bytes.starts_with(PDF_SIGNATURE) {
-            Ok(bytes.to_vec())
+        self.pdf_reporting(arxiv_id, &|_| {})
+    }
+
+    fn pdf_reporting(
+        &self,
+        arxiv_id: &str,
+        progress: &dyn Fn(DownloadProgress),
+    ) -> PlecResult<Vec<u8>> {
+        let response = self.fetch_within(&pdf_url(arxiv_id), PDF_TIMEOUT)?;
+        let total = response.content_length().filter(|length| *length > 0);
+        let bytes = read_reporting(response, total, progress)
+            .map_err(|error| PlecError::Network(error.to_string()))?;
+        if looks_like_pdf(&bytes) {
+            Ok(bytes)
         } else {
             Err(PlecError::Network(
                 "arXiv did not return a PDF file for this paper".to_owned(),
@@ -329,6 +415,82 @@ mod tests {
     fn old_style_identifier_gets_a_safe_attachment_name() {
         assert_eq!(attachment_name("hep-th/9901001"), "hep-th_9901001.pdf");
         assert_eq!(attachment_name("1706.03762"), "1706.03762.pdf");
+    }
+
+    struct Trickle {
+        remaining: usize,
+        chunk: usize,
+    }
+
+    impl std::io::Read for Trickle {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let count = self.remaining.min(self.chunk).min(buffer.len());
+            buffer[..count].fill(b'x');
+            self.remaining -= count;
+            Ok(count)
+        }
+    }
+
+    fn collect_progress(size: usize, total: Option<u64>) -> (Vec<u8>, Vec<DownloadProgress>) {
+        let seen = std::sync::Mutex::new(Vec::new());
+        let bytes = read_reporting(
+            Trickle {
+                remaining: size,
+                chunk: 1000,
+            },
+            total,
+            &|progress| seen.lock().expect("lock").push(progress),
+        )
+        .expect("read");
+        (bytes, seen.into_inner().expect("lock"))
+    }
+
+    #[test]
+    fn progress_is_reported_in_a_few_steps_up_to_the_full_size() {
+        let size = 3_000_000;
+        let (bytes, seen) = collect_progress(size, Some(size as u64));
+        assert_eq!(bytes.len(), size);
+        assert!(
+            seen.len() >= 10 && seen.len() <= 60,
+            "{} reports",
+            seen.len()
+        );
+        assert!(
+            seen.windows(2)
+                .all(|pair| pair[0].received < pair[1].received)
+        );
+        assert!(
+            seen.iter()
+                .all(|progress| progress.total == Some(size as u64))
+        );
+        assert_eq!(
+            seen.last().map(|progress| progress.received),
+            Some(size as u64)
+        );
+    }
+
+    #[test]
+    fn progress_without_a_known_size_still_ends_at_what_arrived() {
+        let size = 2_000_000;
+        let (bytes, seen) = collect_progress(size, None);
+        assert_eq!(bytes.len(), size);
+        assert!(seen.len() <= 40, "{} reports", seen.len());
+        assert_eq!(
+            seen.last(),
+            Some(&DownloadProgress {
+                received: size as u64,
+                total: None,
+            })
+        );
+    }
+
+    #[test]
+    fn a_pdf_is_recognized_by_its_header() {
+        assert!(looks_like_pdf(b"%PDF-1.7\n..."));
+        assert!(looks_like_pdf(b"\xEF\xBB\xBF\r\n%PDF-1.4"));
+        assert!(!looks_like_pdf(b"<!DOCTYPE html><title>%PDF-</title>"));
+        assert!(!looks_like_pdf(b""));
+        assert!(!looks_like_pdf(&[b' '; 2048]));
     }
 
     #[test]

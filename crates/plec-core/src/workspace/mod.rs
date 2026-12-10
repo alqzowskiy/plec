@@ -13,7 +13,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::activity::{ActivityAction, ActivityEntry, UndoSummary};
-use crate::arxiv::{ArxivSource, attachment_name, parse_arxiv_feed, parse_arxiv_reference};
+use crate::arxiv::{
+    ArxivSource, DownloadProgress, attachment_name, looks_like_pdf, parse_arxiv_feed,
+    parse_arxiv_reference,
+};
 use crate::board::Canvas;
 use crate::doi::{DoiSource, arxiv_id_of_doi, parse_doi_metadata, parse_doi_reference};
 use crate::error::{PlecError, PlecResult};
@@ -652,19 +655,39 @@ impl Workspace {
         Ok(relative)
     }
 
+    fn has_pdf_file(&self, detail: &ObjectDetail) -> bool {
+        text_field_of(detail, "pdf").is_some_and(|relative| self.absolute_path(relative).is_file())
+    }
+
+    pub fn needs_pdf_download(&self, id: &str) -> PlecResult<bool> {
+        let detail = self.get_object(id)?;
+        Ok(detail.object_type == ObjectType::Paper
+            && text_field_of(&detail, "arxiv_id").is_some()
+            && !self.has_pdf_file(&detail))
+    }
+
     pub fn download_pdf(&self, source: &dyn ArxivSource, id: &str) -> PlecResult<ObjectDetail> {
+        self.download_pdf_reporting(source, id, &|_| {})
+    }
+
+    pub fn download_pdf_reporting(
+        &self,
+        source: &dyn ArxivSource,
+        id: &str,
+        progress: &dyn Fn(DownloadProgress),
+    ) -> PlecResult<ObjectDetail> {
         let id = id.trim();
         let detail = self.get_object(id)?;
-        let arxiv_id = detail
-            .fields
-            .get("arxiv_id")
-            .and_then(|value| value.as_text())
+        if self.has_pdf_file(&detail) {
+            return Ok(detail);
+        }
+        let arxiv_id = text_field_of(&detail, "arxiv_id")
             .ok_or_else(|| PlecError::invalid("this object has no arXiv identifier"))?
             .to_owned();
         let relative = format!("{ATTACHMENTS_FOLDER}/{}", attachment_name(&arxiv_id));
         let absolute = self.absolute_path(&relative);
         if !absolute.is_file() {
-            let bytes = source.pdf(&arxiv_id)?;
+            let bytes = source.pdf_reporting(&arxiv_id, progress)?;
             write_atomic(&absolute, &bytes)?;
         }
         self.mutate(|inner, changes| {
@@ -672,6 +695,54 @@ impl Workspace {
             inner.detail(id)
         })
     }
+
+    pub fn attach_pdf(
+        &self,
+        id: &str,
+        suggested_name: &str,
+        bytes: &[u8],
+    ) -> PlecResult<ObjectDetail> {
+        let id = id.trim();
+        let detail = self.get_object(id)?;
+        if detail.object_type != ObjectType::Paper {
+            return Err(PlecError::invalid(format!(
+                "'{}' is not a paper, only papers have a PDF",
+                detail.title
+            )));
+        }
+        if !looks_like_pdf(bytes) {
+            return Err(PlecError::invalid("this file is not a PDF document"));
+        }
+        let relative =
+            self.save_attachment(&pdf_file_name(suggested_name, &detail.title), bytes)?;
+        self.mutate(|inner, changes| {
+            inner.attach_pdf(id, &relative, changes)?;
+            inner.detail(id)
+        })
+    }
+}
+
+fn text_field_of<'a>(detail: &'a ObjectDetail, name: &str) -> Option<&'a str> {
+    detail
+        .fields
+        .get(name)
+        .and_then(|value| value.as_text())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+fn pdf_file_name(suggested_name: &str, title: &str) -> String {
+    let name = suggested_name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    let stem = match name.rsplit_once('.') {
+        Some((stem, extension)) if extension.eq_ignore_ascii_case("pdf") => stem.trim(),
+        _ => name,
+    };
+    let stem = if stem.is_empty() { title } else { stem };
+    format!("{stem}.pdf")
 }
 
 fn is_content_folder(relative: &str) -> bool {

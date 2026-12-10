@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use plec_ffi::{
     BoardNode, BoardNodeKind, Field, FieldKind, FieldValue, Language, ListQuery, ObjectDraft,
-    ObjectPatch, ObjectType, PlecFailure, SortKey, VaultChange, VaultObserver, Workspace,
-    board_metrics, core_version, field_specs, new_board_element_id,
+    ObjectPatch, ObjectType, PdfDownloadObserver, PlecFailure, SortKey, VaultChange, VaultObserver,
+    Workspace, board_metrics, core_version, field_specs, new_board_element_id,
 };
 use tempfile::TempDir;
 
@@ -284,4 +284,78 @@ fn schema_and_helpers_are_exposed() {
     );
     assert_eq!(new_board_element_id().len(), 16);
     assert_ne!(new_board_element_id(), new_board_element_id());
+}
+
+#[derive(Default)]
+struct ProgressRecorder {
+    calls: Mutex<Vec<(u64, Option<u64>)>>,
+}
+
+impl PdfDownloadObserver for ProgressRecorder {
+    fn progress_changed(&self, received: u64, total: Option<u64>) {
+        self.calls.lock().expect("lock").push((received, total));
+    }
+}
+
+fn text_field(detail: &plec_ffi::ObjectDetail, name: &str) -> Option<String> {
+    detail
+        .fields
+        .iter()
+        .find(|field| field.name == name)
+        .and_then(|field| match &field.value {
+            FieldValue::Text { value } => Some(value.clone()),
+            _ => None,
+        })
+}
+
+#[test]
+fn a_pdf_is_attached_and_checked_through_the_binding() {
+    let (_directory, workspace) = open_vault();
+    let mut draft = paper_draft("Attention Is All You Need");
+    draft.fields.push(Field {
+        name: "arxiv_id".into(),
+        value: FieldValue::Text {
+            value: "1706.03762".into(),
+        },
+    });
+    let paper = workspace.create_object(draft).expect("create");
+    assert!(
+        workspace
+            .needs_pdf_download(paper.id.clone())
+            .expect("needs")
+    );
+
+    let refused = workspace.attach_pdf(paper.id.clone(), "page.html".into(), b"<html>".to_vec());
+    assert!(matches!(refused, Err(PlecFailure::InvalidArgument { .. })));
+
+    let attached = workspace
+        .attach_pdf(
+            paper.id.clone(),
+            "Attention.pdf".into(),
+            b"%PDF-1.7 bound".to_vec(),
+        )
+        .expect("attach");
+    assert_eq!(
+        text_field(&attached, "pdf").as_deref(),
+        Some("Attachments/Attention.pdf")
+    );
+    assert!(
+        !workspace
+            .needs_pdf_download(paper.id.clone())
+            .expect("needs")
+    );
+
+    let recorder = Arc::new(ProgressRecorder::default());
+    let kept = workspace
+        .download_pdf(paper.id.clone(), Some(recorder.clone()))
+        .expect("nothing to download");
+    assert_eq!(
+        text_field(&kept, "pdf").as_deref(),
+        Some("Attachments/Attention.pdf")
+    );
+    assert!(recorder.calls.lock().expect("lock").is_empty());
+    assert_eq!(
+        fs::read(workspace.absolute_path("Attachments/Attention.pdf".into())).expect("file"),
+        b"%PDF-1.7 bound"
+    );
 }
