@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Each space reopens where you left it: the list, object, board or other view you last had open, also after a restart. If that item no longer exists, the space opens at Home.
+- Home starts with the objects and boards you opened recently, followed by buttons to create a paper, concept, idea, direction or board or to import a paper. The list of boards, which the sidebar already shows, is gone from Home, and recently changed objects no longer repeat the ones you opened.
 - Choosing a list with nothing selected shows what to do next, with a button to create an item of that kind, instead of an unlabeled graph. Trash explains itself the same way.
 - Quick Open (⌘K) with an empty search starts with the objects and boards you opened most recently in the current space. Each space keeps its own short list.
 - The filter field above a list says what it filters, for example "Filter Concepts".

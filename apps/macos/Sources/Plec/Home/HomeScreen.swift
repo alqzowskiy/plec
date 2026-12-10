@@ -34,66 +34,98 @@ struct HomeHeader: View {
 
 struct HomePanel: View {
     @Environment(AppModel.self) private var model
-    @State private var recent: [ObjectSummary] = []
+    @State private var opened: [QuickOpenResult] = []
+    @State private var changed: [ObjectSummary] = []
 
-    private static let recentLimit: UInt32 = 12
+    private static let openedLimit = 8
+    private static let changedLimit: UInt32 = 12
 
     private struct ReloadKey: Hashable {
         let vault: String
         let objects: Int
+        let boards: Int
+        let recent: [RecentItem]
+    }
+
+    private var changedSinceOpened: [ObjectSummary] {
+        let openedIDs = Set(opened.map(\.id))
+        return changed.filter {
+            !openedIDs.contains(QuickOpenResult.object(id: $0.id, type: $0.objectType, title: "", detail: "").id)
+        }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 InvitationsPanel()
-                InboxSection()
-                VStack(alignment: .leading, spacing: 4) {
-                    PanelHeader(title: String(localized: "Recently changed"))
-                    if recent.isEmpty {
-                        Text("Objects you add or edit appear here.")
-                            .font(.callout)
-                            .foregroundStyle(Palette.textTertiary)
-                            .padding(.top, 2)
-                    }
-                    ForEach(recent, id: \.id) { summary in
-                        ReferenceRow(
-                            type: summary.objectType,
-                            title: summary.title,
-                            caption: ""
-                        ) {
-                            Task {
-                                await model.open(objectID: summary.id)
-                            }
+                if !opened.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        PanelHeader(title: String(localized: "Recently opened"))
+                        ForEach(opened) { result in
+                            row(for: result)
                         }
                     }
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    PanelHeader(title: String(localized: "Boards"))
-                    ForEach(model.boards, id: \.path) { board in
-                        BoardLink(name: board.name) {
-                            model.selection = .board(board.path)
+                    PanelHeader(title: String(localized: "Create"))
+                    HomeCreateButtons()
+                }
+                InboxSection()
+                if opened.isEmpty || !changedSinceOpened.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        PanelHeader(title: String(localized: "Recently changed"))
+                        if changedSinceOpened.isEmpty {
+                            Text("Objects you add or edit appear here.")
+                                .font(.callout)
+                                .foregroundStyle(Palette.textTertiary)
+                                .padding(.top, 2)
+                        }
+                        ForEach(changedSinceOpened, id: \.id) { summary in
+                            ReferenceRow(
+                                type: summary.objectType,
+                                title: summary.title,
+                                caption: ""
+                            ) {
+                                open(summary.id)
+                            }
                         }
                     }
-                    Button {
-                        Task {
-                            await model.createBoard()
-                        }
-                    } label: {
-                        Label("New Board", systemImage: "plus")
-                            .font(.callout)
-                            .padding(.vertical, 5)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Palette.textTertiary)
                 }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: ReloadKey(vault: model.vaultPath, objects: model.objectsVersion)) {
+        .task(
+            id: ReloadKey(
+                vault: model.vaultPath,
+                objects: model.objectsVersion,
+                boards: model.boardsVersion,
+                recent: model.recentItems
+            )
+        ) {
             await load()
+        }
+    }
+
+    @ViewBuilder
+    private func row(for result: QuickOpenResult) -> some View {
+        switch result {
+        case .object(let id, let type, let title, _):
+            ReferenceRow(type: type, title: title, caption: "") {
+                open(id)
+            }
+        case .board(let path, let name):
+            BoardLink(name: name) {
+                model.selection = .board(path)
+            }
+        case .create:
+            EmptyView()
+        }
+    }
+
+    private func open(_ objectID: String) {
+        Task {
+            await model.open(objectID: objectID)
         }
     }
 
@@ -109,14 +141,83 @@ struct HomePanel: View {
             stance: nil,
             sort: .updated,
             descending: true,
-            limit: Self.recentLimit,
+            limit: Self.changedLimit,
             offset: 0
         )
         let page = try? await client.perform { try $0.listObjects(query: query) }
+        let recent = await model.recentResults(limit: Self.openedLimit)
         guard let page, !Task.isCancelled else {
             return
         }
-        recent = page.items
+        opened = recent
+        changed = page.items
+    }
+}
+
+struct HomeCreateButtons: View {
+    @Environment(AppModel.self) private var model
+
+    private let columns = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
+
+    var body: some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+            ForEach(NewItemKind.all, id: \.self) { kind in
+                HomeCreateButton(
+                    symbol: kind.symbolName,
+                    tint: kind.tint,
+                    title: kind.title,
+                    label: kind.newItemTitle
+                ) {
+                    Task {
+                        await model.create(kind)
+                    }
+                }
+            }
+            HomeCreateButton(
+                symbol: "square.and.arrow.down",
+                tint: Palette.textSecondary,
+                title: String(localized: "Import…"),
+                label: String(localized: "Import Paper…")
+            ) {
+                model.isArxivImportPresented = true
+            }
+        }
+    }
+}
+
+struct HomeCreateButton: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    let label: String
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(tint)
+                    .frame(width: 16)
+                Text(title)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Palette.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 30)
+            .background(
+                isHovered ? Palette.selection : Palette.hover,
+                in: RoundedRectangle(cornerRadius: Metrics.cornerSmall, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
 

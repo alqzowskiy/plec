@@ -1461,6 +1461,16 @@
         }
       }
     },
+    "Import…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт…"
+          }
+        }
+      }
+    },
     "Index": {
       "localizations": {
         "ru": {
@@ -2727,6 +2737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Недавно изменённые"
+          }
+        }
+      }
+    },
+    "Recently opened": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недавно открытые"
           }
         }
       }

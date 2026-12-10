@@ -435,6 +435,32 @@ struct NavigationTests {
         #expect(model.selectedObjectID == nil)
     }
 
+    @Test
+    func homeListsWhatYouOpenedAndOffersToCreate() async throws {
+        let vault = try await SampleVault.make()
+        defer {
+            vault.remove()
+        }
+        let model = vault.model
+        await model.open(objectID: vault.ideaID)
+        model.commitPendingLocation()
+        model.selection = .home
+        model.commitPendingLocation()
+        let opened = await model.recentResults(limit: 8)
+        #expect(opened.map(\.id) == ["object:\(vault.ideaID)"])
+        for (name, appearance) in [("home-panel-dark", NSAppearance.Name.darkAqua), ("home-panel-light", .aqua)] {
+            let window = SnapshotWindow(
+                size: CGSize(width: 320, height: 720),
+                appearance: appearance,
+                content: HomePanel().environment(model)
+            )
+            await window.settle(.milliseconds(600))
+            #expect(window.isConcealedAwayFromTheMainScreen)
+            window.write(named: name)
+            window.close()
+        }
+    }
+
     private func close(_ model: AppModel) {
         model.sync.stopNow()
         model.client?.workspace.stopWatching()
