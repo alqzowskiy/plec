@@ -300,6 +300,29 @@ struct NavigationTests {
     }
 
     @Test
+    func aListWithNothingSelectedShowsWhatToDoNext() async throws {
+        let vault = try await SampleVault.make()
+        defer {
+            vault.remove()
+        }
+        let model = vault.model
+        model.select(type: .concept)
+        #expect(model.selectedObjectID == nil)
+        for (name, selection) in [("placeholder-concepts", SidebarSelection.objects(.concept)), ("placeholder-tag", .tag("metrics"))] {
+            model.selection = selection
+            let window = SnapshotWindow(
+                size: CGSize(width: 640, height: 480),
+                appearance: .darkAqua,
+                content: DetailColumn().environment(model)
+            )
+            await window.settle(.milliseconds(400))
+            #expect(window.isConcealedAwayFromTheMainScreen)
+            window.write(named: name)
+            window.close()
+        }
+    }
+
+    @Test
     func eachSpaceKeepsItsOwnRecentItemsNewestFirst() async throws {
         let vault = try await SampleVault.make()
         let other = FileManager.default.temporaryDirectory

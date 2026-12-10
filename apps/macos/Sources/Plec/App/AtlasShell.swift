@@ -143,14 +143,9 @@ struct AtlasShell: View {
                 .frame(width: AtlasMetrics.listWidth)
                 .atlasPanel(.glass)
                 .transition(Self.arrival)
-            if showsDetail {
-                DetailColumn()
-                    .atlasPanel(.reading)
-                    .transition(Self.arrival)
-            } else {
-                Spacer(minLength: 0)
-                    .allowsHitTesting(false)
-            }
+            DetailColumn()
+                .atlasPanel(.reading)
+                .transition(Self.arrival)
         }
     }
 

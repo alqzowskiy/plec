@@ -22,17 +22,32 @@ struct DetailColumn: View {
                 title: String(localized: "Trash"),
                 message: String(localized: "Deleted objects and boards stay here until you remove them for good.")
             )
+        case .objects(let type) where model.count(for: type) == 0:
+            Text("Nothing selected")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .objects(let type):
             EmptyStateView(
                 symbol: type.symbolName,
                 title: String(localized: "Nothing selected"),
-                message: String(localized: "Pick an item from the list, or press ⌘K to jump anywhere.")
+                message: String(localized: "Pick an item from the list, or press ⌘K to jump anywhere."),
+                actionTitle: type.newItemTitle,
+                action: {
+                    Task {
+                        await model.createObject(of: type)
+                    }
+                }
             )
         default:
             EmptyStateView(
                 symbol: "number",
                 title: String(localized: "Nothing selected"),
-                message: String(localized: "Pick an item from the list, or press ⌘K to jump anywhere.")
+                message: String(localized: "Pick an item from the list, or press ⌘K to jump anywhere."),
+                actionTitle: String(localized: "New…"),
+                action: {
+                    model.isNewItemChooserPresented = true
+                }
             )
         }
     }
