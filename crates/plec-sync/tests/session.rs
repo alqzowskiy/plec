@@ -1032,12 +1032,14 @@ fn a_failed_gap_read_reconnects_from_the_saved_cursor_and_keeps_pending_changes(
     settled(&server, &bob);
 }
 
+#[cfg(unix)]
 fn set_writable(folder: &Path, writable: bool) {
     use std::os::unix::fs::PermissionsExt;
     let mode = if writable { 0o755 } else { 0o555 };
     fs::set_permissions(folder, fs::Permissions::from_mode(mode)).expect("permissions");
 }
 
+#[cfg(unix)]
 #[test]
 fn the_cursor_waits_while_documents_cannot_be_saved() {
     let _slot = Slot::take();

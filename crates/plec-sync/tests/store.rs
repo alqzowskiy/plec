@@ -1,5 +1,4 @@
 use std::fs::{self, OpenOptions};
-use std::os::unix::fs::MetadataExt;
 
 use plec_core::{Language, Workspace};
 use plec_sync::store::{Link, SyncStore, existing_link};
@@ -209,7 +208,11 @@ fn acknowledgements_are_appended_instead_of_rewriting_the_log() {
     for request_id in 1..=50u64 {
         store.acknowledge(request_id).expect("acknowledge");
         let now = fs::metadata(&log).expect("log");
-        assert_eq!(now.ino(), before.ino(), "the log was rewritten");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            assert_eq!(now.ino(), before.ino(), "the log was rewritten");
+        }
         assert!(now.len() > length);
         length = now.len();
     }

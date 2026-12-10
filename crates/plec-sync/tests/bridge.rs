@@ -669,12 +669,14 @@ fn a_crash_after_saving_but_before_writing_the_file_is_finished_on_restart() {
     );
 }
 
+#[cfg(unix)]
 fn set_writable(folder: &Path, writable: bool) {
     use std::os::unix::fs::PermissionsExt;
     let mode = if writable { 0o755 } else { 0o555 };
     fs::set_permissions(folder, fs::Permissions::from_mode(mode)).expect("permissions");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_failed_file_write_keeps_the_old_base_and_is_retried() {
     let (mut first, mut second) = joined_pair();
@@ -704,6 +706,7 @@ fn a_failed_file_write_keeps_the_old_base_and_is_retried() {
     assert!(second.read(&path).contains("Remote edit two."));
 }
 
+#[cfg(unix)]
 #[test]
 fn documents_that_fail_to_save_stay_unsaved_and_their_files_wait() {
     let (mut first, mut second) = joined_pair();
