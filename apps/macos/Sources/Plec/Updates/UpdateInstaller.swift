@@ -108,14 +108,38 @@ nonisolated enum UpdateInstaller {
         return AppRelocation.settle(installed)
     }
 
-    @MainActor
-    static func relaunch(appAt app: URL) {
+    private static func openWhenThisProcessExits(_ app: URL) {
         let script =
             "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\""
         let launcher = Process()
         launcher.executableURL = URL(fileURLWithPath: "/bin/sh")
         launcher.arguments = ["-c", script, app.path(percentEncoded: false)]
         try? launcher.run()
+    }
+
+    @MainActor
+    static func relaunch(appAt app: URL) {
+        openWhenThisProcessExits(app)
         NSApplication.shared.terminate(nil)
+    }
+
+    @MainActor
+    static func relaunchAfterUpdate(appAt app: URL) {
+        openWhenThisProcessExits(app)
+        quitForUpdate()
+    }
+
+    @MainActor
+    static func quitForUpdate(_ application: NSApplication = .shared) {
+        for window in application.windows {
+            if let sheet = window.attachedSheet {
+                window.endSheet(sheet)
+            }
+        }
+        RunLoop.main.perform(inModes: [.common]) {
+            MainActor.assumeIsolated {
+                application.terminate(nil)
+            }
+        }
     }
 }

@@ -31,9 +31,14 @@ final class UpdateModel {
     }
 
     private let defaults: UserDefaults
+    private let relaunch: @MainActor (URL) -> Void
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        relaunch: @escaping @MainActor (URL) -> Void = UpdateInstaller.relaunchAfterUpdate(appAt:)
+    ) {
         self.defaults = defaults
+        self.relaunch = relaunch
         defaults.register(defaults: [UpdatePreferences.checksAutomaticallyKey: true])
         checksAutomatically = defaults.bool(forKey: UpdatePreferences.checksAutomaticallyKey)
     }
@@ -118,10 +123,15 @@ final class UpdateModel {
                     workFolder: folder
                 )
             }.value
-            UpdateInstaller.relaunch(appAt: installed)
+            finishInstalling(at: installed)
         } catch {
             phase = .failed(describe(error))
         }
+    }
+
+    func finishInstalling(at installed: URL) {
+        isSheetPresented = false
+        relaunch(installed)
     }
 
     func openReleasePage() {
