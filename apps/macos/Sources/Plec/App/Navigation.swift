@@ -20,6 +20,61 @@ struct NavigationLocation: Hashable {
     }
 
     static let home = NavigationLocation(selection: .home)
+
+    init?(storedValue: [String: String]) {
+        let selection: SidebarSelection
+        switch storedValue["view"] {
+        case "home":
+            selection = .home
+        case "objects":
+            guard let type = storedValue["type"].flatMap(ObjectType.init(storageName:)) else {
+                return nil
+            }
+            selection = .objects(type)
+        case "tag":
+            guard let tag = storedValue["tag"] else {
+                return nil
+            }
+            selection = .tag(tag)
+        case "board":
+            guard let path = storedValue["board"] else {
+                return nil
+            }
+            selection = .board(path)
+        case "activity":
+            selection = .activity
+        case "trash":
+            selection = .trash
+        default:
+            return nil
+        }
+        self.init(selection: selection, objectID: storedValue["object"])
+    }
+
+    var storedValue: [String: String] {
+        var value: [String: String] = [:]
+        switch selection {
+        case .home:
+            value["view"] = "home"
+        case .objects(let type):
+            value["view"] = "objects"
+            value["type"] = type.storageName
+        case .tag(let tag):
+            value["view"] = "tag"
+            value["tag"] = tag
+        case .board(let path):
+            value["view"] = "board"
+            value["board"] = path
+        case .activity:
+            value["view"] = "activity"
+        case .trash:
+            value["view"] = "trash"
+        }
+        if let objectID {
+            value["object"] = objectID
+        }
+        return value
+    }
 }
 
 struct NavigationHistory: Equatable {

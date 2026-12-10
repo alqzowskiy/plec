@@ -59,6 +59,17 @@ final class NavigationMemory {
         set(items.map(\.storedValue), forKey: Self.recentKey(path))
     }
 
+    func lastLocation(inSpace path: String) -> NavigationLocation? {
+        guard let stored = value(forKey: Self.locationKey(path)) as? [String: String] else {
+            return nil
+        }
+        return NavigationLocation(storedValue: stored)
+    }
+
+    func remember(_ location: NavigationLocation, inSpace path: String) {
+        set(location.storedValue, forKey: Self.locationKey(path))
+    }
+
     private func value(forKey key: String) -> Any? {
         guard let defaults else {
             return volatile[key]
@@ -76,5 +87,9 @@ final class NavigationMemory {
 
     private static func recentKey(_ path: String) -> String {
         "navigation.recent.\(path)"
+    }
+
+    private static func locationKey(_ path: String) -> String {
+        "navigation.last.\(path)"
     }
 }

@@ -267,7 +267,7 @@ final class AppModel {
             spaceLink = syncLink(spacePath: vaultPath)
             refreshSpaces()
             await refreshSidebar()
-            startHistory(at: .home)
+            await restoreLastLocation()
             phase = .ready
             await sync.open(workspace: workspace, path: vaultPath)
             if account.isSignedIn {

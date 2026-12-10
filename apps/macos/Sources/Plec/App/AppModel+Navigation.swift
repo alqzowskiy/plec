@@ -68,6 +68,36 @@ extension AppModel {
         }
     }
 
+    func restoreLastLocation() async {
+        var start = NavigationLocation.home
+        if let saved = navigationMemory.lastLocation(inSpace: vaultPath), await isAvailable(saved) {
+            start = saved
+        }
+        startHistory(at: start)
+    }
+
+    private func isAvailable(_ location: NavigationLocation) async -> Bool {
+        switch location.selection {
+        case .board(let path):
+            guard boards.contains(where: { $0.path == path }) else {
+                return false
+            }
+        case .tag(let tag):
+            guard tags.contains(where: { $0.tag == tag }) else {
+                return false
+            }
+        case .home, .objects, .activity, .trash:
+            break
+        }
+        guard let objectID = location.objectID else {
+            return true
+        }
+        guard let client else {
+            return false
+        }
+        return (try? await client.perform { try $0.getObject(id: objectID) }) != nil
+    }
+
     func startHistory(at start: NavigationLocation) {
         hasPendingLocation = false
         recentItems = navigationMemory.recentItems(inSpace: vaultPath)
@@ -133,6 +163,7 @@ extension AppModel {
     }
 
     private func didVisit(_ location: NavigationLocation) {
+        navigationMemory.remember(location, inSpace: vaultPath)
         guard let item = RecentItem(location) else {
             return
         }

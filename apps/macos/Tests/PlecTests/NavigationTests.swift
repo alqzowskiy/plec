@@ -353,6 +353,88 @@ struct NavigationTests {
         #expect(model.recentItems == expected)
     }
 
+    @Test
+    func locationsSurviveBeingStored() {
+        let locations = [
+            NavigationLocation.home,
+            papers,
+            paper,
+            board,
+            NavigationLocation(selection: .tag("ml"), objectID: "paper"),
+            NavigationLocation(selection: .activity),
+            NavigationLocation(selection: .trash),
+        ]
+        for location in locations {
+            #expect(NavigationLocation(storedValue: location.storedValue) == location)
+        }
+        #expect(NavigationLocation(storedValue: ["view": "objects", "type": "poem"]) == nil)
+        #expect(NavigationLocation(storedValue: [:]) == nil)
+    }
+
+    @Test
+    func eachSpaceReopensWhereYouLeftIt() async throws {
+        let vault = try await SampleVault.make()
+        let other = FileManager.default.temporaryDirectory
+            .appending(path: "plec-other-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let memory = NavigationMemory(defaults: nil)
+        let model = AppModel(navigationMemory: memory)
+        let reopened = AppModel(navigationMemory: memory)
+        defer {
+            close(model)
+            close(reopened)
+            vault.remove()
+            try? FileManager.default.removeItem(at: other)
+        }
+        let root = vault.root.path(percentEncoded: false)
+        await model.openVault(at: root)
+        #expect(model.selection == .home)
+        await model.open(objectID: vault.conceptID)
+        model.commitPendingLocation()
+        await model.openVault(at: other.path(percentEncoded: false))
+        #expect(model.selection == .home)
+        model.select(type: .idea)
+        model.commitPendingLocation()
+
+        await model.openVault(at: root)
+        #expect(model.selection == .objects(.concept))
+        #expect(model.selectedObjectID == vault.conceptID)
+        #expect(!model.canGoBack)
+        await model.openVault(at: other.path(percentEncoded: false))
+        #expect(model.selection == .objects(.idea))
+        #expect(model.selectedObjectID == nil)
+
+        await reopened.openVault(at: root)
+        #expect(reopened.selection == .objects(.concept))
+        #expect(reopened.selectedObjectID == vault.conceptID)
+    }
+
+    @Test
+    func aSpaceWhoseLastObjectIsGoneReopensAtHome() async throws {
+        let vault = try await SampleVault.make()
+        let other = FileManager.default.temporaryDirectory
+            .appending(path: "plec-other-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let model = AppModel(navigationMemory: NavigationMemory(defaults: nil))
+        defer {
+            close(model)
+            vault.remove()
+            try? FileManager.default.removeItem(at: other)
+        }
+        let root = vault.root.path(percentEncoded: false)
+        await model.openVault(at: root)
+        await model.open(objectID: vault.ideaID)
+        model.commitPendingLocation()
+        await model.openVault(at: other.path(percentEncoded: false))
+        let client = try #require(vault.model.client)
+        let ideaID = vault.ideaID
+        _ = try await client.perform { try $0.trashObject(id: ideaID) }
+
+        await model.openVault(at: root)
+        #expect(model.selection == .home)
+        #expect(model.selectedObjectID == nil)
+    }
+
     private func close(_ model: AppModel) {
         model.sync.stopNow()
         model.client?.workspace.stopWatching()
