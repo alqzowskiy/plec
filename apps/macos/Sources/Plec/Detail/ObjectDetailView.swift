@@ -65,7 +65,6 @@ struct ObjectDetailView: View {
     @AppStorage("detail.paperLinksVisible") private var paperLinksAreVisible = false
     @AppStorage("detail.pdfVisible") private var pdfIsVisible = true
     @AppStorage("detail.pdfFraction") private var pdfFraction = PaperSplitLayout.defaultFraction
-    @AppStorage("detail.propertiesExpanded") private var propertiesAreExpanded = true
 
     init(objectID: String, client: VaultClient) {
         self.objectID = objectID
@@ -247,33 +246,8 @@ struct ObjectDetailView: View {
                     bodyFocusRequest += 1
                 }
                     .padding(.bottom, 16)
-                VStack(alignment: .leading, spacing: 10) {
-                    Button {
-                        withAnimation(Motion.quick) {
-                            propertiesAreExpanded.toggle()
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
-                                .rotationEffect(.degrees(propertiesAreExpanded ? 90 : 0))
-                            Text("Properties")
-                                .font(.system(size: 11, weight: .semibold))
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(Palette.textTertiary)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(propertiesAreExpanded ? Text("Hide Properties") : Text("Show Properties"))
-                    if propertiesAreExpanded {
-                        PropertyListView(editor: editor)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .panelSurface()
-                .padding(.bottom, 22)
+                PropertyListView(editor: editor)
+                    .padding(.bottom, 24)
                 MarkdownEditor(
                     text: $editor.bodyText,
                     linkSuggestions: { [model] query in

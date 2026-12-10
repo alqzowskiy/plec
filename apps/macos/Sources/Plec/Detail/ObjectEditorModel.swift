@@ -514,6 +514,23 @@ final class ObjectEditorModel {
         return []
     }
 
+    func fileUnderNewDirection(named name: String) async {
+        let title = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !title.isEmpty, !list("directions").contains(where: { TokenSuggestions.same($0, title) }) else {
+            return
+        }
+        let draft = ObjectDraft(objectType: .direction, title: title, fields: [], tags: [], body: "")
+        do {
+            let created = try await client.perform { try $0.createObject(draft: draft) }
+            let current = list("directions")
+            if !current.contains(where: { TokenSuggestions.same($0, created.title) }) {
+                setList("directions", to: current + [created.title])
+            }
+        } catch {
+            actionFailure = describe(error)
+        }
+    }
+
     func addRelation(to targetID: String, type: RelationType) async {
         await flush()
         let objectID = objectID

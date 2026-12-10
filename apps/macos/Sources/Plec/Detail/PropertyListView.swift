@@ -11,18 +11,18 @@ struct PropertyListView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
             ForEach(visibleSpecs, id: \.name) { spec in
-                PropertyRow(title: DisplayText.fieldName(spec.name), symbol: DisplayText.fieldSymbol(spec.name)) {
+                PropertyRow(title: DisplayText.fieldName(spec.name)) {
                     value(for: spec)
                 }
             }
             if editor.specs.contains(where: { $0.name == "pdf" }) {
-                PropertyRow(title: DisplayText.fieldName("pdf"), symbol: DisplayText.fieldSymbol("pdf")) {
+                PropertyRow(title: DisplayText.fieldName("pdf")) {
                     PDFControls(editor: editor)
                 }
             }
-            PropertyRow(title: String(localized: "Tags"), symbol: DisplayText.fieldSymbol("tags")) {
+            PropertyRow(title: String(localized: "Tags")) {
                 TokenField(
                     values: editor.tags,
                     placeholder: String(localized: "Add tag"),
@@ -68,50 +68,57 @@ struct PropertyListView: View {
                 isOptional: spec.defaultChoice == nil,
                 onSelect: { editor.setChoice(spec.name, to: $0) }
             )
+        case .list where spec.name == "directions":
+            TokenField(
+                values: editor.list(spec.name),
+                placeholder: String(localized: "Add direction"),
+                prefix: "",
+                suggestions: directionTitles,
+                createLabel: { String(localized: "Create direction “\($0)”") },
+                onChange: { editor.setList(spec.name, to: $0) },
+                onCreate: { title in
+                    Task {
+                        await editor.fileUnderNewDirection(named: title)
+                    }
+                }
+            )
         case .list:
             TokenField(
                 values: editor.list(spec.name),
                 placeholder: String(localized: "Add"),
                 prefix: "",
-                suggestions: spec.name == "directions" ? directionTitles : [],
+                suggestions: [],
                 onChange: { editor.setList(spec.name, to: $0) }
             )
         case .integer:
-            TextField(
-                "",
+            ValueField(
+                label: DisplayText.fieldName(spec.name),
                 text: Binding(
                     get: { editor.integerText(spec.name) },
                     set: { editor.setInteger(spec.name, to: $0) }
-                ),
-                prompt: Text("Empty").foregroundStyle(.tertiary)
+                )
             )
-            .textFieldStyle(.plain)
             .monospacedDigit()
             .frame(maxWidth: 90, alignment: .leading)
         case .longText:
-            TextField(
-                "",
+            ValueField(
+                label: DisplayText.fieldName(spec.name),
                 text: Binding(
                     get: { editor.text(spec.name) },
                     set: { editor.setText(spec.name, to: $0) }
                 ),
-                prompt: Text("Empty").foregroundStyle(.tertiary),
                 axis: .vertical
             )
-            .textFieldStyle(.plain)
             .lineLimit(1...10)
-            .foregroundStyle(.secondary)
         case .text:
             HStack(spacing: 6) {
-                TextField(
-                    "",
+                ValueField(
+                    label: DisplayText.fieldName(spec.name),
                     text: Binding(
                         get: { editor.text(spec.name) },
                         set: { editor.setText(spec.name, to: $0) }
-                    ),
-                    prompt: Text("Empty").foregroundStyle(.tertiary)
+                    )
                 )
-                .textFieldStyle(.plain)
                 if spec.name == "url", let url = URL(string: editor.text("url")), url.scheme != nil {
                     Link(destination: url) {
                         Image(systemName: "arrow.up.right.square")
@@ -124,26 +131,44 @@ struct PropertyListView: View {
     }
 }
 
+struct ValueField: View {
+    let label: String
+    @Binding var text: String
+    var axis: Axis = .horizontal
+
+    var body: some View {
+        TextField(label, text: $text, prompt: Text(verbatim: ""), axis: axis)
+            .textFieldStyle(.plain)
+            .labelsHidden()
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text("Empty")
+                        .foregroundStyle(Palette.textTertiary.opacity(0.6))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
 struct PropertyRow<Content: View>: View {
+    static var labelWidth: CGFloat {
+        112
+    }
+
     let title: String
-    let symbol: String
     @ViewBuilder let content: Content
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Palette.textTertiary)
-                    .frame(width: 16)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(width: 124, alignment: .leading)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(title)
+                .font(.callout)
+                .foregroundStyle(Palette.textTertiary)
+                .lineLimit(1)
+                .frame(width: Self.labelWidth, alignment: .leading)
             content
                 .font(.callout)
+                .foregroundStyle(Palette.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -191,78 +216,221 @@ struct TokenField: View {
     let placeholder: String
     let prefix: String
     let suggestions: [String]
+    var createLabel: ((String) -> String)?
     let onChange: ([String]) -> Void
+    var onCreate: ((String) -> Void)?
     @State private var draft = ""
+    @State private var highlighted: Int?
+    @State private var listIsHovered = false
+    @FocusState private var isFocused: Bool
 
-    private var remainingSuggestions: [String] {
-        suggestions.filter { suggestion in
-            !values.contains { $0.caseInsensitiveCompare(suggestion) == .orderedSame }
+    private var entries: [TokenSuggestion] {
+        TokenSuggestions.entries(
+            typed: draft,
+            candidates: suggestions,
+            chosen: values,
+            createsMissing: onCreate != nil
+        )
+    }
+
+    private var shownEntries: [TokenSuggestion] {
+        guard isFocused || listIsHovered else {
+            return []
         }
+        let found = entries
+        if found.count == 1, case .add = found[0] {
+            return []
+        }
+        return found
     }
 
     var body: some View {
-        FlowLayout(spacing: 6) {
-            ForEach(values, id: \.self) { value in
-                HStack(spacing: 4) {
-                    Text(prefix + value)
-                        .lineLimit(1)
-                    Button {
-                        withAnimation(Motion.quick) {
-                            onChange(values.filter { $0 != value })
-                        }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 8, weight: .bold))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.tertiary)
-                    .accessibilityLabel("Remove \(value)")
+        VStack(alignment: .leading, spacing: 5) {
+            FlowLayout(spacing: 6) {
+                ForEach(values, id: \.self) { value in
+                    token(value)
                 }
-                .font(.callout)
-                .padding(.leading, 9)
-                .padding(.trailing, 7)
-                .padding(.vertical, 3)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                input
             }
-            TextField("", text: $draft, prompt: Text(placeholder).foregroundStyle(.tertiary))
-                .textFieldStyle(.plain)
-                .frame(width: 110)
-                .onSubmit(commitDraft)
-                .onChange(of: draft) { _, typed in
-                    if typed.hasSuffix(",") {
-                        commitDraft()
-                    }
-                }
-            if !remainingSuggestions.isEmpty {
-                Menu {
-                    ForEach(remainingSuggestions, id: \.self) { suggestion in
-                        Button(suggestion) {
-                            onChange(values + [suggestion])
-                        }
-                    }
-                } label: {
-                    Image(systemName: "chevron.down.circle")
-                        .foregroundStyle(.tertiary)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .accessibilityLabel("Choose from existing")
+            let shown = shownEntries
+            if !shown.isEmpty {
+                suggestionList(shown)
             }
         }
     }
 
-    private func commitDraft() {
-        let cleaned = draft
-            .trimmingCharacters(in: CharacterSet(charactersIn: ",#").union(.whitespaces))
+    private func token(_ value: String) -> some View {
+        HStack(spacing: 4) {
+            Text(prefix + value)
+                .lineLimit(1)
+            Button {
+                withAnimation(Motion.quick) {
+                    onChange(values.filter { $0 != value })
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tertiary)
+            .accessibilityLabel("Remove \(value)")
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 6)
+        .padding(.vertical, 2)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+    }
+
+    private var input: some View {
+        HStack(spacing: 5) {
+            if draft.isEmpty, !isFocused {
+                Image(systemName: "plus")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Palette.textTertiary.opacity(0.7))
+                    .accessibilityHidden(true)
+            }
+            TextField(placeholder, text: $draft, prompt: Text(verbatim: ""))
+                .textFieldStyle(.plain)
+                .labelsHidden()
+                .focused($isFocused)
+                .frame(width: 150)
+                .overlay(alignment: .leading) {
+                    if draft.isEmpty {
+                        Text(placeholder)
+                            .foregroundStyle(Palette.textTertiary.opacity(0.7))
+                            .lineLimit(1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .onSubmit {
+                    pick(currentEntry)
+                }
+                .onKeyPress(.downArrow) {
+                    move(by: 1)
+                }
+                .onKeyPress(.upArrow) {
+                    move(by: -1)
+                }
+                .onKeyPress(.escape) {
+                    guard !draft.isEmpty || highlighted != nil else {
+                        return .ignored
+                    }
+                    draft = ""
+                    highlighted = nil
+                    return .handled
+                }
+                .onKeyPress(.delete) {
+                    guard draft.isEmpty, let last = values.last else {
+                        return .ignored
+                    }
+                    withAnimation(Motion.quick) {
+                        onChange(values.filter { $0 != last })
+                    }
+                    return .handled
+                }
+                .onChange(of: draft) { _, typed in
+                    highlighted = typed.trimmingCharacters(in: .whitespaces).isEmpty ? nil : 0
+                    if typed.hasSuffix(",") {
+                        commitTyped()
+                    }
+                }
+        }
+    }
+
+    private var currentEntry: TokenSuggestion? {
+        let found = entries
+        guard let highlighted, found.indices.contains(highlighted) else {
+            return nil
+        }
+        return found[highlighted]
+    }
+
+    private func move(by delta: Int) -> KeyPress.Result {
+        let count = shownEntries.count
+        guard count > 0 else {
+            return .ignored
+        }
+        let start = highlighted ?? (delta > 0 ? -1 : count)
+        highlighted = (start + delta + count) % count
+        return .handled
+    }
+
+    private func commitTyped() {
+        let typed = draft.trimmingCharacters(in: CharacterSet(charactersIn: ",#").union(.whitespaces))
+        guard !typed.isEmpty else {
+            draft = ""
+            return
+        }
+        let resolved = TokenSuggestions.resolve(typed, candidates: suggestions)
+        let isKnown = suggestions.contains { TokenSuggestions.same($0, resolved) }
+        pick(onCreate != nil && !isKnown ? .create(resolved) : .existing(resolved))
+    }
+
+    private func pick(_ entry: TokenSuggestion?) {
+        guard let entry else {
+            return
+        }
         draft = ""
-        guard !cleaned.isEmpty,
-            !values.contains(where: { $0.caseInsensitiveCompare(cleaned) == .orderedSame })
-        else {
+        highlighted = nil
+        let value = entry.value.trimmingCharacters(in: CharacterSet(charactersIn: "#").union(.whitespaces))
+        guard !value.isEmpty, !values.contains(where: { TokenSuggestions.same($0, value) }) else {
             return
         }
         withAnimation(Motion.quick) {
-            onChange(values + [cleaned])
+            if case .create = entry, let onCreate {
+                onCreate(value)
+            } else {
+                onChange(values + [value])
+            }
+        }
+    }
+
+    private func suggestionList(_ shown: [TokenSuggestion]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(shown.enumerated()), id: \.element) { index, entry in
+                Button {
+                    pick(entry)
+                } label: {
+                    HStack(spacing: 7) {
+                        if case .create = entry {
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Palette.textSecondary)
+                        }
+                        Text(label(for: entry))
+                            .lineLimit(1)
+                            .foregroundStyle(Palette.textPrimary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: 24)
+                    .background(
+                        index == highlighted ? Color.accentColor.opacity(0.18) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: Metrics.cornerSmall, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .frame(maxWidth: 300, alignment: .leading)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Metrics.cornerMedium, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Metrics.cornerMedium, style: .continuous)
+                .strokeBorder(Palette.line, lineWidth: 1)
+        )
+        .onHover { hovering in
+            listIsHovered = hovering
+        }
+    }
+
+    private func label(for entry: TokenSuggestion) -> String {
+        switch entry {
+        case .existing(let value): prefix + value
+        case .create(let value): createLabel?(value) ?? value
+        case .add(let value): String(localized: "Add “\(prefix + value)”")
         }
     }
 }

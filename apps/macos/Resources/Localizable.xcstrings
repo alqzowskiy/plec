@@ -191,12 +191,32 @@
         }
       }
     },
+    "Add direction": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить направление"
+          }
+        }
+      }
+    },
     "Add tag": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Добавить тег"
+          }
+        }
+      }
+    },
+    "Add “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить «%@»"
           }
         }
       }
@@ -747,6 +767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Создать команду"
+          }
+        }
+      }
+    },
+    "Create direction “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать направление «%@»"
           }
         }
       }

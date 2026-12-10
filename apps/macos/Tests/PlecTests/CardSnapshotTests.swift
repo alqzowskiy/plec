@@ -1,0 +1,53 @@
+import AppKit
+import Foundation
+import PlecCore
+import SwiftUI
+import Testing
+
+@testable import Plec
+
+@Suite(.serialized)
+struct CardSnapshotTests {
+    private static let defaults = UserDefaults(suiteName: "plec-card-snapshot-tests") ?? .standard
+
+    private func snapshot(_ name: String, size: CGSize, content: some View) async {
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let window = SnapshotWindow(size: size, appearance: appearance, content: content)
+            await window.settle()
+            #expect(window.isConcealedAwayFromTheMainScreen)
+            window.write(named: "cards-\(name)-\(suffix)")
+            window.close()
+        }
+    }
+
+    @Test
+    func cardsRenderWithTheirPropertiesAndGuidance() async throws {
+        let vault = try await SampleVault.make()
+        defer {
+            vault.remove()
+        }
+        let client = try #require(vault.model.client)
+        await snapshot(
+            "concept",
+            size: CGSize(width: 820, height: 720),
+            content: ObjectDetailView(objectID: vault.conceptID, client: client).environment(vault.model)
+        )
+        await snapshot(
+            "idea",
+            size: CGSize(width: 820, height: 720),
+            content: ObjectDetailView(objectID: vault.ideaID, client: client).environment(vault.model)
+        )
+
+        await vault.model.refreshSidebar()
+        let ideasBefore = vault.model.counts.ideas
+        await vault.model.createObject(of: .idea)
+        let newID = try #require(vault.model.selectedObjectID)
+        await snapshot(
+            "new-idea",
+            size: CGSize(width: 820, height: 560),
+            content: ObjectDetailView(objectID: newID, client: client).environment(vault.model)
+        )
+        await vault.model.refreshSidebar()
+        #expect(vault.model.counts.ideas == ideasBefore)
+    }
+}

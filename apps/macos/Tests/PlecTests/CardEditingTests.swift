@@ -270,4 +270,62 @@ struct CardEditingTests {
             #expect(!translated.contains("\u{2014}"))
         }
     }
+
+    @Test
+    func typingADirectionSuggestsMatchesAndOffersToCreateIt() {
+        let directions = ["Mode Collapse", "Active Learning", "Information Theory", "Model Editing"]
+
+        #expect(
+            TokenSuggestions.entries(typed: "mo", candidates: directions, chosen: [], createsMissing: true)
+                == [.existing("Mode Collapse"), .existing("Model Editing"), .create("mo")]
+        )
+        #expect(
+            TokenSuggestions.entries(typed: "learn", candidates: directions, chosen: [], createsMissing: true)
+                == [.existing("Active Learning"), .create("learn")]
+        )
+        #expect(
+            TokenSuggestions.entries(typed: " mode collapse ", candidates: directions, chosen: [], createsMissing: true)
+                == [.existing("Mode Collapse")]
+        )
+        #expect(
+            TokenSuggestions.entries(typed: "", candidates: directions, chosen: ["Active Learning"], createsMissing: true)
+                == [.existing("Mode Collapse"), .existing("Information Theory"), .existing("Model Editing")]
+        )
+        #expect(
+            TokenSuggestions.entries(typed: "Mode Collapse", candidates: directions, chosen: ["mode collapse"], createsMissing: true)
+                .isEmpty
+        )
+    }
+
+    @Test
+    func typingATagSuggestsMatchesAndOffersTheTypedTag() {
+        #expect(
+            TokenSuggestions.entries(typed: "div", candidates: ["diversity", "metrics"], chosen: [], createsMissing: false)
+                == [.existing("diversity"), .add("div")]
+        )
+        #expect(TokenSuggestions.resolve("DIVERSITY", candidates: ["diversity"]) == "diversity")
+        #expect(TokenSuggestions.resolve("novel", candidates: ["diversity"]) == "novel")
+    }
+
+    @Test
+    func creatingADirectionFromACardFilesTheCardUnderIt() async throws {
+        let space = try await TestSpace.make()
+        defer {
+            space.remove()
+        }
+        let concept = try await space.create(.concept, title: "Output diversity")
+        let editor = await space.editor(for: concept.id)
+
+        await editor.fileUnderNewDirection(named: "  Mode   collapse ")
+        await editor.fileUnderNewDirection(named: "Mode collapse")
+        await editor.flush()
+
+        #expect(editor.list("directions") == ["Mode collapse"])
+        #expect(try await space.object(concept.id).fields.list("directions") == ["Mode collapse"])
+        let objects = try await space.objects()
+        let direction = try #require(objects.first { $0.objectType == .direction })
+        #expect(direction.title == "Mode collapse")
+        let members = try await space.object(direction.id).backlinks
+        #expect(members.contains { $0.id == concept.id && $0.kind == "direction" })
+    }
 }
