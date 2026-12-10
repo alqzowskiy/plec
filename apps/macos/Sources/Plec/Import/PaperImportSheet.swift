@@ -30,10 +30,12 @@ nonisolated struct BibtexOutcome: Equatable, Sendable {
     let existing: Int
     let failures: [String]
     let firstCreatedID: String?
+    let paperIDs: [String]
 
     init(_ result: BibtexImport) {
         created = result.created.count
         existing = result.existing.count
+        paperIDs = (result.created + result.existing).map(\.id)
         failures = result.failed.map { failure in
             failure.key.isEmpty ? failure.message : "\(failure.key): \(failure.message)"
         }
@@ -159,6 +161,7 @@ struct PaperImportSheet: View {
                 let outcome = try await client.perform { try $0.importReference(reference: reference) }
                 model.selection = .objects(.paper)
                 model.selectedObjectID = outcome.object.id
+                model.fetchPDFs(of: [outcome.object.id])
                 dismiss()
             } catch {
                 failure = describe(error)
@@ -179,6 +182,7 @@ struct PaperImportSheet: View {
                 let result = try await client.perform { try $0.importBibtex(text: text) }
                 let outcome = BibtexOutcome(result)
                 bibtexOutcome = outcome
+                model.fetchPDFs(of: outcome.paperIDs)
                 reference = ""
                 model.selection = .objects(.paper)
                 if let created = outcome.firstCreatedID {

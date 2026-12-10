@@ -207,6 +207,9 @@ final class CaptureController {
         model.onOpenApp = { [weak self] in
             self?.openMainWindow()
         }
+        model.onPaperImported = { [weak app] id in
+            app?.fetchPDFs(of: [id])
+        }
         let created = CapturePanelController(model: model, refreshSpaces: { [weak app] in
             app?.refreshSpaces()
         })

@@ -334,6 +334,35 @@ struct CapturePanelModelTests {
     }
 
     @Test
+    func aPaperCapturedIntoTheOpenSpaceAsksForItsPDF() async throws {
+        let space = try CaptureTestSpace.make()
+        defer {
+            space.remove()
+        }
+        let open = CaptureSampleSpaces.context(client: VaultClient(workspace: space.workspace))
+        var requested: [String] = []
+        func panel(in context: CaptureContext, returning type: ObjectType) -> CapturePanelModel {
+            let panel = CapturePanelModel(context: { context }) { _, _ in
+                CaptureResult(id: "captured-\(type)", objectType: type, title: "t", isNew: true)
+            }
+            panel.onPaperImported = { requested.append($0) }
+            return panel
+        }
+
+        let paper = panel(in: open, returning: .paper)
+        paper.edit("https://arxiv.org/abs/1706.03762")
+        await paper.save()
+        let idea = panel(in: open, returning: .idea)
+        idea.edit("A thought")
+        await idea.save()
+        let elsewhere = panel(in: CaptureSampleSpaces.context(), returning: .paper)
+        elsewhere.edit("https://arxiv.org/abs/1706.03762")
+        await elsewhere.save()
+
+        #expect(requested == ["captured-paper"])
+    }
+
+    @Test
     func theMenuEntriesCheckTheCurrentSpaceAndKeepItEnabled() {
         let entries = CaptureSpaceEntry.entries(
             spaces: [CaptureSampleSpaces.thesis, CaptureSampleSpaces.missing],

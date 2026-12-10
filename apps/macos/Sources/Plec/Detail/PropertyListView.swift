@@ -269,6 +269,11 @@ struct TokenField: View {
 
 struct PDFControls: View {
     let editor: ObjectEditorModel
+    @Environment(AppModel.self) private var model
+
+    private var isDownloading: Bool {
+        model.pdfDownloads.state(for: editor.objectID)?.isActive == true
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -283,16 +288,14 @@ struct PDFControls: View {
             } else if editor.text("arxiv_id").isEmpty {
                 Text("No file")
                     .foregroundStyle(.tertiary)
-            } else if editor.isDownloadingPDF {
+            } else if isDownloading {
                 ProgressView()
                     .controlSize(.small)
                 Text("Downloading…")
                     .foregroundStyle(.secondary)
             } else {
                 Button("Download PDF") {
-                    Task {
-                        await editor.downloadPDF()
-                    }
+                    model.fetchPDFs(of: [editor.objectID])
                 }
             }
         }

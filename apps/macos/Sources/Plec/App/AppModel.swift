@@ -57,13 +57,20 @@ final class AppModel {
     let account: AccountModel
     let teamSpaces: TeamSpacesModel
     let sync: SyncSessionModel
+    let pdfDownloads: PDFDownloadQueue
 
     private var changeTask: Task<Void, Never>?
 
-    init(account: AccountModel = .live(), teamSpaces: TeamSpacesModel? = nil, sync: SyncSessionModel? = nil) {
+    init(
+        account: AccountModel = .live(),
+        teamSpaces: TeamSpacesModel? = nil,
+        sync: SyncSessionModel? = nil,
+        pdfDownloads: PDFDownloadQueue = PDFDownloadQueue()
+    ) {
         let teamSpaces = teamSpaces ?? .live(account: account)
         self.account = account
         self.teamSpaces = teamSpaces
+        self.pdfDownloads = pdfDownloads
         self.sync = sync ?? SyncSessionModel(account: account, teamSpaces: teamSpaces)
         account.signInChanged = { [weak self] signedIn in
             Task {
@@ -98,6 +105,7 @@ final class AppModel {
             previous.unsubscribeAll()
         }
         client = nil
+        pdfDownloads.use(nil)
         vaultPath = ""
         spaceLink = nil
         selectedObjectID = nil
@@ -184,6 +192,7 @@ final class AppModel {
             previous.unsubscribeAll()
         }
         client = nil
+        pdfDownloads.use(nil)
         do {
             let workspace = try await Task.detached(priority: .userInitiated) {
                 try Workspace.open(
@@ -194,7 +203,9 @@ final class AppModel {
             }.value
             let changes = VaultChangeRelay.subscribe(to: workspace)
             try? workspace.startWatching()
-            client = VaultClient(workspace: workspace)
+            let opened = VaultClient(workspace: workspace)
+            client = opened
+            pdfDownloads.use(opened)
             vaultPath = workspace.rootPath()
             spaceLink = syncLink(spacePath: vaultPath)
             selectedObjectID = nil
@@ -438,6 +449,16 @@ final class AppModel {
             selectedObjectID = detail.id
         } catch {
             alertMessage = describe(error)
+        }
+    }
+
+    func fetchPDFs(of paperIDs: [String]) {
+        guard !paperIDs.isEmpty else {
+            return
+        }
+        let downloads = pdfDownloads
+        Task {
+            await downloads.enqueue(paperIDs)
         }
     }
 

@@ -67,6 +67,7 @@ final class CapturePanelModel {
 
     @ObservationIgnored private var contentSize = CGSize.zero
     @ObservationIgnored var onSaved: (() -> Void)?
+    @ObservationIgnored var onPaperImported: ((String) -> Void)?
     @ObservationIgnored var onCancel: (() -> Void)?
     @ObservationIgnored var onOpenApp: (() -> Void)?
     @ObservationIgnored var onSizeChange: ((CGSize) -> Void)?
@@ -175,7 +176,10 @@ final class CapturePanelModel {
         isSaving = true
         failure = nil
         do {
-            _ = try await saver(intent, destination)
+            let result = try await saver(intent, destination)
+            if result.objectType == .paper, destination.client != nil {
+                onPaperImported?(result.id)
+            }
             text = ""
             chosenPath = nil
             isSaving = false

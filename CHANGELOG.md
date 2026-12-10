@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Importing a paper from an arXiv link or identifier also downloads its PDF into the space, in the background, so the import itself is as quick as before. The same happens for the arXiv papers of a BibTeX library, two at a time, and for a paper link sent through quick capture. A paper whose PDF is already there is not downloaded again, and typing in the note while the PDF arrives no longer reports a change made elsewhere.
 - The `import_arxiv` tool of the MCP server takes `download_pdf` to fetch the paper's PDF along with it. It is off by default, so an agent importing many papers does not download every PDF. If the download fails, the paper is still imported and the answer says why.
 
 ## [0.4.0] - 2026-12-10

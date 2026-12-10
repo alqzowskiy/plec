@@ -26,7 +26,6 @@ final class ObjectEditorModel {
     private(set) var specs: [FieldSpec] = []
     private(set) var loadFailure: String?
     private(set) var hasConflict = false
-    private(set) var isDownloadingPDF = false
     var actionFailure: String?
 
     var title = ""
@@ -255,6 +254,11 @@ final class ObjectEditorModel {
                 scheduleSaveIfEdited(true)
             }
         } catch let failure as PlecFailure where failure.isRevisionConflict {
+            if let latest = try? await fetch(), absorbsAttachmentChange(latest) {
+                finishSaving()
+                await save(includingTitle: includingTitle)
+                return
+            }
             hasConflict = true
             finishSaving()
         } catch {
@@ -270,10 +274,36 @@ final class ObjectEditorModel {
         if latest.revision == current.revision {
             detail = latest
         } else if hasUnsavedEdits {
-            hasConflict = true
+            if !absorbsAttachmentChange(latest) {
+                hasConflict = true
+            }
         } else {
             adopt(latest)
         }
+    }
+
+    private static let attachmentFields: Set<String> = ["pdf"]
+
+    private func absorbsAttachmentChange(_ latest: ObjectDetail) -> Bool {
+        guard let base = detail, latest.id == base.id, latest.title == base.title, latest.tags == base.tags,
+            latest.relations == base.relations,
+            Self.withoutTrailingNewlines(latest.body) == Self.withoutTrailingNewlines(base.body)
+        else {
+            return false
+        }
+        let before = Dictionary(base.fields.map { ($0.name, $0.value) }) { first, _ in first }
+        let after = Dictionary(latest.fields.map { ($0.name, $0.value) }) { first, _ in first }
+        let changed = Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }
+        guard changed.isSubset(of: Self.attachmentFields) else {
+            return false
+        }
+        isAdoptingRemoteState = true
+        detail = latest
+        for name in changed {
+            fields[name] = after[name]
+        }
+        isAdoptingRemoteState = false
+        return true
     }
 
     func keepMyVersion() async {
@@ -362,17 +392,18 @@ final class ObjectEditorModel {
         }
     }
 
-    func downloadPDF() async {
-        await flush()
-        isDownloadingPDF = true
+    func attachPDF(from file: URL) async {
         let objectID = objectID
+        let name = file.lastPathComponent
         do {
-            let updated = try await client.perform { try $0.downloadPdf(id: objectID, observer: nil) }
-            adopt(updated)
+            let bytes = try await Task.detached(priority: .userInitiated) {
+                try Data(contentsOf: file, options: .mappedIfSafe)
+            }.value
+            _ = try await client.perform { try $0.attachPdf(id: objectID, suggestedName: name, bytes: bytes) }
+            await remoteMayHaveChanged()
         } catch {
             actionFailure = describe(error)
         }
-        isDownloadingPDF = false
     }
 
     func attachmentURL() -> URL? {
