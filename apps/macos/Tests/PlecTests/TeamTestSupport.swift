@@ -96,7 +96,6 @@ nonisolated final class FakeSyncAccount: SyncAccountProtocol, @unchecked Sendabl
     private var log: [String] = []
     private var teams: [TeamRecord] = [TeamFixtures.lab]
     private var refusesRefresh = false
-    private var refreshDelay: TimeInterval = 0
     private let gates = CallGates()
 
     var calls: [String] {
@@ -117,10 +116,6 @@ nonisolated final class FakeSyncAccount: SyncAccountProtocol, @unchecked Sendabl
 
     func expire(_ token: String) {
         lock.withLock { _ = validAccess.remove(token) }
-    }
-
-    func delayRefresh(by seconds: TimeInterval) {
-        lock.withLock { refreshDelay = seconds }
     }
 
     func hold(_ call: String) {
@@ -156,10 +151,6 @@ nonisolated final class FakeSyncAccount: SyncAccountProtocol, @unchecked Sendabl
     func refresh(refreshToken: String) throws -> TokensRecord {
         record("refresh:\(refreshToken)")
         gates.pass("refresh")
-        let delay = lock.withLock { refreshDelay }
-        if delay > 0 {
-            Thread.sleep(forTimeInterval: delay)
-        }
         return try lock.withLock {
             guard !refusesRefresh, refreshToken == "refresh-\(generation)" else {
                 throw SyncFailure.Unauthorized(message: "unauthorized")

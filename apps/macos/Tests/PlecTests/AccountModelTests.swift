@@ -239,7 +239,7 @@ struct AccountModelTests {
         let store = MemoryTokenStore(TeamFixtures.storedAda())
         let vault = TokenVault(service: service, store: store)
         _ = vault.restore()
-        let revocations = RevocationCount()
+        let revocations = CallCount()
         vault.onRevoked { revocations.add() }
         let refreshing = Task.detached { try vault.refresh() }
         await waitFor("the refresh to reach the server") { service.calls("refresh").count == 1 }
@@ -257,20 +257,24 @@ struct AccountModelTests {
     @Test
     func concurrentRefreshesSendOneRequest() async throws {
         let service = FakeSyncAccount()
-        service.delayRefresh(by: 0.4)
+        service.hold("refresh")
         let vault = TokenVault(service: service, store: MemoryTokenStore(TeamFixtures.storedAda()))
         _ = vault.restore()
-        let tokens = try await withThrowingTaskGroup(of: String.self) { group in
-            for _ in 0..<4 {
-                group.addTask {
-                    try await Task.detached { try vault.refresh() }.value
-                }
+        let started = CallCount()
+        let refreshes = (0..<4).map { _ in
+            Task.detached { () throws -> String in
+                started.add()
+                return try vault.refresh()
             }
-            var collected: [String] = []
-            for try await token in group {
-                collected.append(token)
-            }
-            return collected
+        }
+        await waitFor("all four refreshes to start") {
+            started.count == 4 && service.calls("refresh").count == 1
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+        service.release("refresh")
+        var tokens: [String] = []
+        for refresh in refreshes {
+            tokens.append(try await refresh.value)
         }
         #expect(service.calls("refresh") == ["refresh:refresh-1"])
         #expect(Set(tokens) == ["access-2"])
@@ -297,7 +301,7 @@ struct AccountModelTests {
     }
 }
 
-nonisolated final class RevocationCount: @unchecked Sendable {
+nonisolated final class CallCount: @unchecked Sendable {
     private let lock = NSLock()
     private var calls = 0
 
