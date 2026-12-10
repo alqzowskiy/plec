@@ -835,3 +835,96 @@ fn an_unshared_space_gets_no_session_and_stays_untouched() {
     );
     assert_eq!(server.pushes(), 0);
 }
+
+#[test]
+fn a_note_edited_while_plec_was_closed_keeps_the_edit_after_a_teammate_changed_it() {
+    let server = FakeServer::start();
+    let ada = Member::new(&server, "ada");
+    let bob = Member::new(&server, "bob");
+    let ada_space = ada.open(false);
+    let shared = ada.share(&ada_space, Arc::new(Steps::default()));
+    let joined = bob
+        .spaces
+        .join(
+            shared.id,
+            bob.folder.clone(),
+            bob.presence(),
+            bob.tokens.clone(),
+            Arc::new(Steps::default()),
+        )
+        .expect("join");
+    let bob_space = Workspace::open(joined.clone(), Language::English, false).expect("open");
+    let ada_session = ada.start(&ada_space, Arc::new(Observer::default()));
+    let bob_session = bob.start(&bob_space, Arc::new(Observer::default()));
+    eventually("both sessions to sync", || {
+        ada_session.status() == SyncState::Synced && bob_session.status() == SyncState::Synced
+    });
+    let idea = ada_space
+        .create_object(ObjectDraft {
+            object_type: ObjectType::Idea,
+            title: "Shared idea".to_owned(),
+            fields: Vec::new(),
+            tags: Vec::new(),
+            body: "Line one".to_owned(),
+        })
+        .expect("create");
+    eventually("the idea to reach Bob", || {
+        bob_space.get_object(idea.id.clone()).is_ok()
+    });
+    let path = Path::new(&joined).join(&bob_space.get_object(idea.id.clone()).expect("idea").path);
+    bob_session.stop();
+    bob_space.stop_watching();
+    drop(bob_session);
+    drop(bob_space);
+    thread::sleep(Duration::from_millis(300));
+
+    let text = fs::read_to_string(&path).expect("read");
+    fs::write(
+        &path,
+        text.replace(
+            "Line one",
+            "Line one\n\nBob wrote this while Plec was closed",
+        ),
+    )
+    .expect("write");
+
+    let current = ada_space.get_object(idea.id.clone()).expect("Ada's idea");
+    ada_space
+        .update_object(
+            idea.id.clone(),
+            plec_ffi::ObjectPatch {
+                title: None,
+                changed_fields: Vec::new(),
+                cleared_fields: Vec::new(),
+                tags: None,
+                body: Some(format!("Ada added a first line\n\n{}", current.body.trim())),
+            },
+            current.revision,
+        )
+        .expect("Ada edits");
+    thread::sleep(Duration::from_millis(1500));
+    eventually("Ada to sync", || ada_session.status() == SyncState::Synced);
+
+    let reopened = Workspace::open(joined.clone(), Language::English, false).expect("reopen");
+    let bob_again = bob.start(&reopened, Arc::new(Observer::default()));
+    eventually("Bob to sync again", || {
+        bob_again.status() == SyncState::Synced
+    });
+    thread::sleep(Duration::from_millis(1500));
+    let on_disk = fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        on_disk.contains("Bob wrote this while Plec was closed"),
+        "Bob's offline edit was lost"
+    );
+    assert!(
+        on_disk.contains("Ada added a first line"),
+        "Ada's edit did not arrive"
+    );
+    eventually("Bob's offline edit to reach Ada", || {
+        ada_space
+            .get_object(idea.id.clone())
+            .is_ok_and(|detail| detail.body.contains("Bob wrote this while Plec was closed"))
+    });
+    ada_session.stop();
+    bob_again.stop();
+}
