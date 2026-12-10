@@ -590,20 +590,27 @@ final class AppModel {
         }
     }
 
-    func openLink(target: String) async {
+    enum LinkOpening: Equatable {
+        case opened
+        case missing(String)
+        case failed
+    }
+
+    @discardableResult
+    func openLink(target: String) async -> LinkOpening {
         guard let client else {
-            return
+            return .failed
         }
         do {
             let resolved = try await client.perform { try $0.resolveLink(target: target) }
-            if let resolved {
-                reveal(objectID: resolved.id, of: resolved.objectType)
-            } else {
-                let title = target.split(separator: "/").last.map(String.init) ?? target
-                await createObject(of: .concept, title: title)
+            guard let resolved else {
+                return .missing(target.split(separator: "/").last.map(String.init) ?? target)
             }
+            reveal(objectID: resolved.id, of: resolved.objectType)
+            return .opened
         } catch {
             alertMessage = describe(error)
+            return .failed
         }
     }
 

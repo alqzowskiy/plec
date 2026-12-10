@@ -761,6 +761,16 @@
         }
       }
     },
+    "Create “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать «%@»?"
+          }
+        }
+      }
+    },
     "Created": {
       "localizations": {
         "ru": {
@@ -2257,6 +2267,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "В этом списке нет совпадений."
+          }
+        }
+      }
+    },
+    "Nothing in this space is called “%@” yet. Choose what it should be.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В пространстве пока нет ничего с названием «%@». Выберите, чем это будет."
           }
         }
       }

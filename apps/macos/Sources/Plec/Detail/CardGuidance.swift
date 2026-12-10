@@ -1,6 +1,8 @@
 import PlecCore
 
 extension ObjectType {
+    static let creationOrder: [ObjectType] = [.concept, .idea, .direction, .paper]
+
     var namePrompt: String {
         switch self {
         case .paper: String(localized: "Name this paper")

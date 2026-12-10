@@ -60,6 +60,7 @@ struct ObjectDetailView: View {
     @State private var editor: ObjectEditorModel
     @FocusState private var titleIsFocused: Bool
     @State private var bodyFocusRequest = 0
+    @State private var missingLinkTitle: String?
     @AppStorage("detail.linksVisible") private var linksAreVisible = true
     @AppStorage("detail.paperLinksVisible") private var paperLinksAreVisible = false
     @AppStorage("detail.pdfVisible") private var pdfIsVisible = true
@@ -147,6 +148,30 @@ struct ObjectDetailView: View {
             Task {
                 model.report(await editor.saveBeforeLeaving())
             }
+        }
+        .confirmationDialog(
+            missingLinkTitle.map { String(localized: "Create “\($0)”?") } ?? "",
+            isPresented: Binding(
+                get: { missingLinkTitle != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        missingLinkTitle = nil
+                    }
+                }
+            ),
+            titleVisibility: .visible,
+            presenting: missingLinkTitle
+        ) { title in
+            ForEach(ObjectType.creationOrder, id: \.self) { type in
+                Button(type.singularTitle) {
+                    Task {
+                        await model.createObject(of: type, title: title)
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { title in
+            Text("Nothing in this space is called “\(title)” yet. Choose what it should be.")
         }
         .alert(
             "Something went wrong",
@@ -257,7 +282,9 @@ struct ObjectDetailView: View {
                     onOpenLink: { target in
                         Task {
                             await editor.flush()
-                            await model.openLink(target: target)
+                            if case .missing(let title) = await model.openLink(target: target) {
+                                missingLinkTitle = title
+                            }
                         }
                     },
                     imageBaseURL: model.vaultPath.isEmpty ? nil : URL(filePath: model.vaultPath, directoryHint: .isDirectory),

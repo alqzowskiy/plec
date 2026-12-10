@@ -227,4 +227,28 @@ struct CardEditingTests {
         #expect(model.selectedObjectID == nil)
         #expect(model.newObjectRequest(for: id) == nil)
     }
+
+    @Test
+    func followingALinkToSomethingMissingAsksWhatToCreate() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "plec-missing-link-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+        }
+        let model = AppModel()
+        await model.openVault(at: root.path(percentEncoded: false))
+
+        let outcome = await model.openLink(target: "Concepts/Entropy")
+
+        #expect(outcome == .missing("Entropy"))
+        await model.refreshSidebar()
+        #expect(model.counts.concepts == 0 && model.counts.ideas == 0)
+
+        await model.createObject(of: .idea, title: "Entropy")
+        #expect(model.selection == .objects(.idea))
+        let id = try #require(model.selectedObjectID)
+        #expect(model.newObjectRequest(for: id) == nil)
+        #expect(await model.openLink(target: "Entropy") == .opened)
+        #expect(model.selectedObjectID == id)
+    }
 }
