@@ -545,6 +545,7 @@ final class AppModel {
         if selectedObjectID == id {
             selectedObjectID = nil
         }
+        forgetLocations(ofObject: id)
     }
 
     func createBoard() async {

@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - You can see who is in which file. A teammate's initials appear next to the note, paper or board they have open, in the lists and the sidebar, at the top of the open note or board, and as a ring on its node in the graph. "Is editing" means they typed or moved something in the last few seconds.
 - Back and Forward in the Go menu and above the sidebar, with ⌘[ and ⌘]. They step through the lists, objects, boards and Home you have opened in the current space. Following a link from an object keeps the list you were in, so Back returns you exactly there.
 - When nothing in Quick Open has exactly the name you typed, it offers to create a paper, concept, idea, direction or board with that name.
+- Ideas can be filed under directions, the way papers and concepts already are, so a direction lists the ideas that belong to it. The MCP server accepts `directions` for ideas too.
+- The [[ link list can also say how the two objects relate. Tab and Shift-Tab step through Mention, Supports, Contradicts, Builds on, Part of and Relates to while the list is open, and picking a link with a type adds the typed relation along with the link.
 
 ### Changed
 
@@ -29,6 +31,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Quick Open (⌘K) with an empty search starts with the objects and boards you opened most recently in the current space. Each space keeps its own short list.
 - The filter field above a list says what it filters, for example "Filter Concepts".
 - ⌘N on Home, in a tag, in Agent Activity or in Trash asks what to create instead of quietly adding a paper.
+- An idea shows Pipeline stage only when its file already has one, so new ideas no longer offer stages taken from one particular research plan.
+- A new card starts with an empty title field that is ready for typing and says what to name it. Nothing is written to the space until the card has a title or some text, so a card left empty disappears instead of leaving an “Untitled” file behind. A card with text but no title is named after its first line, and Return in the title moves on to the text.
+- A direction no longer has a Description field that repeats its text. A description written by an earlier version shows as the first paragraph of the text and moves into it for good the first time you edit that text; just opening the direction leaves its file as it is. The example directions of a new space describe themselves in their text, and the MCP server asks agents to do the same.
+- Clicking a link to something that does not exist yet asks whether to create a concept, an idea, a direction or a paper, instead of always creating a concept.
+- The empty text of a card suggests what to write for its kind: a definition and an example for a concept; the claim, why it might be true and how to test it for an idea; the scope and the open questions for a direction.
+- Properties sit right under the title as a compact list of labels and values instead of a collapsible box, and an empty value no longer looks like one. Typing in Directions or Tags suggests matching ones as you type, and Directions offers Create direction to make a new direction and file the card under it in one step. Arrow keys pick a suggestion, Return adds it and Delete in an empty field removes the last one.
+- An open card gets more room to write. The list next to it can be hidden with the new button at the top left of the card and brought back the same way, and in a narrow window it steps aside by itself and opens over the card when you ask for it. The links panel starts hidden unless you turned it on, and it closes by itself when the window is too narrow for it.
+- Links in the text, typed relations, links from other objects and boards come together in one Connections area under the text. Each link there shows how the two relate and gets a type, such as Supports or Builds on, from the menu next to it, and a link to something that does not exist yet offers to create it. The panel beside a card now holds only its local graph, and hovering Directions or Tags explains what each is for.
 
 ### Fixed
 
