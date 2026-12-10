@@ -2,9 +2,9 @@ use std::fs;
 use std::sync::{Arc, Mutex};
 
 use plec_ffi::{
-    BoardNode, BoardNodeKind, Field, FieldKind, FieldValue, Language, ListQuery, ObjectDraft,
-    ObjectPatch, ObjectType, PdfDownloadObserver, PlecFailure, SortKey, VaultChange, VaultObserver,
-    Workspace, board_metrics, core_version, field_specs, new_board_element_id,
+    BoardNode, BoardNodeKind, Field, FieldKind, FieldPlacement, FieldValue, Language, ListQuery,
+    ObjectDraft, ObjectPatch, ObjectType, PdfDownloadObserver, PlecFailure, SortKey, VaultChange,
+    VaultObserver, Workspace, board_metrics, core_version, field_specs, new_board_element_id,
 };
 use tempfile::TempDir;
 
@@ -282,6 +282,13 @@ fn schema_and_helpers_are_exposed() {
         field_specs(ObjectType::Direction)[0].kind,
         FieldKind::LongText
     );
+    let idea_fields = field_specs(ObjectType::Idea);
+    let stage = idea_fields
+        .iter()
+        .find(|spec| spec.name == "pipeline_stage")
+        .expect("pipeline stage");
+    assert_eq!(stage.placement, FieldPlacement::WhenSet);
+    assert_eq!(stance.placement, FieldPlacement::Property);
     assert_eq!(new_board_element_id().len(), 16);
     assert_ne!(new_board_element_id(), new_board_element_id());
 }

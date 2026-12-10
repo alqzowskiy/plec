@@ -80,6 +80,16 @@ final class ObjectEditorModel {
         isSaving || hasUnsavedEdits
     }
 
+    var propertySpecs: [FieldSpec] {
+        let saved = Set(detail?.fields.map(\.name) ?? [])
+        return specs.filter { spec in
+            switch spec.placement {
+            case .property: true
+            case .whenSet: fields[spec.name] != nil || saved.contains(spec.name)
+            }
+        }
+    }
+
     private func fetch() async throws -> ObjectDetail {
         let objectID = objectID
         return try await client.perform { try $0.getObject(id: objectID) }

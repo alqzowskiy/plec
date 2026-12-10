@@ -7,7 +7,7 @@ struct PropertyListView: View {
     @State private var directionTitles: [String] = []
 
     private var visibleSpecs: [FieldSpec] {
-        editor.specs.filter { $0.name != "pdf" }
+        editor.propertySpecs.filter { $0.name != "pdf" }
     }
 
     var body: some View {

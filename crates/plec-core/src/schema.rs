@@ -23,11 +23,18 @@ impl FieldKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldPlacement {
+    Property,
+    WhenSet,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FieldSpec {
     pub name: &'static str,
     pub kind: FieldKind,
     pub choices: &'static [&'static str],
     pub default_choice: Option<&'static str>,
+    pub placement: FieldPlacement,
 }
 
 const fn plain(name: &'static str, kind: FieldKind) -> FieldSpec {
@@ -36,7 +43,12 @@ const fn plain(name: &'static str, kind: FieldKind) -> FieldSpec {
         kind,
         choices: &[],
         default_choice: None,
+        placement: FieldPlacement::Property,
     }
+}
+
+const fn placed(spec: FieldSpec, placement: FieldPlacement) -> FieldSpec {
+    FieldSpec { placement, ..spec }
 }
 
 const fn choice(
@@ -49,6 +61,7 @@ const fn choice(
         kind: FieldKind::Choice,
         choices,
         default_choice,
+        placement: FieldPlacement::Property,
     }
 }
 
@@ -81,7 +94,10 @@ const CONCEPT_FIELDS: &[FieldSpec] = &[
 const IDEA_FIELDS: &[FieldSpec] = &[
     choice("status", IDEA_STATUSES, Some("raw")),
     plain("directions", FieldKind::List),
-    choice("pipeline_stage", PIPELINE_STAGES, None),
+    placed(
+        choice("pipeline_stage", PIPELINE_STAGES, None),
+        FieldPlacement::WhenSet,
+    ),
 ];
 
 const DIRECTION_FIELDS: &[FieldSpec] = &[plain("description", FieldKind::LongText)];
@@ -273,6 +289,27 @@ mod tests {
         let normalized =
             normalize_field(ObjectType::Paper, "year", FieldValue::Text("2023".into()));
         assert_eq!(normalized, Ok(Some(FieldValue::Integer(2023))));
+    }
+
+    #[test]
+    fn pipeline_stage_is_shown_only_when_a_file_has_one() {
+        let placements: Vec<(&str, FieldPlacement)> = field_specs(ObjectType::Idea)
+            .iter()
+            .map(|spec| (spec.name, spec.placement))
+            .collect();
+        assert_eq!(
+            placements,
+            vec![
+                ("status", FieldPlacement::Property),
+                ("directions", FieldPlacement::Property),
+                ("pipeline_stage", FieldPlacement::WhenSet),
+            ]
+        );
+        assert!(
+            field_specs(ObjectType::Paper)
+                .iter()
+                .all(|spec| spec.placement == FieldPlacement::Property)
+        );
     }
 
     #[test]

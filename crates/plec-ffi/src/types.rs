@@ -92,6 +92,14 @@ mirror_enum!(
 );
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum FieldPlacement {
+    Property,
+    WhenSet,
+}
+
+mirror_enum!(FieldPlacement, schema::FieldPlacement, [Property, WhenSet]);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum AgentClient {
     ClaudeDesktop,
     ClaudeCode,
@@ -204,6 +212,7 @@ pub struct FieldSpec {
     pub kind: FieldKind,
     pub choices: Vec<String>,
     pub default_choice: Option<String>,
+    pub placement: FieldPlacement,
 }
 
 impl From<&schema::FieldSpec> for FieldSpec {
@@ -217,6 +226,7 @@ impl From<&schema::FieldSpec> for FieldSpec {
                 .map(|choice| (*choice).to_owned())
                 .collect(),
             default_choice: spec.default_choice.map(str::to_owned),
+            placement: spec.placement.into(),
         }
     }
 }

@@ -77,7 +77,7 @@ Free Markdown written by you. See [[Entropy]].
 |---|---|
 | paper | `authors` (list), `year` (integer), `venue`, `url`, `arxiv_id`, `doi`, `abstract`, `pdf` (path relative to the vault), `directions` (list of direction titles), `method`, `metric`, `stance` (`supports`, `contradicts`, `neutral`, `unknown`), `status` (`to_read`, `reading`, `read`) |
 | concept | `aliases` (list), `directions` (list) |
-| idea | `status` (`raw`, `developing`, `tested`, `dropped`), `directions` (list of direction titles), `pipeline_stage` (`diagnose`, `gaps`, `collect`, `train`, `measure`, optional) |
+| idea | `status` (`raw`, `developing`, `tested`, `dropped`), `directions` (list of direction titles), `pipeline_stage` (`diagnose`, `gaps`, `collect`, `train`, `measure`, optional; the app shows it only on ideas that already have one) |
 | direction | `description` |
 
 Empty values are left out of the file. Choice keys with a default (`stance`, both `status` keys) are always written.
