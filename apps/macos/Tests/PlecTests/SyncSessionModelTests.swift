@@ -81,6 +81,74 @@ struct SyncSessionModelTests {
     }
 
     @Test
+    func viewersAreGroupedByWhatTheyLookAtWithoutMe() async throws {
+        let fixture = try await fixture()
+        await fixture.model.open(workspace: fixture.workspace, path: "/tmp/space")
+        let observer = try #require(fixture.starter.lastObserver)
+        observer.presenceChanged(members: [
+            presence(TeamFixtures.ada.id, "Ada Lovelace", client: "client-1", viewing: "o1"),
+            presence("user_eve", "Eve", client: "eve-mac", viewing: "o1"),
+            presence("user_bob", "Bob", client: "bob-mac", viewing: "o1", editing: true),
+            presence("user_bob", "Bob", client: "bob-ipad", viewing: "o1"),
+            presence("user_cy", "Cy", client: "cy-mac", viewing: PresenceTarget.board("Boards/Plan.canvas")),
+            presence("user_dan", "Dan", client: "dan-mac"),
+        ])
+        await eventually("viewers to arrive") { !fixture.model.viewersByObject.isEmpty }
+        let onNote = fixture.model.viewers(of: "o1")
+        #expect(onNote.map(\.id) == ["user_bob", "user_eve"])
+        #expect(onNote.map(\.isEditing) == [true, false])
+        #expect(ObjectViewer.summary(of: onNote) == "Bob is editing, Eve is viewing")
+        #expect(fixture.model.viewers(ofBoard: "Boards/Plan.canvas").map(\.name) == ["Cy"])
+        #expect(fixture.model.viewers(of: "o2").isEmpty)
+        #expect(Set(fixture.model.viewersByObject.keys) == ["o1", "board:Boards/Plan.canvas"])
+        fixture.model.close()
+        #expect(fixture.model.viewersByObject.isEmpty)
+    }
+
+    @Test
+    func typingMarksMeAsEditingUntilIPause() async throws {
+        let fixture = try await fixture()
+        let link = Self.link
+        let spaces = fixture.spaces
+        let starter = fixture.starter
+        let model = SyncSessionModel(
+            account: fixture.account,
+            teamSpaces: TeamSpacesModel(account: fixture.account, clientID: "client-1", service: { spaces }),
+            starter: { try starter.start(workspace: $0, clientID: $1, user: $2, tokens: $3, observer: $4) },
+            linkReader: { _ in link },
+            editingWindow: .milliseconds(150)
+        )
+        model.noteEditing()
+        await model.open(workspace: fixture.workspace, path: "/tmp/space")
+        let session = try #require(fixture.starter.lastSession)
+        model.noteEditing()
+        #expect(session.editing.isEmpty)
+        model.setViewing("o1")
+        model.noteEditing()
+        model.noteEditing()
+        #expect(session.editing == [true])
+        await eventually("editing to end after a pause") { session.editing == [true, false] }
+        model.noteEditing()
+        model.setViewing("o2")
+        model.noteEditing()
+        #expect(session.viewing == ["o1", "o2"])
+        #expect(session.editing == [true, false, true, true])
+        model.stopEditing()
+        #expect(session.editing == [true, false, true, true, false])
+        model.close()
+    }
+
+    @Test
+    func aNewSessionStartsWithWhatIAmViewing() async throws {
+        let fixture = try await fixture()
+        fixture.model.setViewing(PresenceTarget.board("Boards/Plan.canvas"))
+        await fixture.model.open(workspace: fixture.workspace, path: "/tmp/space")
+        let session = try #require(fixture.starter.lastSession)
+        #expect(session.viewing == ["board:Boards/Plan.canvas"])
+        fixture.model.close()
+    }
+
+    @Test
     func anUnsharedSpaceStartsNoSession() async throws {
         let fixture = try await fixture(linked: false)
         await fixture.model.open(workspace: fixture.workspace, path: "/tmp/space")

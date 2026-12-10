@@ -182,6 +182,27 @@ struct TeamSnapshotTests {
     }
 
     @Test
+    func viewersRenderInRowsAndHeaders() throws {
+        let viewers = [
+            ObjectViewer(id: "user_bob", name: "Bob Babbage", colorHex: MemberColor.hex(for: "user_bob"), isEditing: true),
+            ObjectViewer(id: "user_eve", name: "Eve Noether", colorHex: MemberColor.hex(for: "user_eve"), isEditing: false),
+        ]
+        let image = try #require(
+            OffscreenSnapshot.write(
+                VStack(alignment: .leading, spacing: 14) {
+                    ViewersLine(viewers: viewers)
+                    SidebarRow(title: "Literature map", symbol: "rectangle.3.group", viewers: viewers, isSelected: false) {}
+                        .frame(width: 220)
+                }
+                .padding(16),
+                size: CGSize(width: 420, height: 110),
+                named: "viewers-line"
+            )
+        )
+        #expect(OffscreenSnapshot.distinctColors(in: image) > 8)
+    }
+
+    @Test
     func shareSheetRendersTheTeamPickerAndProgress() throws {
         let teams = [TeamFixtures.lab, TeamFixtures.reading]
         let picking = try #require(

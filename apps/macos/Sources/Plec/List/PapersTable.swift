@@ -99,7 +99,7 @@ struct PapersTable: View {
         @Bindable var model = model
         List(selection: $model.selectedObjectID) {
             ForEach(rows) { row in
-                PaperListRow(row: row)
+                PaperListRow(row: row, viewers: model.sync.viewers(of: row.id))
                     .tag(row.id)
                     .draggable(row.summary.dragPayload)
                     .listRowSeparatorTint(Palette.line)
@@ -119,6 +119,7 @@ struct PapersTable: View {
 
 struct PaperListRow: View {
     let row: PaperRow
+    var viewers: [ObjectViewer] = []
 
     private var caption: String {
         [row.year == 0 ? "" : String(row.year), row.directions]
@@ -133,9 +134,13 @@ struct PaperListRow: View {
                 .padding(.top, 1)
                 .help(DisplayText.choice(row.status))
             VStack(alignment: .leading, spacing: 3) {
-                Text(row.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(2)
+                HStack(alignment: .top, spacing: 8) {
+                    Text(row.title)
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                    ViewerAvatars(viewers: viewers)
+                }
                 HStack(spacing: 6) {
                     Text(caption)
                         .lineLimit(1)

@@ -116,6 +116,58 @@ nonisolated struct PresenceAvatar: Equatable, Identifiable, Sendable {
     let isOnline: Bool
 }
 
+nonisolated struct ObjectViewer: Equatable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let colorHex: String
+    let isEditing: Bool
+
+    var activity: String {
+        isEditing
+            ? String(localized: "\(name) is editing")
+            : String(localized: "\(name) is viewing")
+    }
+
+    static func summary(of viewers: [ObjectViewer]) -> String {
+        viewers.map(\.activity).joined(separator: ", ")
+    }
+
+    static func grouped(_ records: [PresenceRecord], excluding userID: String?) -> [String: [ObjectViewer]] {
+        var byObject: [String: [String: ObjectViewer]] = [:]
+        for record in records where record.userId != userID {
+            guard let objectID = record.objectId, !objectID.isEmpty else {
+                continue
+            }
+            let viewer = ObjectViewer(
+                id: record.userId,
+                name: record.name,
+                colorHex: record.color,
+                isEditing: record.editing
+            )
+            if let known = byObject[objectID]?[record.userId], known.isEditing {
+                continue
+            }
+            byObject[objectID, default: [:]][record.userId] = viewer
+        }
+        return byObject.mapValues { viewers in
+            viewers.values.sorted { first, second in
+                if first.isEditing != second.isEditing {
+                    return first.isEditing
+                }
+                return first.name.localizedStandardCompare(second.name) == .orderedAscending
+            }
+        }
+    }
+}
+
+nonisolated enum PresenceTarget {
+    static let boardPrefix = "board:"
+
+    static func board(_ path: String) -> String {
+        boardPrefix + path
+    }
+}
+
 nonisolated enum SessionEvent: Sendable {
     case status(SyncState)
     case presence([PresenceRecord])
@@ -181,6 +233,7 @@ final class SyncSessionModel {
     private(set) var problems: [String] = []
     private(set) var pulse: GraphPulse?
     private(set) var userID: String?
+    private(set) var viewersByObject: [String: [ObjectViewer]] = [:]
 
     @ObservationIgnored var remoteObjectsChanged: (([String]) -> Void)?
     @ObservationIgnored private let account: AccountModel
@@ -188,25 +241,41 @@ final class SyncSessionModel {
     @ObservationIgnored private let starter: SyncSessionStarter
     @ObservationIgnored private let linkReader: @Sendable (String) -> LinkRecord?
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let editingWindow: Duration
     @ObservationIgnored private let stopper = SessionStopper()
     @ObservationIgnored private var session: (any SyncSessionProtocol)?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var loadingMembers: Task<Void, Never>?
     @ObservationIgnored private var stopping: Task<Void, Never>?
+    @ObservationIgnored private var viewing: String?
+    @ObservationIgnored private var isEditing = false
+    @ObservationIgnored private var editingEnds: Task<Void, Never>?
+
+    static let defaultEditingWindow = Duration.seconds(8)
 
     init(
         account: AccountModel,
         teamSpaces: TeamSpacesModel,
         starter: @escaping SyncSessionStarter = SyncSessionModel.liveStarter,
         linkReader: @escaping @Sendable (String) -> LinkRecord? = { syncLink(spacePath: $0) },
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = Date.init,
+        editingWindow: Duration = SyncSessionModel.defaultEditingWindow
     ) {
         self.account = account
         self.teamSpaces = teamSpaces
         self.starter = starter
         self.linkReader = linkReader
         self.now = now
+        self.editingWindow = editingWindow
+    }
+
+    func viewers(of objectID: String) -> [ObjectViewer] {
+        viewersByObject[objectID] ?? []
+    }
+
+    func viewers(ofBoard path: String) -> [ObjectViewer] {
+        viewers(of: PresenceTarget.board(path))
     }
 
     nonisolated static let liveStarter: SyncSessionStarter = { workspace, clientID, user, tokens, observer in
@@ -302,6 +371,10 @@ final class SyncSessionModel {
             return
         }
         session = started
+        isEditing = false
+        if let viewing {
+            started.setViewing(objectId: viewing)
+        }
         listening = Task { [weak self] in
             for await event in events {
                 self?.apply(event, generation: generation)
@@ -331,6 +404,10 @@ final class SyncSessionModel {
         problems = []
         pulse = nil
         userID = nil
+        viewersByObject = [:]
+        editingEnds?.cancel()
+        editingEnds = nil
+        isEditing = false
         guard let session else {
             return
         }
@@ -348,7 +425,40 @@ final class SyncSessionModel {
     }
 
     func setViewing(_ objectID: String?) {
+        viewing = objectID
+        editingEnds?.cancel()
+        editingEnds = nil
+        isEditing = false
         session?.setViewing(objectId: objectID)
+    }
+
+    func noteEditing() {
+        guard let session, viewing != nil else {
+            return
+        }
+        if !isEditing {
+            isEditing = true
+            session.setEditing(editing: true)
+        }
+        editingEnds?.cancel()
+        let window = editingWindow
+        editingEnds = Task { [weak self] in
+            try? await Task.sleep(for: window)
+            guard !Task.isCancelled else {
+                return
+            }
+            self?.stopEditing()
+        }
+    }
+
+    func stopEditing() {
+        editingEnds?.cancel()
+        editingEnds = nil
+        guard isEditing else {
+            return
+        }
+        isEditing = false
+        session?.setEditing(editing: false)
     }
 
     private func apply(_ event: SessionEvent, generation: Int) {
@@ -360,6 +470,10 @@ final class SyncSessionModel {
             status = SyncDisplayStatus(state)
         case .presence(let records):
             online = records
+            let grouped = ObjectViewer.grouped(records, excluding: userID)
+            if grouped != viewersByObject {
+                viewersByObject = grouped
+            }
         case .remote(let ids):
             pulse = GraphPulse(ids: Set(ids), startedAt: now())
             remoteObjectsChanged?(ids)

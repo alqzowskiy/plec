@@ -36,13 +36,34 @@ final class AppModel {
     private(set) var titleFocusToken = 0
     private(set) var listSearchFocusToken = 0
 
-    var selection: SidebarSelection? = .home
+    var selection: SidebarSelection? = .home {
+        didSet {
+            reportViewing()
+        }
+    }
     var selectedObjectID: String? {
         didSet {
-            if oldValue != selectedObjectID {
-                sync.setViewing(selectedObjectID)
-            }
+            reportViewing()
         }
+    }
+
+    var viewingID: String? {
+        switch selection {
+        case .board(let path): PresenceTarget.board(path)
+        case .objects, .tag: selectedObjectID
+        case .home, .activity, .trash, nil: nil
+        }
+    }
+
+    @ObservationIgnored private var reportedViewing: String?
+
+    private func reportViewing() {
+        let current = viewingID
+        guard current != reportedViewing else {
+            return
+        }
+        reportedViewing = current
+        sync.setViewing(current)
     }
 
     var settingsTab: SettingsTab = .general

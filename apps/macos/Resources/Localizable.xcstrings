@@ -31,12 +31,32 @@
         }
       }
     },
+    "%@ is editing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ редактирует"
+          }
+        }
+      }
+    },
     "%@ is online": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ в сети"
+          }
+        }
+      }
+    },
+    "%@ is viewing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ смотрит"
           }
         }
       }

@@ -38,6 +38,8 @@ struct LocalizationTests {
         #expect(String(format: invited, "Bob", "Участник") == "Приглашение от Bob, роль: Участник")
         let removal = russian.localizedString(forKey: "Remove %@ from “%@”?", value: nil, table: nil)
         #expect(String(format: removal, "Eve", "Lab") == "Удалить Eve из «Lab»?")
+        let editing = russian.localizedString(forKey: "%@ is editing", value: nil, table: nil)
+        #expect(String(format: editing, "Ada") == "Ada редактирует")
     }
 
     @Test

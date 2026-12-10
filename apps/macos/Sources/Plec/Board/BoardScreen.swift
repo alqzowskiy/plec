@@ -185,6 +185,7 @@ struct BoardScreen: View {
                     document: document,
                     onCommit: { nodes, edges in
                         screen.commit(nodes: nodes, edges: edges)
+                        model.sync.noteEditing()
                     },
                     onOpenObject: { objectID in
                         Task {
@@ -212,6 +213,18 @@ struct BoardScreen: View {
             }
         }
         .animation(Motion.gentle, value: screen.saveNotice)
+        .overlay(alignment: .topTrailing) {
+            let viewers = model.sync.viewers(ofBoard: screen.path)
+            if !viewers.isEmpty {
+                ViewersLine(viewers: viewers)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .glassSurface(in: Capsule())
+                    .padding(.top, 14)
+                    .padding(.trailing, 16)
+                    .allowsHitTesting(false)
+            }
+        }
         .background(Palette.sunken)
         .navigationTitle(boardName)
         .task(id: ReloadKey(boards: model.boardsVersion, objects: model.objectsVersion)) {

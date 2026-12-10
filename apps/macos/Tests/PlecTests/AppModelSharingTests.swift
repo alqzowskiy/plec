@@ -152,4 +152,23 @@ struct AppModelSharingTests {
         #expect(!fixture.spaces.calls.contains { $0.hasPrefix("share:") })
         #expect(fixture.model.teamSpaces.sharing == .failed("The team is full"))
     }
+
+    @Test
+    func boardsAndOpenObjectsAreWhatIAmViewing() async throws {
+        let fixture = await fixture()
+        defer {
+            fixture.close()
+        }
+        await fixture.model.openVault(at: try fixture.folder("Thesis"))
+        fixture.spaces.linkWhenSharing()
+        #expect(await fixture.model.shareCurrentSpace(with: TeamFixtures.lab))
+        let session = try #require(fixture.starter.lastSession)
+        fixture.model.selection = .board("Boards/Plan.canvas")
+        fixture.model.selectedObjectID = "stale-object"
+        fixture.model.selection = .objects(.idea)
+        fixture.model.selectedObjectID = "o1"
+        fixture.model.selection = .objects(.idea)
+        fixture.model.selection = .home
+        #expect(session.viewing == ["board:Boards/Plan.canvas", "stale-object", "o1", nil])
+    }
 }

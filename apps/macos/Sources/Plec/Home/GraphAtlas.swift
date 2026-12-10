@@ -65,8 +65,16 @@ struct GraphAtlas: View {
                 let placement = advance(to: timeline.date, in: proxy.size)
                 let time = reducesMotion || isPaused ? 0 : timeline.date.timeIntervalSinceReferenceDate
                 let pulse = model.sync.pulse
+                let viewers = model.sync.viewersByObject
                 Canvas { context, _ in
-                    draw(in: &context, placement: placement, time: time, pulse: pulse, date: timeline.date)
+                    draw(
+                        in: &context,
+                        placement: placement,
+                        time: time,
+                        pulse: pulse,
+                        viewers: viewers,
+                        date: timeline.date
+                    )
                 }
                 .contentShape(Rectangle())
                 .gesture(
@@ -282,11 +290,46 @@ struct GraphAtlas: View {
         )
     }
 
+    private func drawViewers(
+        _ viewers: [ObjectViewer],
+        around center: CGPoint,
+        radius: CGFloat,
+        in context: inout GraphicsContext
+    ) {
+        guard let first = viewers.first else {
+            return
+        }
+        let ringRadius = radius + 4
+        let ring = Path(
+            ellipseIn: CGRect(
+                x: center.x - ringRadius,
+                y: center.y - ringRadius,
+                width: ringRadius * 2,
+                height: ringRadius * 2
+            )
+        )
+        context.stroke(
+            ring,
+            with: .color(MemberColor.color(hex: first.colorHex, userID: first.id)),
+            lineWidth: first.isEditing ? 2 : 1.5
+        )
+        let dotRadius: CGFloat = 4
+        for (offset, viewer) in viewers.prefix(ViewerAvatars.shown).enumerated() {
+            let angle = -CGFloat.pi / 4 + CGFloat(offset) * 0.6
+            let dot = CGPoint(x: center.x + cos(angle) * ringRadius, y: center.y + sin(angle) * ringRadius)
+            let disc = Path(
+                ellipseIn: CGRect(x: dot.x - dotRadius, y: dot.y - dotRadius, width: dotRadius * 2, height: dotRadius * 2)
+            )
+            context.fill(disc, with: .color(MemberColor.color(hex: viewer.colorHex, userID: viewer.id)))
+        }
+    }
+
     private func draw(
         in context: inout GraphicsContext,
         placement: Placement,
         time: TimeInterval,
         pulse: GraphPulse?,
+        viewers: [String: [ObjectViewer]],
         date: Date
     ) {
         guard positions.count == scene.nodes.count, !positions.isEmpty else {
@@ -356,6 +399,9 @@ struct GraphAtlas: View {
                 )
             )
             context.fill(circle, with: .color(tint.opacity(presence)))
+            if let present = viewers[scene.nodes[index].id], !present.isEmpty {
+                drawViewers(present, around: center, radius: radius, in: &context)
+            }
             if let pulse, pulse.ids.contains(scene.nodes[index].id),
                 let progress = pulse.progress(at: date, reduceMotion: reducesMotion)
             {

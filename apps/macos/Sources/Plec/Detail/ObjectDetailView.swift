@@ -93,6 +93,10 @@ struct ObjectDetailView: View {
         }
         .acceptsReaderQuotes(from: editor)
         .task {
+            let sync = model.sync
+            editor.onLocalEdit = {
+                sync.noteEditing()
+            }
             await editor.load()
             if model.titleFocusToken > 0, editor.title == String(localized: "Untitled") {
                 titleIsFocused = true
@@ -176,6 +180,7 @@ struct ObjectDetailView: View {
                         .font(.callout.weight(.medium))
                         .foregroundStyle(detail.objectType.tint)
                     Spacer(minLength: 0)
+                    ViewersLine(viewers: model.sync.viewers(of: objectID))
                     actions(for: detail)
                 }
                 .padding(.bottom, 10)

@@ -58,6 +58,7 @@ struct SidebarView: View {
                         SidebarRow(
                             title: board.name,
                             symbol: "rectangle.3.group",
+                            viewers: model.sync.viewers(ofBoard: board.path),
                             isSelected: model.selection == .board(board.path)
                         ) {
                             model.selection = .board(board.path)
@@ -182,6 +183,7 @@ struct SidebarRow: View {
     let symbol: String
     var tint: Color = Palette.textSecondary
     var count: UInt64?
+    var viewers: [ObjectViewer] = []
     let isSelected: Bool
     let action: () -> Void
     @State private var isHovered = false
@@ -205,6 +207,7 @@ struct SidebarRow: View {
                     .foregroundStyle(isSelected ? Palette.textPrimary : Palette.textPrimary.opacity(0.82))
                     .lineLimit(1)
                 Spacer(minLength: 4)
+                ViewerAvatars(viewers: viewers, size: 14)
                 if let count, count > 0 {
                     Text(verbatim: String(count))
                         .font(.system(size: 11))

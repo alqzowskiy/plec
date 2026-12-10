@@ -28,7 +28,15 @@ final class ObjectEditorModel {
     private(set) var hasConflict = false
     var actionFailure: String?
 
-    var title = ""
+    @ObservationIgnored var onLocalEdit: (() -> Void)?
+
+    var title = "" {
+        didSet {
+            if oldValue != title, !isAdoptingRemoteState {
+                onLocalEdit?()
+            }
+        }
+    }
     var bodyText = "" {
         didSet {
             scheduleSaveIfEdited(oldValue != bodyText)
@@ -130,6 +138,7 @@ final class ObjectEditorModel {
         guard edited, !isAdoptingRemoteState else {
             return
         }
+        onLocalEdit?()
         pendingSave?.cancel()
         pendingSave = Task { [weak self] in
             try? await Task.sleep(for: Self.saveDelay)
