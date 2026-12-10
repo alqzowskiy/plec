@@ -59,7 +59,15 @@ struct TeamActivityFooter: View {
             }
             .font(.callout)
             .foregroundStyle(.red)
-        case .idle, .finished:
+        case .cancelling:
+            VStack(alignment: .leading, spacing: 6) {
+                ProgressView()
+                    .progressViewStyle(.linear)
+                Text("Cancelling…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .idle, .finished, .cancelled:
             EmptyView()
         }
     }
@@ -67,10 +75,12 @@ struct TeamActivityFooter: View {
 
 extension TeamSpacesModel.Activity {
     var isWorking: Bool {
-        if case .working = self {
-            return true
+        switch self {
+        case .working, .cancelling:
+            true
+        case .idle, .failed, .finished, .cancelled:
+            false
         }
-        return false
     }
 }
 
@@ -87,12 +97,17 @@ struct ShareSpaceSheet: View {
             teamID: $teamID,
             onCreateTeam: { model.account.openTeamPage() },
             onCancel: {
-                model.teamSpaces.resetSharing()
-                dismiss()
+                if model.teamSpaces.sharing.isWorking {
+                    model.teamSpaces.cancelSharing()
+                } else {
+                    model.teamSpaces.resetSharing()
+                    dismiss()
+                }
             },
             onShare: { team in
                 Task {
-                    if await model.shareCurrentSpace(with: team) {
+                    let shared = await model.shareCurrentSpace(with: team)
+                    if shared || model.teamSpaces.sharing == .cancelled {
                         dismiss()
                     }
                 }
@@ -164,7 +179,7 @@ struct ShareSpaceForm: View {
                 Spacer()
                 Button("Cancel", role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                    .disabled(activity.isWorking)
+                    .disabled(activity == .cancelling)
                 Button("Share") {
                     if let selectedTeam {
                         onShare(selectedTeam)

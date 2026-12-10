@@ -38,8 +38,10 @@ nonisolated struct TransferProgress: Equatable, Sendable {
     }
 }
 
-nonisolated final class ProgressRelay: SyncProgress {
+nonisolated final class ProgressRelay: SyncProgress, @unchecked Sendable {
     private let report: @Sendable (TransferProgress) -> Void
+    private let lock = NSLock()
+    private var cancelled = false
 
     init(_ report: @escaping @Sendable (TransferProgress) -> Void) {
         self.report = report
@@ -47,6 +49,14 @@ nonisolated final class ProgressRelay: SyncProgress {
 
     func progress(phase: SyncPhase, completed: UInt64, total: UInt64) {
         report(TransferProgress(phase: phase, completed: completed, total: total))
+    }
+
+    func cancel() {
+        lock.withLock { cancelled = true }
+    }
+
+    func isCancelled() -> Bool {
+        lock.withLock { cancelled }
     }
 }
 
@@ -68,8 +78,10 @@ final class TeamSpacesModel {
     enum Activity: Equatable {
         case idle
         case working(TransferProgress)
+        case cancelling
         case failed(String)
         case finished
+        case cancelled
     }
 
     private(set) var spaces: [SharedSpaceRecord] = []
@@ -84,6 +96,8 @@ final class TeamSpacesModel {
     @ObservationIgnored private let makeService: () -> any SyncSpacesProtocol
     @ObservationIgnored private var cachedService: (any SyncSpacesProtocol)?
     @ObservationIgnored private var cachedClientID: String?
+    @ObservationIgnored private var sharingRelay: ProgressRelay?
+    @ObservationIgnored private var joiningRelay: ProgressRelay?
 
     init(
         account: AccountModel,
@@ -182,6 +196,10 @@ final class TeamSpacesModel {
                 self?.report(sharing: progress)
             }
         }
+        sharingRelay = relay
+        defer {
+            sharingRelay = nil
+        }
         do {
             let shared = try await Task.detached(priority: .userInitiated) {
                 try service.share(
@@ -200,7 +218,7 @@ final class TeamSpacesModel {
             }
             return shared
         } catch {
-            sharing = .failed(describeSync(error))
+            sharing = relay.isCancelled() ? .cancelled : .failed(describeSync(error))
             return nil
         }
     }
@@ -219,6 +237,10 @@ final class TeamSpacesModel {
                 self?.report(joining: progress)
             }
         }
+        joiningRelay = relay
+        defer {
+            joiningRelay = nil
+        }
         do {
             let joined = try await Task.detached(priority: .userInitiated) {
                 try service.join(
@@ -233,9 +255,25 @@ final class TeamSpacesModel {
             localSpaceIDs.insert(space.id)
             return joined
         } catch {
-            joining = .failed(describeSync(error))
+            joining = relay.isCancelled() ? .cancelled : .failed(describeSync(error))
             return nil
         }
+    }
+
+    func cancelSharing() {
+        guard case .working = sharing, let sharingRelay else {
+            return
+        }
+        sharingRelay.cancel()
+        sharing = .cancelling
+    }
+
+    func cancelJoining() {
+        guard case .working = joining, let joiningRelay else {
+            return
+        }
+        joiningRelay.cancel()
+        joining = .cancelling
     }
 
     func resetSharing() {

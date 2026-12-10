@@ -61,6 +61,7 @@ struct Shared {
     lowest_token: u64,
     reject_members: bool,
     fail_uploads: bool,
+    refuse_sync: bool,
     hide_authors: bool,
     rate_limited_pushes: u64,
     hellos: Vec<Hello>,
@@ -195,6 +196,10 @@ impl FakeServer {
 
     pub fn fail_uploads(&self, fail: bool) {
         self.state.lock().fail_uploads = fail;
+    }
+
+    pub fn refuse_sync(&self, refuse: bool) {
+        self.state.lock().refuse_sync = refuse;
     }
 
     pub fn hide_authors(&self, hide: bool) {
@@ -437,6 +442,9 @@ fn accept_loop(
                 let stop = stop.clone();
                 handlers.push(thread::spawn(move || {
                     if request_path(&stream).is_some_and(|path| path.starts_with("/api/sync")) {
+                        if state.lock().refuse_sync {
+                            return;
+                        }
                         serve(stream, &state, &stop);
                     } else {
                         serve_http(stream, &state, port);

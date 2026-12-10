@@ -16,12 +16,17 @@ struct JoinSpaceSheet: View {
             activity: model.teamSpaces.joining,
             onChooseFolder: chooseFolder,
             onCancel: {
-                model.teamSpaces.resetJoining()
-                dismiss()
+                if model.teamSpaces.joining.isWorking {
+                    model.teamSpaces.cancelJoining()
+                } else {
+                    model.teamSpaces.resetJoining()
+                    dismiss()
+                }
             },
             onOpen: {
                 Task {
-                    if await model.openTeamSpace(space, at: folder) {
+                    let opened = await model.openTeamSpace(space, at: folder)
+                    if opened || model.teamSpaces.joining == .cancelled {
                         dismiss()
                     }
                 }
@@ -86,7 +91,7 @@ struct JoinSpaceForm: View {
                 Spacer()
                 Button("Cancel", role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                    .disabled(activity.isWorking)
+                    .disabled(activity == .cancelling)
                 Button("Open", action: onOpen)
                     .keyboardShortcut(.defaultAction)
                     .disabled(folder.isEmpty || activity.isWorking)

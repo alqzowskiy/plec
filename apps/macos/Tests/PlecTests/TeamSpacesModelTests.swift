@@ -122,6 +122,45 @@ struct TeamSpacesModelTests {
     }
 
     @Test
+    func cancellingAShareStopsItWithoutAnError() async throws {
+        let fixture = await fixture()
+        let workspace = try scratchWorkspace()
+        fixture.spaces.waitForCancel()
+        let sharing = Task {
+            await fixture.model.share(workspace: workspace, team: TeamFixtures.lab, name: "Thesis")
+        }
+        await waitFor("the share to start") { fixture.spaces.lastShare != nil }
+        #expect(fixture.model.sharing.isWorking)
+        fixture.model.cancelSharing()
+        #expect(fixture.model.sharing == .cancelling)
+        #expect(fixture.model.sharing.isWorking)
+        #expect(await sharing.value == nil)
+        #expect(fixture.model.sharing == .cancelled)
+        #expect(!fixture.model.sharing.isWorking)
+    }
+
+    @Test
+    func cancellingAJoinStopsItWithoutAnError() async {
+        let fixture = await fixture()
+        fixture.spaces.waitForCancel()
+        let joining = Task { await fixture.model.join(TeamFixtures.reader, into: "/tmp/plec-cancelled-join") }
+        await waitFor("the join to start") { fixture.spaces.calls.contains { $0.hasPrefix("join:") } }
+        fixture.model.cancelJoining()
+        #expect(fixture.model.joining == .cancelling)
+        #expect(await joining.value == nil)
+        #expect(fixture.model.joining == .cancelled)
+    }
+
+    @Test
+    func cancellingWhenNothingRunsChangesNothing() async {
+        let fixture = await fixture()
+        fixture.model.cancelSharing()
+        fixture.model.cancelJoining()
+        #expect(fixture.model.sharing == .idle)
+        #expect(fixture.model.joining == .idle)
+    }
+
+    @Test
     func joiningReturnsTheFolderAndHidesTheSpace() async {
         let fixture = await fixture()
         fixture.spaces.setListed([TeamFixtures.thesis, TeamFixtures.reader])
@@ -159,6 +198,9 @@ struct TeamSpacesModelTests {
         let relay = ProgressRelay { box.append($0) }
         relay.progress(phase: .sendingDocuments, completed: 2, total: 8)
         #expect(box.values == [TransferProgress(phase: .sendingDocuments, completed: 2, total: 8)])
+        #expect(!relay.isCancelled())
+        relay.cancel()
+        #expect(relay.isCancelled())
     }
 
     @Test

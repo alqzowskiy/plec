@@ -1,20 +1,24 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use plec_ffi::{
-    Language, LinkRecord, ObjectDraft, ObjectType, PresenceRecord, SyncAccount, SyncFailure,
-    SyncObserver, SyncPhase, SyncProgress, SyncSession, SyncSpaces, SyncState, SyncTokens,
-    Workspace, default_sync_server, sync_link,
+    Language, LinkRecord, ObjectDraft, ObjectType, PresenceRecord, SharedSpaceRecord, SyncAccount,
+    SyncFailure, SyncObserver, SyncPhase, SyncProgress, SyncSession, SyncSpaces, SyncState,
+    SyncTokens, WaitLimits, Workspace, default_sync_server, sync_link,
 };
 use plec_sync::fake_server::{FakeServer, FakeTeam};
 use tempfile::TempDir;
 
 const CONVERGE: Duration = Duration::from_secs(20);
+const GIVE_UP: Duration = Duration::from_secs(2);
+const PATIENT: Duration = Duration::from_secs(600);
+const RETURNS_WITHIN: Duration = Duration::from_secs(20);
 const TEAM_ID: &str = "org_lab";
 
 struct Tokens {
@@ -48,6 +52,7 @@ impl SyncTokens for Tokens {
 #[derive(Default)]
 struct Steps {
     seen: Mutex<Vec<(SyncPhase, u64, u64)>>,
+    cancelled: AtomicBool,
 }
 
 impl SyncProgress for Steps {
@@ -57,11 +62,19 @@ impl SyncProgress for Steps {
             .expect("steps")
             .push((phase, completed, total));
     }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
 }
 
 impl Steps {
     fn all(&self) -> Vec<(SyncPhase, u64, u64)> {
         self.seen.lock().expect("steps").clone()
+    }
+
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
     }
 }
 
@@ -170,6 +183,66 @@ impl Member {
         )
         .expect("start session")
     }
+}
+
+impl Member {
+    fn spaces_with(&self, server: &FakeServer, limits: WaitLimits) -> Arc<SyncSpaces> {
+        SyncSpaces::with_wait_limits(server.url(), self.client_id.clone(), limits)
+    }
+
+    fn try_share(
+        &self,
+        spaces: &Arc<SyncSpaces>,
+        workspace: &Arc<Workspace>,
+        steps: &Arc<Steps>,
+    ) -> Result<SharedSpaceRecord, SyncFailure> {
+        let (spaces, workspace, steps) = (spaces.clone(), workspace.clone(), steps.clone());
+        let (presence, tokens) = (self.presence(), self.tokens.clone());
+        returns_in_time("share", move || {
+            spaces.share(
+                workspace,
+                TEAM_ID.to_owned(),
+                "Thesis".to_owned(),
+                presence,
+                tokens,
+                steps,
+            )
+        })
+    }
+
+    fn try_join(
+        &self,
+        spaces: &Arc<SyncSpaces>,
+        space_id: &str,
+        steps: &Arc<Steps>,
+    ) -> Result<String, SyncFailure> {
+        let (spaces, steps) = (spaces.clone(), steps.clone());
+        let (space_id, folder) = (space_id.to_owned(), self.folder.clone());
+        let (presence, tokens) = (self.presence(), self.tokens.clone());
+        returns_in_time("join", move || {
+            spaces.join(space_id, folder, presence, tokens, steps)
+        })
+    }
+}
+
+fn returns_in_time<T: Send + 'static>(what: &str, work: impl FnOnce() -> T + Send + 'static) -> T {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = sender.send(work());
+    });
+    receiver
+        .recv_timeout(RETURNS_WITHIN)
+        .unwrap_or_else(|_| panic!("{what} did not return within {RETURNS_WITHIN:?}"))
+}
+
+fn cancelled_soon() -> Arc<Steps> {
+    let steps = Arc::new(Steps::default());
+    let cancelling = steps.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(300));
+        cancelling.cancel();
+    });
+    steps
 }
 
 fn space_files(root: &str) -> BTreeMap<String, String> {
@@ -420,6 +493,77 @@ fn a_share_whose_session_fails_is_undone() {
 }
 
 #[test]
+fn sharing_gives_up_when_the_sync_server_stays_unreachable() {
+    let server = FakeServer::start();
+    let ada = Member::new(&server, "ada");
+    let workspace = ada.open(true);
+    server.refuse_sync(true);
+    let spaces = ada.spaces_with(
+        &server,
+        WaitLimits {
+            offline: GIVE_UP,
+            stall: PATIENT,
+        },
+    );
+    let failed = ada.try_share(&spaces, &workspace, &Arc::new(Steps::default()));
+    assert!(
+        matches!(failed, Err(SyncFailure::Network { .. })),
+        "{failed:?}"
+    );
+    assert_not_shared(&server, &workspace);
+}
+
+#[test]
+fn sharing_gives_up_when_the_upload_stops_moving() {
+    let server = FakeServer::start();
+    let ada = Member::new(&server, "ada");
+    let workspace = ada.open(true);
+    server.rate_limit_next_pushes(u64::MAX);
+    let spaces = ada.spaces_with(
+        &server,
+        WaitLimits {
+            offline: PATIENT,
+            stall: GIVE_UP,
+        },
+    );
+    let failed = ada.try_share(&spaces, &workspace, &Arc::new(Steps::default()));
+    assert!(
+        matches!(failed, Err(SyncFailure::Network { .. })),
+        "{failed:?}"
+    );
+    assert_not_shared(&server, &workspace);
+}
+
+#[test]
+fn a_cancelled_share_is_undone() {
+    let server = FakeServer::start();
+    let ada = Member::new(&server, "ada");
+    let workspace = ada.open(true);
+    server.refuse_sync(true);
+    let failed = ada.try_share(&ada.spaces, &workspace, &cancelled_soon());
+    assert!(
+        matches!(failed, Err(SyncFailure::Cancelled { .. })),
+        "{failed:?}"
+    );
+    assert_not_shared(&server, &workspace);
+}
+
+#[test]
+fn a_share_cancelled_before_it_starts_creates_nothing() {
+    let server = FakeServer::start();
+    let ada = Member::new(&server, "ada");
+    let workspace = ada.open(true);
+    let steps = Arc::new(Steps::default());
+    steps.cancel();
+    let failed = ada.try_share(&ada.spaces, &workspace, &steps);
+    assert!(
+        matches!(failed, Err(SyncFailure::Cancelled { .. })),
+        "{failed:?}"
+    );
+    assert_not_shared(&server, &workspace);
+}
+
+#[test]
 fn sharing_into_a_team_the_user_is_not_in_is_rejected() {
     let server = FakeServer::start();
     let ada = Member::new(&server, "ada");
@@ -525,6 +669,65 @@ fn joining_a_space_of_another_team_leaves_no_folder_behind() {
     );
     assert!(matches!(failed, Err(SyncFailure::Rejected { .. })));
     assert!(!Path::new(&folder).exists());
+}
+
+#[test]
+fn joining_gives_up_when_the_sync_server_stays_unreachable() {
+    let server = FakeServer::start();
+    let ada = Member::new(&server, "ada");
+    let bob = Member::new(&server, "bob");
+    let shared = ada.share(&ada.open(false), Arc::new(Steps::default()));
+    server.refuse_sync(true);
+    let spaces = bob.spaces_with(
+        &server,
+        WaitLimits {
+            offline: GIVE_UP,
+            stall: PATIENT,
+        },
+    );
+    let failed = bob.try_join(&spaces, &shared.id, &Arc::new(Steps::default()));
+    assert!(
+        matches!(failed, Err(SyncFailure::Network { .. })),
+        "{failed:?}"
+    );
+    assert!(!Path::new(&bob.folder).exists());
+}
+
+#[test]
+fn a_cancelled_join_removes_the_folder_it_made() {
+    let server = FakeServer::start();
+    let ada = Member::new(&server, "ada");
+    let bob = Member::new(&server, "bob");
+    let shared = ada.share(&ada.open(false), Arc::new(Steps::default()));
+    server.refuse_sync(true);
+    let failed = bob.try_join(&bob.spaces, &shared.id, &cancelled_soon());
+    assert!(
+        matches!(failed, Err(SyncFailure::Cancelled { .. })),
+        "{failed:?}"
+    );
+    assert!(!Path::new(&bob.folder).exists());
+}
+
+#[test]
+fn a_cancelled_join_into_an_empty_folder_leaves_it_empty() {
+    let server = FakeServer::start();
+    let ada = Member::new(&server, "ada");
+    let bob = Member::new(&server, "bob");
+    let shared = ada.share(&ada.open(false), Arc::new(Steps::default()));
+    fs::create_dir_all(&bob.folder).expect("folder");
+    fs::write(Path::new(&bob.folder).join(".DS_Store"), b"finder").expect("finder file");
+    server.refuse_sync(true);
+    let failed = bob.try_join(&bob.spaces, &shared.id, &cancelled_soon());
+    assert!(
+        matches!(failed, Err(SyncFailure::Cancelled { .. })),
+        "{failed:?}"
+    );
+    let left: Vec<String> = fs::read_dir(&bob.folder)
+        .expect("folder kept")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(left, vec![".DS_Store".to_owned()]);
 }
 
 #[test]

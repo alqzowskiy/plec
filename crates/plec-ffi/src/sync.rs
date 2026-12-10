@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -21,7 +22,11 @@ pub const DEFAULT_SYNC_SERVER: &str = "https://sync.plec.dev";
 const SYNC_SERVER_VARIABLE: &str = "PLEC_SYNC_URL";
 const SIGN_IN_AGAIN: &str = "Sign in again";
 const WAIT_STEP: Duration = Duration::from_millis(200);
-const STALL_LIMIT: Duration = Duration::from_secs(45);
+const OFFLINE_LIMIT: Duration = Duration::from_secs(30);
+const STALL_LIMIT: Duration = Duration::from_secs(120);
+const UNREACHABLE: &str = "Plec could not reach the sync server";
+const STALLED: &str = "The sync server stopped answering";
+const CANCELLED: &str = "Cancelled";
 const IGNORED_ENTRIES: [&str; 1] = [".DS_Store"];
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
@@ -36,6 +41,8 @@ pub enum SyncFailure {
     Storage { message: String },
     #[error("{message}")]
     InvalidArgument { message: String },
+    #[error("{message}")]
+    Cancelled { message: String },
 }
 
 impl From<SyncError> for SyncFailure {
@@ -299,6 +306,17 @@ pub trait SyncObserver: Send + Sync {
 #[uniffi::export(foreign)]
 pub trait SyncProgress: Send + Sync {
     fn progress(&self, phase: SyncPhase, completed: u64, total: u64);
+    fn is_cancelled(&self) -> bool;
+}
+
+fn check_cancelled(progress: &dyn SyncProgress) -> Result<(), SyncFailure> {
+    if progress.is_cancelled() {
+        Err(SyncFailure::Cancelled {
+            message: CANCELLED.to_owned(),
+        })
+    } else {
+        Ok(())
+    }
 }
 
 struct TokenBridge {
@@ -417,6 +435,21 @@ impl SyncAccount {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WaitLimits {
+    pub offline: Duration,
+    pub stall: Duration,
+}
+
+impl Default for WaitLimits {
+    fn default() -> Self {
+        Self {
+            offline: OFFLINE_LIMIT,
+            stall: STALL_LIMIT,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Watch {
     status: Option<SyncStatus>,
@@ -456,12 +489,65 @@ struct Snapshot {
     received: u64,
 }
 
+struct Headway {
+    offline_since: Option<Instant>,
+    last_progress: Instant,
+    pending: Option<u64>,
+    received: u64,
+}
+
+impl Headway {
+    fn new(now: Instant) -> Self {
+        Self {
+            offline_since: Some(now),
+            last_progress: now,
+            pending: None,
+            received: 0,
+        }
+    }
+
+    fn observe(&mut self, snapshot: &Snapshot, now: Instant) {
+        if let Some(SyncStatus::Syncing { pending }) = snapshot.status {
+            self.offline_since = None;
+            if self.pending.is_none_or(|before| pending < before) {
+                self.last_progress = now;
+            }
+            self.pending = Some(pending);
+        } else {
+            self.offline_since.get_or_insert(now);
+        }
+        if snapshot.received > self.received {
+            self.received = snapshot.received;
+            self.last_progress = now;
+        }
+    }
+
+    fn verdict(&self, limits: WaitLimits, now: Instant) -> Result<(), SyncFailure> {
+        if self
+            .offline_since
+            .is_some_and(|since| now.duration_since(since) > limits.offline)
+        {
+            return Err(SyncFailure::Network {
+                message: UNREACHABLE.to_owned(),
+            });
+        }
+        if now.duration_since(self.last_progress) > limits.stall {
+            return Err(SyncFailure::Network {
+                message: STALLED.to_owned(),
+            });
+        }
+        Ok(())
+    }
+}
+
 fn wait_until_synced(
     waiter: &Waiter,
+    limits: WaitLimits,
+    progress: &dyn SyncProgress,
     mut report: impl FnMut(&Snapshot),
 ) -> Result<(), SyncFailure> {
     let mut seen_revision = u64::MAX;
-    let mut last_change = Instant::now();
+    let mut headway = Headway::new(Instant::now());
     loop {
         let snapshot = {
             let watch = lock(&waiter.watch);
@@ -474,10 +560,7 @@ fn wait_until_synced(
             } else {
                 watch
             };
-            if watch.revision != seen_revision {
-                seen_revision = watch.revision;
-                last_change = Instant::now();
-            }
+            seen_revision = watch.revision;
             Snapshot {
                 status: watch.status.clone(),
                 received: watch.received.len() as u64,
@@ -487,9 +570,12 @@ fn wait_until_synced(
         match snapshot.status {
             Some(SyncStatus::Synced) => return Ok(()),
             Some(SyncStatus::Error(message)) => return Err(status_failure(message)),
-            _ if last_change.elapsed() > STALL_LIMIT => return Ok(()),
             _ => {}
         }
+        check_cancelled(progress)?;
+        let now = Instant::now();
+        headway.observe(&snapshot, now);
+        headway.verdict(limits, now)?;
     }
 }
 
@@ -525,16 +611,55 @@ fn has_content(folder: &Path) -> Result<bool, SyncFailure> {
     }
 }
 
+fn entry_names(folder: &Path) -> HashSet<OsString> {
+    fs::read_dir(folder)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.file_name())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 struct JoinedFolder {
     path: PathBuf,
     created: bool,
+    existing: HashSet<OsString>,
     kept: bool,
+}
+
+impl JoinedFolder {
+    fn new(path: PathBuf) -> Self {
+        Self {
+            created: !path.exists(),
+            existing: entry_names(&path),
+            path,
+            kept: false,
+        }
+    }
 }
 
 impl Drop for JoinedFolder {
     fn drop(&mut self) {
-        if self.created && !self.kept {
+        if self.kept {
+            return;
+        }
+        if self.created {
             let _ = fs::remove_dir_all(&self.path);
+            return;
+        }
+        let Ok(entries) = fs::read_dir(&self.path) else {
+            return;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            if self.existing.contains(&entry.file_name()) {
+                continue;
+            }
+            let _ = match entry.file_type() {
+                Ok(kind) if kind.is_dir() => fs::remove_dir_all(entry.path()),
+                _ => fs::remove_file(entry.path()),
+            };
         }
     }
 }
@@ -543,9 +668,18 @@ impl Drop for JoinedFolder {
 pub struct SyncSpaces {
     api: Api,
     client_id: String,
+    limits: WaitLimits,
 }
 
 impl SyncSpaces {
+    pub fn with_wait_limits(server: String, client_id: String, limits: WaitLimits) -> Arc<Self> {
+        Arc::new(Self {
+            api: Api { server },
+            client_id,
+            limits,
+        })
+    }
+
     fn session_config(&self, space_id: &str, user: PresenceRecord) -> SessionConfig {
         let mut user: Presence = user.into();
         user.client_id = self.client_id.clone();
@@ -578,6 +712,7 @@ impl SyncSpaces {
         let attachments = bridge.local_attachment_changes()?;
         let attachment_total = attachments.len() as u64;
         for (index, (relative, absolute)) in attachments.into_iter().enumerate() {
+            check_cancelled(progress)?;
             progress.progress(
                 SyncPhase::UploadingAttachments,
                 index as u64,
@@ -623,6 +758,7 @@ impl SyncSpaces {
         tokens: Arc<dyn SyncTokens>,
         progress: &dyn SyncProgress,
     ) -> Result<(), SyncFailure> {
+        check_cancelled(progress)?;
         let total = self.stage_share(workspace, space, &user.user_id, tokens.as_ref(), progress)?;
         progress.progress(SyncPhase::SendingDocuments, 0, total);
         let waiter = Arc::new(Waiter::default());
@@ -632,7 +768,7 @@ impl SyncSpaces {
             Arc::new(TokenBridge { tokens }),
             waiter.clone(),
         )?;
-        let outcome = wait_until_synced(&waiter, |snapshot| {
+        let outcome = wait_until_synced(&waiter, self.limits, progress, |snapshot| {
             let sent = match snapshot.status {
                 Some(SyncStatus::Syncing { pending }) => total.saturating_sub(pending),
                 Some(SyncStatus::Synced) => total,
@@ -651,10 +787,7 @@ impl SyncSpaces {
 impl SyncSpaces {
     #[uniffi::constructor]
     pub fn new(server: String, client_id: String) -> Arc<Self> {
-        Arc::new(Self {
-            api: Api { server },
-            client_id,
-        })
+        Self::with_wait_limits(server, client_id, WaitLimits::default())
     }
 
     pub fn list(&self, access_token: String) -> Result<Vec<SharedSpaceRecord>, SyncFailure> {
@@ -700,6 +833,7 @@ impl SyncSpaces {
                 message: "The shared space needs a name".to_owned(),
             });
         }
+        check_cancelled(progress.as_ref())?;
         progress.progress(SyncPhase::Preparing, 0, 0);
         let space: SharedSpaceRecord = authorized(tokens.as_ref(), |token| {
             self.api.create_space(token, &org_id, &name)
@@ -731,12 +865,9 @@ impl SyncSpaces {
                 message: "Choose an empty folder for the team space".to_owned(),
             });
         }
+        check_cancelled(progress.as_ref())?;
         progress.progress(SyncPhase::Preparing, 0, 0);
-        let mut joined = JoinedFolder {
-            created: !path.exists(),
-            path,
-            kept: false,
-        };
+        let mut joined = JoinedFolder::new(path);
         let workspace = core::Workspace::open(&joined.path, core::Language::system())?;
         let store = SyncStore::open(workspace.root())?;
         store.set_link(&Link {
@@ -751,7 +882,7 @@ impl SyncSpaces {
             Arc::new(TokenBridge { tokens }),
             waiter.clone(),
         )?;
-        let outcome = wait_until_synced(&waiter, |snapshot| {
+        let outcome = wait_until_synced(&waiter, self.limits, progress.as_ref(), |snapshot| {
             let total = shared_object_count(&store);
             progress.progress(
                 SyncPhase::ReceivingDocuments,

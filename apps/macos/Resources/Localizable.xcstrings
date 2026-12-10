@@ -321,6 +321,16 @@
         }
       }
     },
+    "Cancelling…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена…"
+          }
+        }
+      }
+    },
     "Changed": {
       "localizations": {
         "ru": {

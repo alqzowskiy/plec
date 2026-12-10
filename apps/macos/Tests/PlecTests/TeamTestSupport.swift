@@ -224,6 +224,7 @@ nonisolated final class FakeSyncSpaces: SyncSpacesProtocol, @unchecked Sendable 
     private var requests: [ShareRequest] = []
     private var teamMembers: [MemberRecord] = []
     private var linksWhenSharing = false
+    private var waitsForCancel = false
     private let gates = CallGates()
 
     var calls: [String] {
@@ -278,6 +279,24 @@ nonisolated final class FakeSyncSpaces: SyncSpacesProtocol, @unchecked Sendable 
         gates.hold("share")
     }
 
+    func waitForCancel() {
+        lock.withLock { waitsForCancel = true }
+    }
+
+    private func waitForCancelIfAsked(_ progress: SyncProgress) throws {
+        guard lock.withLock({ waitsForCancel }) else {
+            return
+        }
+        let deadline = Date().addingTimeInterval(5)
+        while !progress.isCancelled() {
+            guard Date() < deadline else {
+                throw SyncFailure.Network(message: "nobody cancelled")
+            }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        throw SyncFailure.Cancelled(message: "Cancelled")
+    }
+
     func releaseShares() {
         gates.release("share")
     }
@@ -321,6 +340,7 @@ nonisolated final class FakeSyncSpaces: SyncSpacesProtocol, @unchecked Sendable 
             progress.progress(phase: phase, completed: completed, total: total)
         }
         gates.pass("share")
+        try waitForCancelIfAsked(progress)
         if lock.withLock({ linksWhenSharing }) {
             try TeamFixtures.writeLink(into: workspace.rootPath(), spaceID: lock.withLock { shared.id })
         }
@@ -340,6 +360,7 @@ nonisolated final class FakeSyncSpaces: SyncSpacesProtocol, @unchecked Sendable 
         lock.withLock { log.append("join:\(spaceId):\(folder)") }
         _ = try tokens.accessToken()
         progress.progress(phase: .receivingDocuments, completed: 1, total: 2)
+        try waitForCancelIfAsked(progress)
         if let failure = lock.withLock({ joinFailure }) {
             throw failure
         }

@@ -149,6 +149,22 @@ struct TeamSnapshotTests {
             )
         )
         #expect(OffscreenSnapshot.distinctColors(in: sending) > 8)
+        let cancelling = try #require(
+            OffscreenSnapshot.write(
+                ShareSpaceForm(
+                    spaceName: "Thesis",
+                    teams: teams,
+                    activity: .cancelling,
+                    teamID: .constant(TeamFixtures.lab.id),
+                    onCreateTeam: {},
+                    onCancel: {},
+                    onShare: { _ in }
+                ),
+                size: CGSize(width: 460, height: 360),
+                named: "share-sheet-cancelling"
+            )
+        )
+        #expect(OffscreenSnapshot.distinctColors(in: cancelling) > 8)
         OffscreenSnapshot.write(
             ShareSpaceForm(
                 spaceName: "Thesis",

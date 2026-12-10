@@ -60,6 +60,10 @@ impl SyncProgress for Steps {
     fn progress(&self, phase: SyncPhase, _completed: u64, _total: u64) {
         self.seen.lock().expect("steps").push(phase);
     }
+
+    fn is_cancelled(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Default)]
