@@ -153,6 +153,59 @@ struct CardEditingTests {
     }
 
     @Test
+    func aDirectionDescriptionOpensAsTheFirstParagraphOfItsText() async throws {
+        let space = try await TestSpace.make()
+        defer {
+            space.remove()
+        }
+        let direction = try await space.create(
+            .direction,
+            title: "Mode collapse",
+            fields: [Field(name: "description", value: .text(value: "Why models drift."))],
+            body: "Notes."
+        )
+        let file = space.root.appending(path: direction.path)
+        let before = try String(contentsOf: file, encoding: .utf8)
+        let editor = await space.editor(for: direction.id)
+
+        #expect(editor.bodyText.trimmingCharacters(in: .newlines) == "Why models drift.\n\nNotes.")
+        #expect(editor.propertySpecs.isEmpty)
+        #expect(!editor.hasUnsavedEdits)
+        #expect(await editor.saveBeforeLeaving() == .nothingPending)
+        #expect(try String(contentsOf: file, encoding: .utf8) == before)
+
+        editor.bodyText = "Why models drift.\n\nNotes, revised."
+        await editor.flush()
+
+        let saved = try await space.object(direction.id)
+        #expect(saved.body.trimmingCharacters(in: .newlines) == "Why models drift.\n\nNotes, revised.")
+        #expect(saved.fields.value(named: "description") == nil)
+        #expect(!editor.hasUnsavedEdits)
+    }
+
+    @Test
+    func editingOnlyTheTagsOfADirectionKeepsItsDescription() async throws {
+        let space = try await TestSpace.make()
+        defer {
+            space.remove()
+        }
+        let direction = try await space.create(
+            .direction,
+            title: "Data attribution",
+            fields: [Field(name: "description", value: .text(value: "Tracing behavior to data."))]
+        )
+        let editor = await space.editor(for: direction.id)
+
+        editor.tags = ["attribution"]
+        await editor.flush()
+
+        let saved = try await space.object(direction.id)
+        #expect(saved.tags == ["attribution"])
+        #expect(saved.fields.text("description") == "Tracing behavior to data.")
+        #expect(saved.body.isEmpty)
+    }
+
+    @Test
     func theAppKeepsANewCardInMemoryUntilItIsNamed() async throws {
         let root = FileManager.default.temporaryDirectory
             .appending(path: "plec-new-card-\(UUID().uuidString)", directoryHint: .isDirectory)

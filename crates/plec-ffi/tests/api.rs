@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 use plec_ffi::{
     BoardNode, BoardNodeKind, Field, FieldKind, FieldPlacement, FieldValue, Language, ListQuery,
     ObjectDraft, ObjectPatch, ObjectType, PdfDownloadObserver, PlecFailure, SortKey, VaultChange,
-    VaultObserver, Workspace, board_metrics, core_version, field_specs, new_board_element_id,
+    VaultObserver, Workspace, board_metrics, core_version, field_specs, fold_into_body,
+    new_board_element_id,
 };
 use tempfile::TempDir;
 
@@ -301,6 +302,14 @@ fn schema_and_helpers_are_exposed() {
         .expect("pipeline stage");
     assert_eq!(stage.placement, FieldPlacement::WhenSet);
     assert_eq!(stance.placement, FieldPlacement::Property);
+    assert_eq!(
+        field_specs(ObjectType::Direction)[0].placement,
+        FieldPlacement::Body
+    );
+    assert_eq!(
+        fold_into_body("Scope.".into(), "Open questions.".into()),
+        "Scope.\n\nOpen questions."
+    );
     assert_eq!(new_board_element_id().len(), 16);
     assert_ne!(new_board_element_id(), new_board_element_id());
 }

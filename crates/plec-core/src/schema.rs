@@ -26,6 +26,7 @@ impl FieldKind {
 pub enum FieldPlacement {
     Property,
     WhenSet,
+    Body,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,7 +101,10 @@ const IDEA_FIELDS: &[FieldSpec] = &[
     ),
 ];
 
-const DIRECTION_FIELDS: &[FieldSpec] = &[plain("description", FieldKind::LongText)];
+const DIRECTION_FIELDS: &[FieldSpec] = &[placed(
+    plain("description", FieldKind::LongText),
+    FieldPlacement::Body,
+)];
 
 pub fn field_specs(object_type: ObjectType) -> &'static [FieldSpec] {
     match object_type {
@@ -214,6 +218,19 @@ fn normalize_choice(spec: &FieldSpec, value: FieldValue) -> PlecResult<Option<Fi
     }
 }
 
+pub fn fold_into_body(lead: &str, body: &str) -> String {
+    let lead = lead.trim();
+    if lead.is_empty() {
+        return body.to_owned();
+    }
+    let rest = body.trim_start_matches(['\n', '\r']);
+    if rest.trim().is_empty() {
+        lead.to_owned()
+    } else {
+        format!("{lead}\n\n{rest}")
+    }
+}
+
 pub fn clean_list(items: Vec<String>) -> Vec<String> {
     let mut cleaned: Vec<String> = Vec::new();
     for item in items {
@@ -310,6 +327,21 @@ mod tests {
                 .iter()
                 .all(|spec| spec.placement == FieldPlacement::Property)
         );
+    }
+
+    #[test]
+    fn a_direction_description_belongs_in_the_body() {
+        let description = field_spec(ObjectType::Direction, "description").expect("description");
+        assert_eq!(description.placement, FieldPlacement::Body);
+        assert_eq!(
+            fold_into_body("  Why models drift. ", "\nNotes.\n"),
+            "Why models drift.\n\nNotes.\n"
+        );
+        assert_eq!(
+            fold_into_body("Why models drift.", "\n"),
+            "Why models drift."
+        );
+        assert_eq!(fold_into_body("  ", "Notes."), "Notes.");
     }
 
     #[test]

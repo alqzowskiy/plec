@@ -98,16 +98,11 @@ pub fn direction_seeds(language: Language) -> Vec<SeedObject> {
                 Language::English => english,
                 Language::Russian => russian,
             };
-            let mut fields = FieldMap::new();
-            fields.insert(
-                "description".to_owned(),
-                FieldValue::Text((*description).to_owned()),
-            );
             SeedObject {
                 object_type: ObjectType::Direction,
                 title: (*title).to_owned(),
-                fields,
-                body: String::new(),
+                fields: FieldMap::new(),
+                body: format!("{description}\n"),
             }
         })
         .collect()
@@ -219,19 +214,19 @@ mod tests {
     }
 
     #[test]
-    fn seven_directions_have_descriptions_in_both_languages() {
+    fn seven_directions_describe_themselves_in_the_text_in_both_languages() {
         for language in [Language::English, Language::Russian] {
             let directions = direction_seeds(language);
             assert_eq!(directions.len(), 7);
-            assert!(directions.iter().all(|direction| {
-                direction.fields["description"]
-                    .as_text()
-                    .is_some_and(|text| text.len() > 20)
-            }));
+            assert!(
+                directions
+                    .iter()
+                    .all(|direction| direction.fields.is_empty() && direction.body.len() > 20)
+            );
         }
         let english = direction_seeds(Language::English);
         let russian = direction_seeds(Language::Russian);
-        assert_ne!(english[0].fields, russian[0].fields);
+        assert_ne!(english[0].body, russian[0].body);
         assert_eq!(english[0].title, russian[0].title);
     }
 

@@ -118,6 +118,7 @@ final class ObjectEditorModel {
             switch spec.placement {
             case .property: true
             case .whenSet: fields[spec.name] != nil || saved.contains(spec.name)
+            case .body: false
             }
         }
     }
@@ -131,11 +132,30 @@ final class ObjectEditorModel {
         isAdoptingRemoteState = true
         detail = remote
         title = remote.title
-        bodyText = remote.body
+        bodyText = presentedBody(of: remote)
         tags = remote.tags
-        fields = Dictionary(remote.fields.map { ($0.name, $0.value) }) { first, _ in first }
+        fields = presentedFields(of: remote)
         isAdoptingRemoteState = false
         hasConflict = false
+    }
+
+    private var namesFoldedIntoBody: [String] {
+        specs.filter { $0.placement == .body }.map(\.name)
+    }
+
+    private func presentedBody(of detail: ObjectDetail) -> String {
+        namesFoldedIntoBody.reversed().reduce(detail.body) { body, name in
+            guard case .text(let lead) = detail.fields.value(named: name) else {
+                return body
+            }
+            return foldIntoBody(lead: lead, body: body)
+        }
+    }
+
+    private func presentedFields(of detail: ObjectDetail) -> [String: FieldValue] {
+        let folded = Set(namesFoldedIntoBody)
+        let shown = detail.fields.filter { !folded.contains($0.name) }
+        return Dictionary(shown.map { ($0.name, $0.value) }) { first, _ in first }
     }
 
     private static func withoutTrailingNewlines(_ text: String) -> String {
@@ -150,13 +170,17 @@ final class ObjectEditorModel {
         guard let detail else {
             return nil
         }
-        let saved = Dictionary(detail.fields.map { ($0.name, $0.value) }) { first, _ in first }
+        let saved = presentedFields(of: detail)
         let changedFields = fields.compactMap { name, value in
             saved[name] == value ? nil : Field(name: name, value: value)
         }
-        let clearedFields = saved.keys.filter { fields[$0] == nil }
+        var clearedFields = saved.keys.filter { fields[$0] == nil }
         let bodyChanged =
-            Self.withoutTrailingNewlines(bodyText) != Self.withoutTrailingNewlines(detail.body)
+            Self.withoutTrailingNewlines(bodyText)
+            != Self.withoutTrailingNewlines(presentedBody(of: detail))
+        if bodyChanged {
+            clearedFields += namesFoldedIntoBody.filter { detail.fields.value(named: $0) != nil }
+        }
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let titleChanged = includingTitle && !cleanTitle.isEmpty && cleanTitle != detail.title
         let patch = ObjectPatch(

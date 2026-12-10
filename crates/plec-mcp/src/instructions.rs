@@ -13,7 +13,8 @@ direction titles), method, metric, stance (supports | contradicts | neutral | un
 - idea: title, status (raw | developing | tested | dropped), directions (list). Optional \
 pipeline_stage (diagnose | gaps | collect | train | measure), only for ideas placed on the \
 Pipeline board.
-- direction: title, description. Directions are the research areas everything else is filed under.
+- direction: title. Directions are the research areas everything else is filed under. Say what \
+a direction covers in its body; older files may still keep that in a description field.
 Every object also has id, tags, created, updated, typed relations (relates_to, supports, \
 contradicts, builds_on, part_of) and a free Markdown body. [[Title]] inside a body is a link, \
 and backlinks are computed automatically. When two objects share a name, link with the folder: \

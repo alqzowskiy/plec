@@ -197,7 +197,7 @@ Creates one to twenty objects in order.
 
 If an object in the batch is rejected, the ones before it stay created and the answer adds `failed_index` and `error`.
 
-Field values are text, an integer or a list of strings. The field names of each type are listed in [DATA_FORMAT.md](DATA_FORMAT.md). Papers, concepts and ideas are filed under directions with the `directions` list.
+Field values are text, an integer or a list of strings. The field names of each type are listed in [DATA_FORMAT.md](DATA_FORMAT.md). Papers, concepts and ideas are filed under directions with the `directions` list. A direction says what it covers in its body; `description` is still accepted for files written by earlier versions.
 
 #### `import_arxiv`
 

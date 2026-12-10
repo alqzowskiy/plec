@@ -29,6 +29,11 @@ pub fn field_specs(object_type: ObjectType) -> Vec<FieldSpec> {
 }
 
 #[uniffi::export]
+pub fn fold_into_body(lead: String, body: String) -> String {
+    core::schema::fold_into_body(&lead, &body)
+}
+
+#[uniffi::export]
 pub fn saved_vault_path() -> Option<String> {
     settings::load_settings()
         .vault_path

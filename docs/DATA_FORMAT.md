@@ -78,7 +78,9 @@ Free Markdown written by you. See [[Entropy]].
 | paper | `authors` (list), `year` (integer), `venue`, `url`, `arxiv_id`, `doi`, `abstract`, `pdf` (path relative to the vault), `directions` (list of direction titles), `method`, `metric`, `stance` (`supports`, `contradicts`, `neutral`, `unknown`), `status` (`to_read`, `reading`, `read`) |
 | concept | `aliases` (list), `directions` (list) |
 | idea | `status` (`raw`, `developing`, `tested`, `dropped`), `directions` (list of direction titles), `pipeline_stage` (`diagnose`, `gaps`, `collect`, `train`, `measure`, optional; the app shows it only on ideas that already have one) |
-| direction | `description` |
+| direction | `description` (written by earlier versions; new directions keep it in the body) |
+
+A direction says what it covers in its Markdown body. Files from earlier versions may still carry a `description` key: the app shows it as the first paragraph of the text, and the first time you edit that text it moves the paragraph into the body and removes the key. Opening such a direction does not change the file.
 
 Empty values are left out of the file. Choice keys with a default (`stance`, both `status` keys) are always written.
 
@@ -172,6 +174,6 @@ The Plec app, the MCP server and any other editor may change the vault at the sa
 
 ## Starter data
 
-A new space is empty unless you ask for the example research notes when creating it. Opening an existing folder in the app never adds them, even when the folder is empty. The example consists of seven direction files, the idea with the main hypothesis, and the boards `Pipeline` and `Hypothesis`. Texts and section labels follow the system language, English or Russian.
+A new space is empty unless you ask for the example research notes when creating it. Opening an existing folder in the app never adds them, even when the folder is empty. The example consists of seven direction files, each describing itself in its text, the idea with the main hypothesis, and the boards `Pipeline` and `Hypothesis`. Texts and section labels follow the system language, English or Russian.
 
 The MCP server adds the same example when it is pointed with `--vault` at a folder that is completely empty. A folder that already contains anything visible is never seeded.

@@ -138,7 +138,7 @@ pub struct NewObject {
     pub title: String,
     #[serde(default)]
     #[schemars(
-        description = "Type-specific fields. paper: authors (list), year (integer), venue, url, arxiv_id, abstract, pdf, directions (list of direction titles), method, metric, stance, status. concept: aliases (list), directions (list). idea: status, directions (list), pipeline_stage (optional, only for the Pipeline board). direction: description."
+        description = "Type-specific fields. paper: authors (list), year (integer), venue, url, arxiv_id, abstract, pdf, directions (list of direction titles), method, metric, stance, status. concept: aliases (list), directions (list). idea: status, directions (list), pipeline_stage (optional, only for the Pipeline board). direction: description (older files only; write what a direction covers in the body instead)."
     )]
     pub fields: Map<String, Value>,
     #[serde(default)]

@@ -95,9 +95,14 @@ mirror_enum!(
 pub enum FieldPlacement {
     Property,
     WhenSet,
+    Body,
 }
 
-mirror_enum!(FieldPlacement, schema::FieldPlacement, [Property, WhenSet]);
+mirror_enum!(
+    FieldPlacement,
+    schema::FieldPlacement,
+    [Property, WhenSet, Body]
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum AgentClient {
