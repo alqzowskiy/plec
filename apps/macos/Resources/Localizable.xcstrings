@@ -1121,12 +1121,62 @@
         }
       }
     },
+    "Filter #%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр #%@"
+          }
+        }
+      }
+    },
+    "Filter Concepts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр понятий"
+          }
+        }
+      }
+    },
+    "Filter Directions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр направлений"
+          }
+        }
+      }
+    },
+    "Filter Ideas": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр идей"
+          }
+        }
+      }
+    },
     "Filter List": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Фильтр по списку"
+          }
+        }
+      }
+    },
+    "Filter Papers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр статей"
           }
         }
       }

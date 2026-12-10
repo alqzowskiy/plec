@@ -255,6 +255,17 @@ struct NavigationTests {
     }
 
     @Test
+    func theFilterFieldSaysWhichListItFilters() throws {
+        #expect(FilterBar.prompt(for: .objects(.concept)) == String(localized: "Filter Concepts"))
+        #expect(FilterBar.prompt(for: .objects(.concept)) != FilterBar.prompt(for: .objects(.paper)))
+        #expect(FilterBar.prompt(for: .tag("ml")).hasSuffix("#ml"))
+        let path = try #require(Bundle.main.path(forResource: "ru", ofType: "lproj"))
+        let russian = try #require(Bundle(path: path))
+        #expect(russian.localizedString(forKey: "Filter Concepts", value: nil, table: nil) == "Фильтр понятий")
+        #expect(russian.localizedString(forKey: "Filter #%@", value: nil, table: nil) == "Фильтр #%@")
+    }
+
+    @Test
     func eachSpaceKeepsItsOwnRecentItemsNewestFirst() async throws {
         let vault = try await SampleVault.make()
         let other = FileManager.default.temporaryDirectory

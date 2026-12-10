@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Quick Open (⌘K) with an empty search starts with the objects and boards you opened most recently in the current space. Each space keeps its own short list.
+- The filter field above a list says what it filters, for example "Filter Concepts".
 
 ## [0.4.0] - 2026-12-10
 

@@ -83,7 +83,12 @@ struct ContentColumn: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 14)
                 .padding(.bottom, 6)
-                FilterBar(text: $list.searchText, isFocused: $searchIsFocused, showsPaperSort: showsPapers)
+                FilterBar(
+                    text: $list.searchText,
+                    isFocused: $searchIsFocused,
+                    prompt: FilterBar.prompt(for: model.selection),
+                    showsPaperSort: showsPapers
+                )
             }
         }
     }
@@ -164,7 +169,19 @@ struct ContentColumn: View {
 struct FilterBar: View {
     @Binding var text: String
     var isFocused: FocusState<Bool>.Binding
+    var prompt = String(localized: "Filter")
     var showsPaperSort = false
+
+    static func prompt(for selection: SidebarSelection?) -> String {
+        switch selection {
+        case .objects(.paper): String(localized: "Filter Papers")
+        case .objects(.concept): String(localized: "Filter Concepts")
+        case .objects(.idea): String(localized: "Filter Ideas")
+        case .objects(.direction): String(localized: "Filter Directions")
+        case .tag(let tag): String(localized: "Filter #\(tag)")
+        case .home, .board, .activity, .trash, .none: String(localized: "Filter")
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -172,8 +189,9 @@ struct FilterBar: View {
                 Image(systemName: "line.3.horizontal.decrease")
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
-                TextField("", text: $text, prompt: Text("Filter").foregroundStyle(.tertiary))
+                TextField("", text: $text, prompt: Text(prompt).foregroundStyle(.tertiary))
                     .textFieldStyle(.plain)
+                    .accessibilityLabel(prompt)
                     .focused(isFocused)
                     .onExitCommand {
                         text = ""
