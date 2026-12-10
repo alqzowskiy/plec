@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
 ### Added
 
 - Opening a paper shows its PDF right next to the note, with page numbers, zoom, find, highlights and quotes into the note. While the PDF downloads, its place shows how far along it is. A paper without a PDF offers Download PDF there when it comes from arXiv and Attach PDF… otherwise, and a PDF file can simply be dropped in. A failed download can be tried again. The reader still opens in its own window too.
