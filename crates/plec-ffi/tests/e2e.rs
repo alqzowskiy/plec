@@ -136,6 +136,7 @@ impl Member {
             name: self.client_id.clone(),
             color: "#4C8DFF".to_owned(),
             object_id: None,
+            editing: false,
         }
     }
 

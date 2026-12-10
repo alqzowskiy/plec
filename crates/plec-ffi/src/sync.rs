@@ -295,6 +295,7 @@ pub struct PresenceRecord {
     pub name: String,
     pub color: String,
     pub object_id: Option<String>,
+    pub editing: bool,
 }
 
 impl From<Presence> for PresenceRecord {
@@ -305,6 +306,7 @@ impl From<Presence> for PresenceRecord {
             name: presence.name,
             color: presence.color,
             object_id: presence.object_id,
+            editing: presence.editing,
         }
     }
 }
@@ -317,6 +319,7 @@ impl From<PresenceRecord> for Presence {
             name: record.name,
             color: record.color,
             object_id: record.object_id,
+            editing: record.editing,
         }
     }
 }
@@ -864,6 +867,7 @@ impl SyncSpaces {
         let mut user: Presence = user.into();
         user.client_id = self.client_id.clone();
         user.object_id = None;
+        user.editing = false;
         SessionConfig {
             server: self.api.server.clone(),
             space_id: space_id.to_owned(),
@@ -1102,6 +1106,7 @@ impl SyncSession {
         let mut user: Presence = user.into();
         user.client_id = client_id.clone();
         user.object_id = None;
+        user.editing = false;
         let config = SessionConfig {
             server: link.server.clone(),
             space_id: link.space_id,
@@ -1125,6 +1130,12 @@ impl SyncSession {
     pub fn set_viewing(&self, object_id: Option<String>) {
         if let Some(session) = lock(&self.session).as_ref() {
             session.set_viewing(object_id);
+        }
+    }
+
+    pub fn set_editing(&self, editing: bool) {
+        if let Some(session) = lock(&self.session).as_ref() {
+            session.set_editing(editing);
         }
     }
 

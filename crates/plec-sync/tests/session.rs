@@ -174,6 +174,7 @@ impl Member {
                 name: capitalized(&self.user),
                 color: "#3366ff".to_owned(),
                 object_id: None,
+                editing: false,
             },
         };
         let session = Session::start(
@@ -623,6 +624,26 @@ fn presence_shows_both_members_and_what_they_view() {
     assert!(bob.presence().iter().any(|member| {
         member.client_id == "client-bob" && member.object_id.as_deref() == Some(id.as_str())
     }));
+    assert!(ann.presence().iter().all(|member| !member.editing));
+    bob.session().set_editing(true);
+    assert!(
+        wait_until(CONVERGE, || ann.presence().iter().any(|member| {
+            member.user_id == "bob"
+                && member.editing
+                && member.object_id.as_deref() == Some(id.as_str())
+        })),
+        "ann did not see that bob is editing"
+    );
+    let board = "board:Boards/Plan.canvas".to_owned();
+    bob.session().set_viewing(Some(board.clone()));
+    assert!(
+        wait_until(CONVERGE, || ann.presence().iter().any(|member| {
+            member.user_id == "bob"
+                && !member.editing
+                && member.object_id.as_deref() == Some(board.as_str())
+        })),
+        "moving to a board did not end editing the note"
+    );
     drop(bob);
     assert!(
         wait_until(CONVERGE, || ann.presence().len() == 1),

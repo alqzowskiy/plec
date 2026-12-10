@@ -42,6 +42,7 @@ pub struct Presence {
     pub name: String,
     pub color: String,
     pub object_id: Option<String>,
+    pub editing: bool,
 }
 
 pub trait SessionObserver: Send + Sync {
@@ -743,6 +744,10 @@ impl Session {
 
     pub fn set_viewing(&self, object_id: Option<String>) {
         let _ = self.commands.send(ClientCommand::Viewing(object_id));
+    }
+
+    pub fn set_editing(&self, editing: bool) {
+        let _ = self.commands.send(ClientCommand::Editing(editing));
     }
 
     pub fn status(&self) -> SyncStatus {

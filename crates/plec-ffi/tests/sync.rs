@@ -153,6 +153,7 @@ impl Member {
             name: self.user.to_uppercase(),
             color: "#4C8DFF".to_owned(),
             object_id: None,
+            editing: false,
         }
     }
 
@@ -925,6 +926,23 @@ fn a_session_carries_edits_between_members_and_shows_who_is_online() {
             .iter()
             .any(|member| member.user_id == "bob" && member.object_id == Some(created.id.clone()))
     });
+    bob_session.set_editing(true);
+    eventually("Ada to see that Bob is editing", || {
+        ada_observer
+            .presence
+            .lock()
+            .expect("presence")
+            .iter()
+            .any(|member| member.user_id == "bob" && member.editing)
+    });
+    assert!(
+        bob_observer
+            .presence
+            .lock()
+            .expect("presence")
+            .iter()
+            .any(|member| member.user_id == "bob" && member.editing)
+    );
     assert!(
         ada_observer
             .statuses

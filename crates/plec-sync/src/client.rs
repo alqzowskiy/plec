@@ -69,8 +69,12 @@ pub(crate) enum ClientCommand {
         update: Vec<u8>,
     },
     Viewing(Option<String>),
+    Editing(bool),
     Stop,
 }
+
+const ONLINE: &str = "online";
+const EDITING: &str = "editing";
 
 enum Outcome {
     Stopped,
@@ -569,7 +573,11 @@ impl Client {
             match self.context.commands.recv_timeout(remaining) {
                 Ok(ClientCommand::Stop) | Err(RecvTimeoutError::Disconnected) => return false,
                 Ok(ClientCommand::Viewing(object_id)) => {
-                    self.context.me.object_id = object_id;
+                    self.view(object_id);
+                    self.publish_presence();
+                }
+                Ok(ClientCommand::Editing(editing)) => {
+                    self.context.me.editing = editing;
                     self.publish_presence();
                 }
                 Ok(ClientCommand::Push { .. }) => {}
@@ -586,9 +594,19 @@ impl Client {
                 color: self.context.me.color.clone(),
             },
             object: self.context.me.object_id.clone(),
-            state: "online".to_owned(),
+            state: if self.context.me.editing {
+                EDITING
+            } else {
+                ONLINE
+            }
+            .to_owned(),
         };
         serde_json::to_vec(&payload).unwrap_or_default()
+    }
+
+    fn view(&mut self, object_id: Option<String>) {
+        self.context.me.object_id = object_id;
+        self.context.me.editing = false;
     }
 
     fn send_awareness(&self, socket: &mut Socket) -> bool {
@@ -639,6 +657,7 @@ impl Client {
             name: parsed.user.name,
             color: parsed.user.color,
             object_id: parsed.object,
+            editing: parsed.state == EDITING,
         };
         let changed = self
             .others
@@ -778,7 +797,14 @@ impl Client {
                     }
                 }
                 Ok(ClientCommand::Viewing(object_id)) => {
-                    self.context.me.object_id = object_id;
+                    self.view(object_id);
+                    self.publish_presence();
+                    if connection.phase.is_welcomed() && !self.send_awareness(socket) {
+                        return Some(Outcome::Disconnected);
+                    }
+                }
+                Ok(ClientCommand::Editing(editing)) => {
+                    self.context.me.editing = editing;
                     self.publish_presence();
                     if connection.phase.is_welcomed() && !self.send_awareness(socket) {
                         return Some(Outcome::Disconnected);
