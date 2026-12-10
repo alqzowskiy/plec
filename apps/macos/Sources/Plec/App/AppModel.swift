@@ -245,11 +245,14 @@ final class AppModel {
             return false
         }
         let shared = await teamSpaces.share(workspace: client.workspace, team: team, name: currentSpaceName)
+        guard shared != nil else {
+            return false
+        }
         spaceLink = syncLink(spacePath: vaultPath)
         if spaceLink != nil {
             await sync.open(workspace: client.workspace, path: vaultPath)
         }
-        return shared != nil
+        return true
     }
 
     func defaultFolder(for space: SharedSpaceRecord) async -> String {

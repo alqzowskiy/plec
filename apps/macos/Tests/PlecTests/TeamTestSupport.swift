@@ -53,6 +53,13 @@ nonisolated enum TeamFixtures {
     static func storedAda(refreshToken: String = "refresh-1") -> StoredAccount {
         StoredAccount(refreshToken: refreshToken, user: ada, teams: [lab])
     }
+
+    static func writeLink(into root: String, spaceID: String) throws {
+        let folder = URL(fileURLWithPath: root).appending(path: ".plec/sync", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let link = ["server": "https://sync.example.test", "space_id": spaceID, "user_id": ada.id]
+        try JSONSerialization.data(withJSONObject: link).write(to: folder.appending(path: "link.json"))
+    }
 }
 
 func waitFor(_ what: String, _ condition: () -> Bool) async {
@@ -216,6 +223,7 @@ nonisolated final class FakeSyncSpaces: SyncSpacesProtocol, @unchecked Sendable 
     private var log: [String] = []
     private var requests: [ShareRequest] = []
     private var teamMembers: [MemberRecord] = []
+    private var linksWhenSharing = false
 
     var calls: [String] {
         lock.withLock { log }
@@ -261,6 +269,10 @@ nonisolated final class FakeSyncSpaces: SyncSpacesProtocol, @unchecked Sendable 
         lock.withLock { self.steps = steps }
     }
 
+    func linkWhenSharing() {
+        lock.withLock { linksWhenSharing = true }
+    }
+
     private func check(_ token: String) throws {
         let accepted = lock.withLock { self.accepted }
         if let accepted, token != accepted {
@@ -298,6 +310,9 @@ nonisolated final class FakeSyncSpaces: SyncSpacesProtocol, @unchecked Sendable 
         _ = try tokens.accessToken()
         for (phase, completed, total) in lock.withLock({ steps }) {
             progress.progress(phase: phase, completed: completed, total: total)
+        }
+        if lock.withLock({ linksWhenSharing }) {
+            try TeamFixtures.writeLink(into: workspace.rootPath(), spaceID: lock.withLock { shared.id })
         }
         if let failure = lock.withLock({ shareFailure }) {
             throw failure

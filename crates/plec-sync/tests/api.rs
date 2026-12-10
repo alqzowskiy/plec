@@ -9,6 +9,7 @@ use plec_core::vault::revision_of;
 use plec_sync::SyncError;
 use plec_sync::api::{Api, Member, SharedSpace, Team, Tokens, User};
 use plec_sync::doc::AttachmentEntry;
+use plec_sync::fake_server::{FakeServer, FakeTeam};
 
 #[derive(Clone, Debug)]
 struct Recorded {
@@ -306,6 +307,89 @@ fn server_errors_are_reported() {
     );
     assert!(matches!(api.spaces("access"), Err(SyncError::Parse(_))));
     assert_eq!(server.requests().len(), 4);
+}
+
+#[test]
+fn a_space_is_deleted_with_the_access_token() {
+    let server = Scripted::start(|_| {
+        vec![
+            json(204, ""),
+            json(401, r#"{"error":"unauthorized"}"#),
+            json(
+                403,
+                r#"{"error":"only the creator or an admin can delete"}"#,
+            ),
+            json(404, r#"{"error":"not found"}"#),
+        ]
+    });
+    let api = server.api();
+    assert_eq!(api.delete_space("access-1", "space 1"), Ok(()));
+    assert_eq!(
+        api.delete_space("old", "space-1"),
+        Err(SyncError::Unauthorized)
+    );
+    assert_eq!(
+        api.delete_space("access-1", "space-1"),
+        Err(SyncError::Http {
+            status: 403,
+            message: "only the creator or an admin can delete".to_owned()
+        })
+    );
+    assert_eq!(
+        api.delete_space("access-1", "space-2"),
+        Err(SyncError::Http {
+            status: 404,
+            message: "not found".to_owned()
+        })
+    );
+    let requests = server.requests();
+    assert_eq!(requests[0].method, "DELETE");
+    assert_eq!(requests[0].path, "/api/spaces/space%201");
+    assert_eq!(
+        requests[0].headers.get("authorization").map(String::as_str),
+        Some("Bearer access-1")
+    );
+    assert_eq!(requests[3].path, "/api/spaces/space-2");
+}
+
+#[test]
+fn the_fake_server_lets_only_the_creator_or_an_admin_delete_a_space() {
+    let server = FakeServer::start();
+    let lab = |role: &str| FakeTeam {
+        id: "org_lab".to_owned(),
+        name: "Lab".to_owned(),
+        role: role.to_owned(),
+    };
+    server.add_team("ada", lab("org:member"));
+    server.add_team("bob", lab("org:member"));
+    server.add_team("cy", lab("org:admin"));
+    let api = Api {
+        server: server.url(),
+    };
+    let first = api
+        .create_space("token-ada", "org_lab", "First")
+        .expect("first");
+    let second = api
+        .create_space("token-ada", "org_lab", "Second")
+        .expect("second");
+    let status = |result: Result<(), SyncError>| match result {
+        Ok(()) => 204,
+        Err(SyncError::Unauthorized) => 401,
+        Err(SyncError::Http { status, .. }) => status,
+        Err(other) => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(status(api.delete_space("not-a-token", &first.id)), 401);
+    assert_eq!(status(api.delete_space("token-bob", &first.id)), 403);
+    assert_eq!(status(api.delete_space("token-eve", &first.id)), 404);
+    assert_eq!(status(api.delete_space("token-ada", "missing")), 404);
+    assert_eq!(
+        server.space_ids(),
+        vec![first.id.clone(), second.id.clone()]
+    );
+    assert_eq!(status(api.delete_space("token-ada", &first.id)), 204);
+    assert_eq!(status(api.delete_space("token-cy", &second.id)), 204);
+    assert!(server.space_ids().is_empty());
+    assert_eq!(status(api.delete_space("token-ada", &first.id)), 404);
 }
 
 #[test]

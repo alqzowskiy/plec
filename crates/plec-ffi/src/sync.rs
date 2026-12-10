@@ -614,6 +614,37 @@ impl SyncSpaces {
         }
         Ok(store.pending()?.len() as u64)
     }
+
+    fn upload_share(
+        &self,
+        workspace: &Arc<core::Workspace>,
+        space: &SharedSpaceRecord,
+        user: PresenceRecord,
+        tokens: Arc<dyn SyncTokens>,
+        progress: &dyn SyncProgress,
+    ) -> Result<(), SyncFailure> {
+        let total = self.stage_share(workspace, space, &user.user_id, tokens.as_ref(), progress)?;
+        progress.progress(SyncPhase::SendingDocuments, 0, total);
+        let waiter = Arc::new(Waiter::default());
+        let session = Session::start(
+            workspace.clone(),
+            self.session_config(&space.id, user),
+            Arc::new(TokenBridge { tokens }),
+            waiter.clone(),
+        )?;
+        let outcome = wait_until_synced(&waiter, |snapshot| {
+            let sent = match snapshot.status {
+                Some(SyncStatus::Syncing { pending }) => total.saturating_sub(pending),
+                Some(SyncStatus::Synced) => total,
+                _ => return,
+            };
+            progress.progress(SyncPhase::SendingDocuments, sent.min(total), total);
+        });
+        session.stop();
+        outcome?;
+        progress.progress(SyncPhase::Finishing, total, total);
+        Ok(())
+    }
 }
 
 #[uniffi::export]
@@ -674,40 +705,16 @@ impl SyncSpaces {
             self.api.create_space(token, &org_id, &name)
         })?
         .into();
-        let staged = self.stage_share(
-            &workspace,
-            &space,
-            &user.user_id,
-            tokens.as_ref(),
-            progress.as_ref(),
-        );
-        let total = match staged {
-            Ok(total) => total,
+        match self.upload_share(&workspace, &space, user, tokens.clone(), progress.as_ref()) {
+            Ok(()) => Ok(space),
             Err(failure) => {
                 let _ = fs::remove_dir_all(sync_folder(workspace.root()));
-                return Err(failure);
+                let _ = authorized(tokens.as_ref(), |token| {
+                    self.api.delete_space(token, &space.id)
+                });
+                Err(failure)
             }
-        };
-        progress.progress(SyncPhase::SendingDocuments, 0, total);
-        let waiter = Arc::new(Waiter::default());
-        let session = Session::start(
-            workspace,
-            self.session_config(&space.id, user),
-            Arc::new(TokenBridge { tokens }),
-            waiter.clone(),
-        )?;
-        let outcome = wait_until_synced(&waiter, |snapshot| {
-            let sent = match snapshot.status {
-                Some(SyncStatus::Syncing { pending }) => total.saturating_sub(pending),
-                Some(SyncStatus::Synced) => total,
-                _ => return,
-            };
-            progress.progress(SyncPhase::SendingDocuments, sent.min(total), total);
-        });
-        session.stop();
-        outcome?;
-        progress.progress(SyncPhase::Finishing, total, total);
-        Ok(space)
+        }
     }
 
     pub fn join(

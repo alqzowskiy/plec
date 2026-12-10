@@ -360,6 +360,65 @@ fn sharing_fails_cleanly_when_the_server_cannot_be_reached() {
     );
 }
 
+fn assert_not_shared(server: &FakeServer, workspace: &Arc<Workspace>) {
+    assert!(server.space_ids().is_empty());
+    assert_eq!(sync_link(workspace.root_path()), None);
+    assert!(
+        !Path::new(&workspace.root_path())
+            .join(".plec/sync")
+            .exists()
+    );
+}
+
+#[test]
+fn a_share_whose_upload_fails_is_undone_and_can_be_tried_again() {
+    let server = FakeServer::start();
+    let ada = Member::new(&server, "ada");
+    let workspace = ada.open(true);
+    let attachments = Path::new(&workspace.root_path()).join("Attachments");
+    fs::create_dir_all(&attachments).expect("attachments");
+    fs::write(attachments.join("paper.pdf"), b"%PDF-1.7 paper").expect("attachment");
+    server.fail_uploads(true);
+    let failed = ada.spaces.share(
+        workspace.clone(),
+        TEAM_ID.to_owned(),
+        "Thesis".to_owned(),
+        ada.presence(),
+        ada.tokens.clone(),
+        Arc::new(Steps::default()),
+    );
+    assert!(
+        matches!(failed, Err(SyncFailure::Rejected { .. })),
+        "{failed:?}"
+    );
+    assert_not_shared(&server, &workspace);
+
+    server.fail_uploads(false);
+    let shared = ada.share(&workspace, Arc::new(Steps::default()));
+    assert_eq!(server.space_ids(), vec![shared.id]);
+}
+
+#[test]
+fn a_share_whose_session_fails_is_undone() {
+    let server = FakeServer::start();
+    let ada = Member::new(&server, "ada");
+    let workspace = ada.open(true);
+    server.reject_members(true);
+    let failed = ada.spaces.share(
+        workspace.clone(),
+        TEAM_ID.to_owned(),
+        "Thesis".to_owned(),
+        ada.presence(),
+        ada.tokens.clone(),
+        Arc::new(Steps::default()),
+    );
+    assert!(
+        matches!(failed, Err(SyncFailure::Rejected { .. })),
+        "{failed:?}"
+    );
+    assert_not_shared(&server, &workspace);
+}
+
 #[test]
 fn sharing_into_a_team_the_user_is_not_in_is_rejected() {
     let server = FakeServer::start();

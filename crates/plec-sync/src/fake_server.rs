@@ -60,6 +60,7 @@ struct Shared {
     reject_tokens: bool,
     lowest_token: u64,
     reject_members: bool,
+    fail_uploads: bool,
     hide_authors: bool,
     rate_limited_pushes: u64,
     hellos: Vec<Hello>,
@@ -90,6 +91,7 @@ struct FakeSpace {
     id: String,
     name: String,
     org_id: String,
+    creator: String,
 }
 
 #[derive(Default)]
@@ -98,6 +100,7 @@ struct Accounts {
     spaces: Vec<FakeSpace>,
     used_refresh_tokens: HashSet<String>,
     signed_out: Vec<String>,
+    created: usize,
 }
 
 pub struct ServerState {
@@ -188,6 +191,10 @@ impl FakeServer {
 
     pub fn reject_members(&self, reject: bool) {
         self.state.lock().reject_members = reject;
+    }
+
+    pub fn fail_uploads(&self, fail: bool) {
+        self.state.lock().fail_uploads = fail;
     }
 
     pub fn hide_authors(&self, hide: bool) {
@@ -538,15 +545,25 @@ fn serve_http(stream: TcpStream, state: &Arc<ServerState>, port: u16) {
     if let Some((status, reply)) =
         account_reply(state, &method, &segments, caller.as_deref(), &body)
     {
-        respond(
-            &mut stream,
-            status,
-            "application/json",
-            reply.to_string().as_bytes(),
-        );
+        let reply = if status == 204 {
+            Vec::new()
+        } else {
+            reply.to_string().into_bytes()
+        };
+        respond(&mut stream, status, "application/json", &reply);
         return;
     }
     match (method.as_str(), segments.as_slice()) {
+        ("POST", ["api", "spaces", _, "attachments"])
+            if authorized && state.lock().fail_uploads =>
+        {
+            respond(
+                &mut stream,
+                500,
+                "application/json",
+                br#"{"error":"storage is unavailable"}"#,
+            );
+        }
         ("POST", ["api", "spaces", _, "attachments"]) if authorized => {
             let request: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
             let sha = request["sha256"].as_str().unwrap_or_default().to_owned();
@@ -747,10 +764,12 @@ fn account_reply(
                 .cloned();
             match team {
                 Some(team) if !name.trim().is_empty() => {
+                    accounts.created += 1;
                     let space = FakeSpace {
-                        id: format!("5b0c8c8e-0000-4000-8000-{:012x}", accounts.spaces.len() + 1),
+                        id: format!("5b0c8c8e-0000-4000-8000-{:012x}", accounts.created),
                         name: name.to_owned(),
                         org_id: org_id.to_owned(),
+                        creator: user.to_owned(),
                     };
                     let members = team_members(accounts, org_id).len();
                     let reply = space_json(&space, &team, members);
@@ -759,6 +778,33 @@ fn account_reply(
                 }
                 Some(_) => (400, error_json("a name is required")),
                 None => (403, error_json("not a member")),
+            }
+        }
+        ("DELETE", ["api", "spaces", id], Some(user)) => {
+            let found = accounts.spaces.iter().position(|space| {
+                space.id == *id
+                    && team_members(accounts, &space.org_id)
+                        .iter()
+                        .any(|(member, _)| member == user)
+            });
+            match found {
+                Some(index) => {
+                    let space = &accounts.spaces[index];
+                    let admin = team_members(accounts, &space.org_id)
+                        .iter()
+                        .any(|(member, team)| member == user && team.role == "org:admin");
+                    if space.creator == user || admin {
+                        let removed = accounts.spaces.remove(index);
+                        shared.stored.retain(|stored| stored.space != removed.id);
+                        shared
+                            .snapshots
+                            .retain(|snapshot| snapshot.space != removed.id);
+                        (204, serde_json::Value::Null)
+                    } else {
+                        (403, error_json("only the creator or an admin can delete"))
+                    }
+                }
+                None => (404, error_json("not found")),
             }
         }
         ("GET", ["api", "spaces", id, "members"], Some(user)) => {

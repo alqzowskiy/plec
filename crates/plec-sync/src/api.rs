@@ -285,6 +285,15 @@ impl Api {
         )
     }
 
+    pub fn delete_space(&self, access_token: &str, space_id: &str) -> Result<(), SyncError> {
+        let request = Self::authorized(
+            http_client()?.delete(self.url(&format!("/api/spaces/{}", encode_component(space_id)))),
+            access_token,
+        )
+        .timeout(REQUEST_TIMEOUT);
+        checked(request.send().map_err(network)?).map(|_| ())
+    }
+
     pub fn members(&self, access_token: &str, space_id: &str) -> Result<Vec<Member>, SyncError> {
         self.get_json(
             &format!("/api/spaces/{}/members", encode_component(space_id)),
