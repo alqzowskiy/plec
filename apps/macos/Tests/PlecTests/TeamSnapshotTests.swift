@@ -93,7 +93,7 @@ struct TeamSnapshotTests {
         let signedOut = account()
         let outImage = try #require(
             OffscreenSnapshot.write(
-                AccountSettingsForm(account: signedOut),
+                AccountSettingsForm(account: signedOut, teams: TeamsModel(account: signedOut)),
                 size: CGSize(width: 560, height: 250),
                 named: "settings-account-signed-out"
             )
@@ -106,12 +106,79 @@ struct TeamSnapshotTests {
         #expect(signedIn.isSignedIn)
         let inImage = try #require(
             OffscreenSnapshot.write(
-                AccountSettingsForm(account: signedIn),
+                AccountSettingsForm(account: signedIn, teams: TeamsModel(account: signedIn)),
                 size: CGSize(width: 560, height: 330),
                 named: "settings-account-signed-in"
             )
         )
         #expect(OffscreenSnapshot.distinctColors(in: inImage) > 8)
+    }
+
+    @Test
+    func accountSettingsRenderTeamsPeopleAndInvitations() async throws {
+        let service = FakeSyncAccount()
+        let signedIn = AccountModel(service: service, store: MemoryTokenStore(), opener: { _ in }, makeState: { "state-1" })
+        signedIn.signIn()
+        await signedIn.handle(url: URL(string: "plec://auth?code=good-code&state=state-1")!)
+        service.setInvitations([
+            InvitationRecord(
+                id: "orginv_1",
+                teamId: "org_reading",
+                teamName: "Reading Group",
+                email: TeamFixtures.ada.email,
+                role: "org:member",
+                inviterName: "Bob Babbage",
+                createdAt: 1
+            )
+        ])
+        service.setRoster(
+            [
+                MemberRecord(userId: TeamFixtures.ada.id, name: TeamFixtures.ada.name, email: TeamFixtures.ada.email, imageUrl: nil, role: "org:admin"),
+                MemberRecord(userId: "user_eve", name: "Eve Noether", email: "eve@example.com", imageUrl: nil, role: "org:member"),
+            ],
+            of: TeamFixtures.lab.id
+        )
+        service.setSent(
+            [TeamInvitationRecord(id: "orginv_2", email: "cy@example.com", role: "org:member", createdAt: 1)],
+            of: TeamFixtures.lab.id
+        )
+        let teams = TeamsModel(account: signedIn)
+        await teams.refresh()
+        let image = try #require(
+            OffscreenSnapshot.write(
+                AccountSettingsForm(account: signedIn, teams: teams),
+                size: CGSize(width: 560, height: 640),
+                named: "settings-account-teams"
+            )
+        )
+        #expect(OffscreenSnapshot.distinctColors(in: image) > 8)
+        let invite = try #require(
+            OffscreenSnapshot.write(
+                InvitePeopleForm(
+                    teamName: "Analytical Lab",
+                    addresses: .constant("cy@example.com, dee@example.com"),
+                    role: .constant(TeamRoles.member),
+                    isWorking: false,
+                    problem: nil,
+                    onCancel: {},
+                    onSend: {}
+                ),
+                size: CGSize(width: 440, height: 300),
+                named: "invite-people-sheet"
+            )
+        )
+        #expect(OffscreenSnapshot.distinctColors(in: invite) > 8)
+        OffscreenSnapshot.write(
+            InvitationsPanelContent(
+                invitations: teams.invitations,
+                isWorking: { _ in false },
+                onAccept: { _ in },
+                onDecline: { _ in }
+            )
+            .padding(16),
+            size: CGSize(width: 320, height: 120),
+            named: "home-invitations"
+        )
     }
 
     @Test
@@ -123,12 +190,13 @@ struct TeamSnapshotTests {
                     spaceName: "Thesis",
                     teams: teams,
                     activity: .idle,
-                    teamID: .constant(TeamFixtures.lab.id),
-                    onCreateTeam: {},
+                    choice: .constant(.existing(TeamFixtures.lab.id)),
+                    newTeamName: .constant(""),
+                    addresses: .constant(""),
                     onCancel: {},
-                    onShare: { _ in }
+                    onShare: {}
                 ),
-                size: CGSize(width: 460, height: 320),
+                size: CGSize(width: 460, height: 470),
                 named: "share-sheet-team-picker"
             )
         )
@@ -139,10 +207,11 @@ struct TeamSnapshotTests {
                     spaceName: "Thesis",
                     teams: teams,
                     activity: .working(TransferProgress(phase: .sendingDocuments, completed: 84, total: 132)),
-                    teamID: .constant(TeamFixtures.lab.id),
-                    onCreateTeam: {},
+                    choice: .constant(.existing(TeamFixtures.lab.id)),
+                    newTeamName: .constant(""),
+                    addresses: .constant(""),
                     onCancel: {},
-                    onShare: { _ in }
+                    onShare: {}
                 ),
                 size: CGSize(width: 460, height: 360),
                 named: "share-sheet-progress"
@@ -155,10 +224,11 @@ struct TeamSnapshotTests {
                     spaceName: "Thesis",
                     teams: teams,
                     activity: .cancelling,
-                    teamID: .constant(TeamFixtures.lab.id),
-                    onCreateTeam: {},
+                    choice: .constant(.existing(TeamFixtures.lab.id)),
+                    newTeamName: .constant(""),
+                    addresses: .constant(""),
                     onCancel: {},
-                    onShare: { _ in }
+                    onShare: {}
                 ),
                 size: CGSize(width: 460, height: 360),
                 named: "share-sheet-cancelling"
@@ -169,13 +239,14 @@ struct TeamSnapshotTests {
             ShareSpaceForm(
                 spaceName: "Thesis",
                 teams: [],
-                activity: .failed("Your account is not a member of this team"),
-                teamID: .constant(nil),
-                onCreateTeam: {},
+                activity: .failed("cy@example.com is already in this team"),
+                choice: .constant(.newTeam),
+                newTeamName: .constant("Thesis"),
+                addresses: .constant("bob@example.com, cy@example.com"),
                 onCancel: {},
-                onShare: { _ in }
+                onShare: {}
             ),
-            size: CGSize(width: 460, height: 300),
+            size: CGSize(width: 460, height: 470),
             named: "share-sheet-no-team"
         )
     }

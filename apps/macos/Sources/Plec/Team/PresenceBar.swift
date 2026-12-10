@@ -10,9 +10,19 @@ struct PresenceBar: View {
                 overflow: model.sync.overflowCount,
                 status: status,
                 problems: model.sync.problems,
-                onInvite: { model.account.openTeamPage() },
+                onInvite: invite,
                 onSignIn: { model.account.signIn() }
             )
+        }
+    }
+
+    private var invite: (() -> Void)? {
+        guard let team = model.currentSpaceTeam, team.role == TeamRoles.admin else {
+            return nil
+        }
+        return {
+            model.teams.clearProblem()
+            model.invitingTeam = team
         }
     }
 }
@@ -22,7 +32,7 @@ struct PresenceBarContent: View {
     let overflow: Int
     let status: SyncDisplayStatus
     let problems: [String]
-    let onInvite: () -> Void
+    let onInvite: (() -> Void)?
     let onSignIn: () -> Void
 
     var body: some View {
@@ -53,17 +63,19 @@ struct PresenceBarContent: View {
                     .accessibilityHidden(true)
             }
             SyncStatusButton(status: status, problems: problems, onSignIn: onSignIn)
-            Rectangle()
-                .fill(Palette.line)
-                .frame(width: 1, height: 14)
-                .accessibilityHidden(true)
-            Button(action: onInvite) {
-                Text("Invite…")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Palette.textSecondary)
-                    .contentShape(Rectangle())
+            if let onInvite {
+                Rectangle()
+                    .fill(Palette.line)
+                    .frame(width: 1, height: 14)
+                    .accessibilityHidden(true)
+                Button(action: onInvite) {
+                    Text("Invite…")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.textSecondary)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 10)
         .frame(height: 30)

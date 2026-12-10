@@ -1,22 +1,33 @@
 import PlecCore
 import SwiftUI
 
+enum SettingsTab: Hashable {
+    case general
+    case spaces
+    case agents
+    case account
+    case capture
+}
+
 struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") {
+        @Bindable var model = model
+        TabView(selection: $model.settingsTab) {
+            Tab("General", systemImage: "gearshape", value: SettingsTab.general) {
                 GeneralSettingsView()
             }
-            Tab("Spaces", systemImage: "square.stack.3d.up") {
+            Tab("Spaces", systemImage: "square.stack.3d.up", value: SettingsTab.spaces) {
                 VaultSettingsView()
             }
-            Tab("Agents", systemImage: "cable.connector") {
+            Tab("Agents", systemImage: "cable.connector", value: SettingsTab.agents) {
                 AgentSettingsView()
             }
-            Tab("Account", systemImage: "person.crop.circle") {
+            Tab("Account", systemImage: "person.crop.circle", value: SettingsTab.account) {
                 AccountSettingsView()
             }
-            Tab(CaptureStrings.Settings.tab, systemImage: "tray.and.arrow.down") {
+            Tab(CaptureStrings.Settings.tab, systemImage: "tray.and.arrow.down", value: SettingsTab.capture) {
                 CaptureSettingsView()
             }
         }

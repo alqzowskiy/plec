@@ -46,6 +46,7 @@ struct HomePanel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                InvitationsPanel()
                 InboxSection()
                 VStack(alignment: .leading, spacing: 4) {
                     PanelHeader(title: String(localized: "Recently changed"))

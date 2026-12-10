@@ -60,11 +60,24 @@ struct SyncSessionModelTests {
     }
 
     private func member(_ id: String, _ name: String) -> MemberRecord {
-        MemberRecord(userId: id, name: name, imageUrl: nil, role: "org:member")
+        MemberRecord(userId: id, name: name, email: nil, imageUrl: nil, role: "org:member")
     }
 
-    private func presence(_ id: String, _ name: String, client: String) -> PresenceRecord {
-        PresenceRecord(clientId: client, userId: id, name: name, color: MemberColor.hex(for: id), objectId: nil)
+    private func presence(
+        _ id: String,
+        _ name: String,
+        client: String,
+        viewing objectID: String? = nil,
+        editing: Bool = false
+    ) -> PresenceRecord {
+        PresenceRecord(
+            clientId: client,
+            userId: id,
+            name: name,
+            color: MemberColor.hex(for: id),
+            objectId: objectID,
+            editing: editing
+        )
     }
 
     @Test

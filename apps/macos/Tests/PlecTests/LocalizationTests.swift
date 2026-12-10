@@ -22,10 +22,22 @@ struct LocalizationTests {
             "Settings": "Настройки",
             "Settings…": "Настройки…",
             "Cancelling…": "Отмена…",
+            "Invite People…": "Пригласить людей…",
+            "Review Invitations…": "Посмотреть приглашения…",
+            "Create Team and Share": "Создать команду и поделиться",
         ]
         for (key, translation) in expectations {
             #expect(russian.localizedString(forKey: key, value: nil, table: nil) == translation)
         }
+    }
+
+    @Test
+    func teamPhrasesWithTwoNamesKeepTheirOrderInRussian() throws {
+        let russian = try russianBundle()
+        let invited = russian.localizedString(forKey: "%@ invited you as %@", value: nil, table: nil)
+        #expect(String(format: invited, "Bob", "Участник") == "Приглашение от Bob, роль: Участник")
+        let removal = russian.localizedString(forKey: "Remove %@ from “%@”?", value: nil, table: nil)
+        #expect(String(format: removal, "Eve", "Lab") == "Удалить Eve из «Lab»?")
     }
 
     @Test

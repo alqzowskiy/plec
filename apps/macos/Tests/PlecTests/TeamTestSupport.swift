@@ -180,6 +180,129 @@ nonisolated final class FakeSyncAccount: SyncAccountProtocol, @unchecked Sendabl
     func teamPageUrl() -> String {
         "https://sync.example.test/team"
     }
+
+    private var pending: [InvitationRecord] = []
+    private var rosters: [String: [MemberRecord]] = [:]
+    private var sent: [String: [TeamInvitationRecord]] = [:]
+    private var teamFailure: SyncFailure?
+    private var createdTeams = 0
+
+    func setInvitations(_ invitations: [InvitationRecord]) {
+        lock.withLock { pending = invitations }
+    }
+
+    func setRoster(_ members: [MemberRecord], of teamID: String) {
+        lock.withLock { rosters[teamID] = members }
+    }
+
+    func setSent(_ invitations: [TeamInvitationRecord], of teamID: String) {
+        lock.withLock { sent[teamID] = invitations }
+    }
+
+    func failTeamCalls(with failure: SyncFailure?) {
+        lock.withLock { teamFailure = failure }
+    }
+
+    var currentTeams: [TeamRecord] {
+        lock.withLock { teams }
+    }
+
+    private func teamCall(_ call: String, _ accessToken: String) throws {
+        record(call)
+        let (valid, failure) = lock.withLock { (validAccess.contains(accessToken), teamFailure) }
+        guard valid else {
+            throw SyncFailure.Unauthorized(message: "unauthorized")
+        }
+        if let failure {
+            throw failure
+        }
+    }
+
+    func createTeam(accessToken: String, name: String) throws -> TeamRecord {
+        try teamCall("createTeam:\(name)", accessToken)
+        return lock.withLock {
+            createdTeams += 1
+            let team = TeamRecord(id: "org_new_\(createdTeams)", name: name, role: "org:admin")
+            teams.append(team)
+            rosters[team.id] = [
+                MemberRecord(
+                    userId: TeamFixtures.ada.id,
+                    name: TeamFixtures.ada.name,
+                    email: TeamFixtures.ada.email,
+                    imageUrl: nil,
+                    role: "org:admin"
+                )
+            ]
+            return team
+        }
+    }
+
+    func invitations(accessToken: String) throws -> [InvitationRecord] {
+        try teamCall("invitations", accessToken)
+        return lock.withLock { pending }
+    }
+
+    func acceptInvitation(accessToken: String, invitationId: String) throws -> TeamRecord {
+        try teamCall("accept:\(invitationId)", accessToken)
+        return try lock.withLock {
+            guard let index = pending.firstIndex(where: { $0.id == invitationId }) else {
+                throw SyncFailure.Refused(status: 404, message: "Invitation not found")
+            }
+            let invitation = pending.remove(at: index)
+            let team = TeamRecord(id: invitation.teamId, name: invitation.teamName, role: invitation.role)
+            teams.append(team)
+            return team
+        }
+    }
+
+    func declineInvitation(accessToken: String, invitationId: String) throws {
+        try teamCall("decline:\(invitationId)", accessToken)
+        lock.withLock { pending.removeAll { $0.id == invitationId } }
+    }
+
+    func teamMembers(accessToken: String, teamId: String) throws -> [MemberRecord] {
+        try teamCall("members:\(teamId)", accessToken)
+        return lock.withLock { rosters[teamId] ?? [] }
+    }
+
+    func removeMember(accessToken: String, teamId: String, userId: String) throws {
+        try teamCall("remove:\(teamId):\(userId)", accessToken)
+        lock.withLock { rosters[teamId]?.removeAll { $0.userId == userId } }
+    }
+
+    func leaveTeam(accessToken: String, teamId: String) throws {
+        try teamCall("leave:\(teamId)", accessToken)
+        lock.withLock {
+            teams.removeAll { $0.id == teamId }
+            rosters[teamId] = nil
+        }
+    }
+
+    func teamInvitations(accessToken: String, teamId: String) throws -> [TeamInvitationRecord] {
+        try teamCall("sent:\(teamId)", accessToken)
+        return lock.withLock { sent[teamId] ?? [] }
+    }
+
+    func invite(accessToken: String, teamId: String, emails: [String], role: String?) throws -> [TeamInvitationRecord] {
+        try teamCall("invite:\(teamId):\(emails.joined(separator: ",")):\(role ?? "-")", accessToken)
+        return lock.withLock {
+            let created = emails.enumerated().map { index, email in
+                TeamInvitationRecord(
+                    id: "orginv_\((sent[teamId]?.count ?? 0) + index + 1)",
+                    email: email,
+                    role: role ?? "org:member",
+                    createdAt: 1
+                )
+            }
+            sent[teamId, default: []].append(contentsOf: created)
+            return created
+        }
+    }
+
+    func revokeInvitation(accessToken: String, teamId: String, invitationId: String) throws {
+        try teamCall("revoke:\(teamId):\(invitationId)", accessToken)
+        lock.withLock { sent[teamId]?.removeAll { $0.id == invitationId } }
+    }
 }
 
 final class OpenedURLs {
@@ -375,6 +498,7 @@ nonisolated final class ProgressBox: @unchecked Sendable {
 nonisolated final class FakeSyncSession: SyncSessionProtocol, @unchecked Sendable {
     private let lock = NSLock()
     private var viewed: [String?] = []
+    private var edits: [Bool] = []
     private var stopped = false
     private let onStop: @Sendable () -> Void
 
@@ -386,8 +510,16 @@ nonisolated final class FakeSyncSession: SyncSessionProtocol, @unchecked Sendabl
         lock.withLock { viewed }
     }
 
+    var editing: [Bool] {
+        lock.withLock { edits }
+    }
+
     func setViewing(objectId: String?) {
         lock.withLock { viewed.append(objectId) }
+    }
+
+    func setEditing(editing: Bool) {
+        lock.withLock { edits.append(editing) }
     }
 
     func status() -> SyncState {

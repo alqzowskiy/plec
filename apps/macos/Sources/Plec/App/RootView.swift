@@ -67,6 +67,24 @@ struct RootView: View {
         .sheet(item: $model.joiningSpace) { space in
             JoinSpaceSheet(space: space)
         }
+        .sheet(item: $model.invitingTeam) { team in
+            InvitePeopleSheet(team: team, teams: model.teams)
+        }
+        .onOpenURL { url in
+            if InvitationsLink.matches(url) {
+                model.showAccountSettings()
+                openSettings()
+            } else {
+                Task {
+                    await model.account.handle(url: url)
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task {
+                await model.teams.refreshInvitations()
+            }
+        }
         .sheet(isPresented: $updates.isSheetPresented) {
             UpdateSheet(updates: updates)
         }

@@ -44,6 +44,9 @@ final class AppModel {
             }
         }
     }
+
+    var settingsTab: SettingsTab = .general
+    var invitingTeam: TeamRecord?
     var isQuickOpenPresented = false
     var isArxivImportPresented = false
     var isOnboardingPresented = false
@@ -58,6 +61,7 @@ final class AppModel {
     let teamSpaces: TeamSpacesModel
     let sync: SyncSessionModel
     let pdfDownloads: PDFDownloadQueue
+    let teams: TeamsModel
 
     private var changeTask: Task<Void, Never>?
 
@@ -65,13 +69,15 @@ final class AppModel {
         account: AccountModel = .live(),
         teamSpaces: TeamSpacesModel? = nil,
         sync: SyncSessionModel? = nil,
-        pdfDownloads: PDFDownloadQueue = PDFDownloadQueue()
+        pdfDownloads: PDFDownloadQueue = PDFDownloadQueue(),
+        teams: TeamsModel? = nil
     ) {
         let teamSpaces = teamSpaces ?? .live(account: account)
         self.account = account
         self.teamSpaces = teamSpaces
         self.pdfDownloads = pdfDownloads
         self.sync = sync ?? SyncSessionModel(account: account, teamSpaces: teamSpaces)
+        self.teams = teams ?? TeamsModel(account: account)
         account.signInChanged = { [weak self] signedIn in
             Task {
                 await self?.accountChanged(signedIn: signedIn)
@@ -79,6 +85,25 @@ final class AppModel {
         }
         self.sync.remoteObjectsChanged = { [weak self] ids in
             self?.changedObjectIDs = Set(ids)
+        }
+        self.teams.membershipChanged = { [weak self] in
+            await self?.refreshTeamSpaces()
+        }
+    }
+
+    var currentSpaceTeam: TeamRecord? {
+        guard let spaceID = spaceLink?.spaceId,
+            let teamID = teamSpaces.spaces.first(where: { $0.id == spaceID })?.team.id
+        else {
+            return nil
+        }
+        return account.teams.first { $0.id == teamID }
+    }
+
+    func showAccountSettings() {
+        settingsTab = .account
+        Task {
+            await teams.refresh()
         }
     }
 
@@ -251,6 +276,41 @@ final class AppModel {
         await teamSpaces.refresh(localSpaceIDs: linked)
     }
 
+    enum ShareTarget: Equatable {
+        case existing(TeamRecord)
+        case newTeam(String)
+    }
+
+    struct ShareAttempt: Equatable {
+        var team: TeamRecord?
+        var shared: Bool
+    }
+
+    func shareCurrentSpace(to target: ShareTarget, inviting addresses: String) async -> ShareAttempt {
+        let emails = EmailList.addresses(in: addresses)
+        if let invalid = EmailList.invalid(in: emails) {
+            teamSpaces.reportSharingFailure(TeamStrings.notAnAddress(invalid))
+            return ShareAttempt(team: nil, shared: false)
+        }
+        teamSpaces.reportSharingStarted()
+        let team: TeamRecord
+        switch target {
+        case .existing(let existing):
+            team = existing
+        case .newTeam(let name):
+            guard let created = await teams.createTeam(named: name) else {
+                teamSpaces.reportSharingFailure(teams.problem ?? TeamStrings.offline)
+                return ShareAttempt(team: nil, shared: false)
+            }
+            team = created
+        }
+        if !emails.isEmpty, !(await teams.invite(addresses, to: team)) {
+            teamSpaces.reportSharingFailure(teams.problem ?? TeamStrings.offline)
+            return ShareAttempt(team: team, shared: false)
+        }
+        return ShareAttempt(team: team, shared: await shareCurrentSpace(with: team))
+    }
+
     func shareCurrentSpace(with team: TeamRecord) async -> Bool {
         guard let client else {
             return false
@@ -297,8 +357,10 @@ final class AppModel {
         }
         if signedIn {
             await refreshTeamSpaces()
+            await teams.refresh()
         } else {
             teamSpaces.clear()
+            teams.clear()
         }
     }
 

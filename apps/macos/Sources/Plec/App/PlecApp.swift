@@ -33,11 +33,6 @@ struct PlecApp: App {
                 .environment(model)
                 .environment(updates)
                 .capturesMainWindowOpener()
-                .onOpenURL { url in
-                    Task {
-                        await model.account.handle(url: url)
-                    }
-                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1360, height: 860)

@@ -84,18 +84,26 @@ extension TeamSpacesModel.Activity {
     }
 }
 
+enum ShareTeamChoice: Hashable {
+    case existing(String)
+    case newTeam
+}
+
 struct ShareSpaceSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var teamID: String?
+    @State private var choice = ShareTeamChoice.newTeam
+    @State private var newTeamName = ""
+    @State private var addresses = ""
 
     var body: some View {
         ShareSpaceForm(
             spaceName: model.currentSpaceName,
             teams: model.account.teams,
             activity: model.teamSpaces.sharing,
-            teamID: $teamID,
-            onCreateTeam: { model.account.openTeamPage() },
+            choice: $choice,
+            newTeamName: $newTeamName,
+            addresses: $addresses,
             onCancel: {
                 if model.teamSpaces.sharing.isWorking {
                     model.teamSpaces.cancelSharing()
@@ -104,19 +112,35 @@ struct ShareSpaceSheet: View {
                     dismiss()
                 }
             },
-            onShare: { team in
-                Task {
-                    let shared = await model.shareCurrentSpace(with: team)
-                    if shared || model.teamSpaces.sharing == .cancelled {
-                        dismiss()
-                    }
-                }
-            }
+            onShare: share
         )
         .interactiveDismissDisabled(model.teamSpaces.sharing.isWorking)
         .onAppear {
             model.teamSpaces.resetSharing()
-            teamID = model.account.teams.first?.id
+            choice = model.account.teams.first.map { .existing($0.id) } ?? .newTeam
+            newTeamName = model.currentSpaceName
+        }
+    }
+
+    private func share() {
+        let target: AppModel.ShareTarget
+        switch choice {
+        case .existing(let id):
+            guard let team = model.account.teams.first(where: { $0.id == id }) else {
+                return
+            }
+            target = .existing(team)
+        case .newTeam:
+            target = .newTeam(newTeamName)
+        }
+        let invited = ShareSpaceForm.invites(for: choice, teams: model.account.teams) ? addresses : ""
+        Task {
+            let attempt = await model.shareCurrentSpace(to: target, inviting: invited)
+            if attempt.shared || model.teamSpaces.sharing == .cancelled {
+                dismiss()
+            } else if let team = attempt.team {
+                choice = .existing(team.id)
+            }
         }
     }
 }
@@ -125,13 +149,28 @@ struct ShareSpaceForm: View {
     let spaceName: String
     let teams: [TeamRecord]
     let activity: TeamSpacesModel.Activity
-    @Binding var teamID: String?
-    let onCreateTeam: () -> Void
+    @Binding var choice: ShareTeamChoice
+    @Binding var newTeamName: String
+    @Binding var addresses: String
     let onCancel: () -> Void
-    let onShare: (TeamRecord) -> Void
+    let onShare: () -> Void
 
-    private var selectedTeam: TeamRecord? {
-        teams.first { $0.id == teamID }
+    static func invites(for choice: ShareTeamChoice, teams: [TeamRecord]) -> Bool {
+        switch choice {
+        case .newTeam:
+            true
+        case .existing(let id):
+            teams.first { $0.id == id }?.role == TeamRoles.admin
+        }
+    }
+
+    private var canShare: Bool {
+        switch choice {
+        case .newTeam:
+            !newTeamName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .existing(let id):
+            teams.contains { $0.id == id }
+        }
     }
 
     var body: some View {
@@ -141,31 +180,44 @@ struct ShareSpaceForm: View {
                 title: String(localized: "Share “\(spaceName)”"),
                 message: String(localized: "Everyone in the team you choose can open this space and edit it with you.")
             )
-            if teams.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("You are not in a team yet. Create one on the Plec website, then come back to share this space.")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Team")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                if teams.isEmpty {
+                    Text("You are not in a team yet. Plec creates one for this space, with you as its admin.")
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Create a Team…", action: onCreateTeam)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Team")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Picker("Team", selection: $teamID) {
+                } else {
+                    Picker("Team", selection: $choice) {
                         ForEach(teams, id: \.id) { team in
                             Text(verbatim: team.name)
-                                .tag(Optional(team.id))
+                                .tag(ShareTeamChoice.existing(team.id))
                         }
+                        Text("New team")
+                            .tag(ShareTeamChoice.newTeam)
                     }
                     .pickerStyle(.radioGroup)
                     .labelsHidden()
-                    .disabled(activity.isWorking)
-                    Button("Create a Team…", action: onCreateTeam)
-                        .buttonStyle(.link)
-                        .font(.callout)
                 }
+                if choice == .newTeam {
+                    TextField("Team name", text: $newTeamName, prompt: Text("Team name"))
+                        .textFieldStyle(.roundedBorder)
+                        .labelsHidden()
+                }
+            }
+            .disabled(activity.isWorking)
+            if Self.invites(for: choice, teams: teams) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Invite people (optional)")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    EmailAddressesField(addresses: $addresses)
+                    Text("Each person gets an email and joins from Plec.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .disabled(activity.isWorking)
             }
             Label {
                 Text("The space’s content will be stored on Plec servers.")
@@ -180,13 +232,9 @@ struct ShareSpaceForm: View {
                 Button("Cancel", role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
                     .disabled(activity == .cancelling)
-                Button("Share") {
-                    if let selectedTeam {
-                        onShare(selectedTeam)
-                    }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(selectedTeam == nil || activity.isWorking)
+                Button(choice == .newTeam ? String(localized: "Create Team and Share") : String(localized: "Share"), action: onShare)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canShare || activity.isWorking)
             }
         }
         .padding(20)

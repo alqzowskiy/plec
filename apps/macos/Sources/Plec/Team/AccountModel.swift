@@ -15,6 +15,22 @@ nonisolated enum TeamStrings {
     static var offline: String {
         String(localized: "Plec cannot reach the sync server. Check your connection and try again.")
     }
+
+    static var adminsOnly: String {
+        String(localized: "Only a team admin can do that.")
+    }
+
+    static var noLongerThere: String {
+        String(localized: "This is no longer there. Someone may have answered or removed it already.")
+    }
+
+    static var noAddresses: String {
+        String(localized: "Enter at least one email address.")
+    }
+
+    static func notAnAddress(_ text: String) -> String {
+        String(localized: "“\(text)” is not an email address.")
+    }
 }
 
 nonisolated func describeSync(_ error: any Error) -> String {
@@ -23,6 +39,12 @@ nonisolated func describeSync(_ error: any Error) -> String {
         return TeamStrings.signInAgain
     case SyncFailure.Network:
         return TeamStrings.offline
+    case SyncFailure.Refused(let status, let message):
+        switch status {
+        case 403: return TeamStrings.adminsOnly
+        case 404: return TeamStrings.noLongerThere
+        default: return message
+        }
     case SyncFailure.Rejected(let message),
         SyncFailure.Storage(let message),
         SyncFailure.InvalidArgument(let message):
@@ -275,16 +297,6 @@ final class AccountModel {
 
     var isSignedIn: Bool {
         user != nil
-    }
-
-    var teamPageURL: URL? {
-        URL(string: service.teamPageUrl())
-    }
-
-    func openTeamPage() {
-        if let teamPageURL {
-            opener(teamPageURL)
-        }
     }
 
     func restore() async {

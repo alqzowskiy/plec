@@ -9,6 +9,7 @@ import Testing
 struct AppModelSharingTests {
     private struct Fixture {
         let model: AppModel
+        let accountService: FakeSyncAccount
         let spaces: FakeSyncSpaces
         let starter: FakeSessionStarter
         let parent: URL
@@ -28,8 +29,9 @@ struct AppModelSharingTests {
     }
 
     private func fixture() async -> Fixture {
+        let accountService = FakeSyncAccount()
         let account = AccountModel(
-            service: FakeSyncAccount(),
+            service: accountService,
             store: MemoryTokenStore(),
             opener: { _ in },
             makeState: { "state-1" }
@@ -47,7 +49,7 @@ struct AppModelSharingTests {
         let model = AppModel(account: account, teamSpaces: teamSpaces, sync: sync)
         let parent = FileManager.default.temporaryDirectory
             .appending(path: "plec-app-share-\(UUID().uuidString)", directoryHint: .isDirectory)
-        return Fixture(model: model, spaces: spaces, starter: starter, parent: parent)
+        return Fixture(model: model, accountService: accountService, spaces: spaces, starter: starter, parent: parent)
     }
 
     @Test
@@ -102,5 +104,52 @@ struct AppModelSharingTests {
         #expect(fixture.starter.log == ["start"])
         #expect(fixture.model.spaceLink?.spaceId == "space-second")
         #expect(fixture.model.sync.link?.spaceId == "space-second")
+    }
+
+    @Test
+    func sharingWithANewTeamCreatesItInvitesAndShares() async throws {
+        let fixture = await fixture()
+        defer {
+            fixture.close()
+        }
+        await fixture.model.openVault(at: try fixture.folder("Thesis"))
+        fixture.spaces.linkWhenSharing()
+        let attempt = await fixture.model.shareCurrentSpace(to: .newTeam("Thesis"), inviting: "Bob@example.com")
+        #expect(attempt.shared)
+        #expect(attempt.team?.name == "Thesis")
+        #expect(fixture.accountService.calls("createTeam") == ["createTeam:Thesis"])
+        #expect(fixture.accountService.calls("invite:") == ["invite:org_new_1:bob@example.com:org:member"])
+        #expect(fixture.spaces.lastShare?.orgID == "org_new_1")
+        #expect(fixture.model.account.teams.map(\.id).contains("org_new_1"))
+        #expect(fixture.starter.log == ["start"])
+    }
+
+    @Test
+    func aBadAddressStopsSharingBeforeAnythingIsCreated() async throws {
+        let fixture = await fixture()
+        defer {
+            fixture.close()
+        }
+        await fixture.model.openVault(at: try fixture.folder("Thesis"))
+        let attempt = await fixture.model.shareCurrentSpace(to: .newTeam("Thesis"), inviting: "bob@")
+        #expect(attempt == AppModel.ShareAttempt(team: nil, shared: false))
+        #expect(fixture.accountService.calls("createTeam").isEmpty)
+        #expect(!fixture.spaces.calls.contains { $0.hasPrefix("share:") })
+        #expect(fixture.model.teamSpaces.sharing == .failed(TeamStrings.notAnAddress("bob@")))
+    }
+
+    @Test
+    func aFailedInvitationKeepsTheNewTeamForTheNextTry() async throws {
+        let fixture = await fixture()
+        defer {
+            fixture.close()
+        }
+        await fixture.model.openVault(at: try fixture.folder("Thesis"))
+        let created = await fixture.model.teams.createTeam(named: "Lab two")
+        fixture.accountService.failTeamCalls(with: .Refused(status: 422, message: "The team is full"))
+        let attempt = await fixture.model.shareCurrentSpace(to: .existing(try #require(created)), inviting: "cy@example.com")
+        #expect(attempt == AppModel.ShareAttempt(team: created, shared: false))
+        #expect(!fixture.spaces.calls.contains { $0.hasPrefix("share:") })
+        #expect(fixture.model.teamSpaces.sharing == .failed("The team is full"))
     }
 }

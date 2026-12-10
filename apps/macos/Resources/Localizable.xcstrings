@@ -11,6 +11,26 @@
         }
       }
     },
+    "%@ (you)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (вы)"
+          }
+        }
+      }
+    },
+    "%@ invited you as %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приглашение от %1$@, роль: %2$@"
+          }
+        }
+      }
+    },
     "%@ is online": {
       "localizations": {
         "ru": {
@@ -91,6 +111,16 @@
         }
       }
     },
+    "Accept": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принять"
+          }
+        }
+      }
+    },
     "Account": {
       "localizations": {
         "ru": {
@@ -167,6 +197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Администратор"
+          }
+        }
+      }
+    },
+    "Admins can invite and remove people.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Администраторы могут приглашать и удалять людей."
           }
         }
       }
@@ -611,22 +651,32 @@
         }
       }
     },
-    "Create a Team…": {
+    "Create Team": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Создать команду…"
+            "value": "Создать команду"
           }
         }
       }
     },
-    "Create teams and invite people on the Plec website. Everyone in a team can open the spaces shared with it.": {
+    "Create Team and Share": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Команды создаются и люди приглашаются на сайте Plec. Каждый участник команды может открыть пространства, которыми с ней поделились."
+            "value": "Создать команду и поделиться"
+          }
+        }
+      }
+    },
+    "Create a Team": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать команду"
           }
         }
       }
@@ -687,6 +737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сбор данных"
+          }
+        }
+      }
+    },
+    "Decline": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отклонить"
           }
         }
       }
@@ -851,6 +911,36 @@
         }
       }
     },
+    "Each person gets an email and joins from Plec.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый получит письмо и присоединится в Plec."
+          }
+        }
+      }
+    },
+    "Each person gets an email. They join from Plec after signing in with that address.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый получит письмо и присоединится в Plec, когда войдёт с этим адресом."
+          }
+        }
+      }
+    },
+    "Email addresses": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адреса электронной почты"
+          }
+        }
+      }
+    },
     "Empty": {
       "localizations": {
         "ru": {
@@ -877,6 +967,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Очистить корзину?"
+          }
+        }
+      }
+    },
+    "Enter at least one email address.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите хотя бы один адрес электронной почты."
+          }
+        }
+      }
+    },
+    "Everyone in a team can open the spaces shared with it. Invite people by email; they join from Plec after signing in with that address.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все участники команды могут открывать её общие пространства. Приглашайте людей по почте: они присоединятся в Plec, когда войдут с этим адресом."
           }
         }
       }
@@ -1251,6 +1361,66 @@
         }
       }
     },
+    "Invitations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приглашения"
+          }
+        }
+      }
+    },
+    "Invite People to “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пригласить людей в «%@»"
+          }
+        }
+      }
+    },
+    "Invite People…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пригласить людей…"
+          }
+        }
+      }
+    },
+    "Invite people (optional)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пригласить людей (необязательно)"
+          }
+        }
+      }
+    },
+    "Invited as %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приглашение, роль: %@"
+          }
+        }
+      }
+    },
+    "Invited, has not joined yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт ответа на приглашение"
+          }
+        }
+      }
+    },
     "Invite…": {
       "localizations": {
         "ru": {
@@ -1267,6 +1437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Будет удалено элементов: %lld. Они исчезнут из хранилища, восстановить их нельзя."
+          }
+        }
+      }
+    },
+    "Join “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вступить в «%@»"
           }
         }
       }
@@ -1307,6 +1487,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Разложите всё на доске"
+          }
+        }
+      }
+    },
+    "Leave Team": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Покинуть команду"
+          }
+        }
+      }
+    },
+    "Leave Team…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Покинуть команду…"
+          }
+        }
+      }
+    },
+    "Leave and Delete Team": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Покинуть и удалить команду"
+          }
+        }
+      }
+    },
+    "Leave “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Покинуть «%@»?"
           }
         }
       }
@@ -1407,16 +1627,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ищем…"
-          }
-        }
-      }
-    },
-    "Manage Teams…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Управлять командами…"
           }
         }
       }
@@ -1651,12 +1861,32 @@
         }
       }
     },
+    "New Team": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая команда"
+          }
+        }
+      }
+    },
     "New object": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Новый объект"
+          }
+        }
+      }
+    },
+    "New team": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая команда"
           }
         }
       }
@@ -1927,6 +2157,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "На досках"
+          }
+        }
+      }
+    },
+    "Only a team admin can do that.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это может сделать только администратор команды."
           }
         }
       }
@@ -2401,12 +2641,32 @@
         }
       }
     },
+    "Remove": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        }
+      }
+    },
     "Remove %@": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Убрать %@"
+          }
+        }
+      }
+    },
+    "Remove %@ from “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %1$@ из «%2$@»?"
           }
         }
       }
@@ -2437,6 +2697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Удалено"
+          }
+        }
+      }
+    },
+    "Remove…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить…"
           }
         }
       }
@@ -2501,12 +2771,42 @@
         }
       }
     },
+    "Review Invitations…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Посмотреть приглашения…"
+          }
+        }
+      }
+    },
     "Review the change": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Проверьте изменение"
+          }
+        }
+      }
+    },
+    "Revoke": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отозвать"
+          }
+        }
+      }
+    },
+    "Role": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роль"
           }
         }
       }
@@ -2537,6 +2837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Безопасность"
+          }
+        }
+      }
+    },
+    "Send Invitations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить приглашения"
           }
         }
       }
@@ -2931,12 +3241,12 @@
         }
       }
     },
-    "Teams": {
+    "Team name": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Команды"
+            "value": "Название команды"
           }
         }
       }
@@ -3091,6 +3401,16 @@
         }
       }
     },
+    "They lose access to the spaces shared with this team. Copies already on their Mac stay there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступ к пространствам этой команды пропадёт. Копии, которые уже есть на другом Mac, останутся там."
+          }
+        }
+      }
+    },
     "They stay on screen. Plec tries again when the board changes, or you can try now.": {
       "localizations": {
         "ru": {
@@ -3127,6 +3447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось прочитать файл как текст."
+          }
+        }
+      }
+    },
+    "This is no longer there. Someone may have answered or removed it already.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этого уже нет. Возможно, кто-то уже ответил или удалил это."
           }
         }
       }
@@ -3531,22 +3861,22 @@
         }
       }
     },
-    "You are not in a team yet.": {
+    "You are not in a team yet. Plec creates one for this space, with you as its admin.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вы пока не состоите ни в одной команде."
+            "value": "Вы пока не состоите ни в одной команде. Plec создаст команду для этого пространства, а вы станете её администратором."
           }
         }
       }
     },
-    "You are not in a team yet. Create one on the Plec website, then come back to share this space.": {
+    "You are the last member. Leaving deletes the team and the spaces shared with it from Plec servers. Your files stay on this Mac.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вы пока не состоите ни в одной команде. Создайте её на сайте Plec и вернитесь, чтобы поделиться пространством."
+            "value": "Вы последний участник. Если вы уйдёте, команда и её общие пространства будут удалены с серверов Plec. Ваши файлы останутся на этом Mac."
           }
         }
       }
@@ -3557,6 +3887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "У вас установлена версия %@."
+          }
+        }
+      }
+    },
+    "You lose access to the spaces shared with this team. Copies already on this Mac stay where they are.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы потеряете доступ к пространствам этой команды. Копии, которые уже есть на этом Mac, останутся на месте."
           }
         }
       }
@@ -3667,6 +4007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "arXiv"
+          }
+        }
+      }
+    },
+    "“%@” is not an email address.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» не похоже на адрес электронной почты."
           }
         }
       }

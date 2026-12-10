@@ -144,7 +144,8 @@ final class TeamSpacesModel {
             userId: user.id,
             name: user.name,
             color: MemberColor.hex(for: user.id),
-            objectId: nil
+            objectId: nil,
+            editing: false
         )
     }
 
@@ -278,6 +279,14 @@ final class TeamSpacesModel {
 
     func resetSharing() {
         sharing = .idle
+    }
+
+    func reportSharingStarted() {
+        sharing = .working(.starting)
+    }
+
+    func reportSharingFailure(_ message: String) {
+        sharing = .failed(message)
     }
 
     func resetJoining() {

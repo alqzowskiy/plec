@@ -53,6 +53,26 @@ struct SpaceSwitcher: View {
                     model.isShareSheetPresented = true
                 }
             }
+            if !model.teams.invitations.isEmpty {
+                Divider()
+                Section("Invitations") {
+                    ForEach(model.teams.invitations, id: \.id) { invitation in
+                        Button {
+                            Task {
+                                await model.teams.accept(invitation)
+                            }
+                        } label: {
+                            Text("Join “\(invitation.teamName)”")
+                            Text(verbatim: TeamInvitationText.details(of: invitation))
+                        }
+                        .disabled(model.teams.isWorking(on: invitation.id))
+                    }
+                    Button("Review Invitations…") {
+                        model.showAccountSettings()
+                        openSettings()
+                    }
+                }
+            }
             if !model.teamSpaces.available.isEmpty {
                 Divider()
                 Section("Team Spaces") {
