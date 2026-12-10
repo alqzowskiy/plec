@@ -7,12 +7,9 @@ struct ObjectInspector: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 6) {
-                    PanelHeader(title: String(localized: "Local graph"))
-                    LocalGraph(objectID: detail.id, editor: editor)
-                }
-                BacklinksPanel(editor: editor, detail: detail)
+            VStack(alignment: .leading, spacing: 6) {
+                PanelHeader(title: String(localized: "Local graph"))
+                LocalGraph(objectID: detail.id, editor: editor)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)

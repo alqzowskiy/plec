@@ -363,4 +363,61 @@ struct CardEditingTests {
         #expect(!DetailLayout.showsSidePanel(isOn: true, width: 900, showsPDF: true))
         #expect(DetailLayout.showsSidePanel(isOn: true, width: 0, showsPDF: false))
     }
+
+    @Test
+    func connectionsMergeLinksWithRelationsAndLeaveOutAttachments() {
+        let entropy = ObjectRef(id: "a", objectType: .concept, title: "Entropy")
+        let roadmap = ObjectRef(id: "b", objectType: .paper, title: "Roadmap")
+        let links = [
+            OutgoingLink(target: "Entropy", resolved: entropy),
+            OutgoingLink(target: "Concepts/Missing thing", resolved: nil),
+            OutgoingLink(target: "Attachments/figure.png", resolved: nil),
+            OutgoingLink(target: "entropy", resolved: entropy),
+            OutgoingLink(target: "missing  thing", resolved: nil),
+        ]
+        let relations = [
+            RelationView(relationType: .supports, targetId: "a", target: entropy),
+            RelationView(relationType: .partOf, targetId: "b", target: roadmap),
+            RelationView(relationType: .buildsOn, targetId: "gone", target: nil),
+        ]
+
+        let rows = Connections.outgoing(links: links, relations: relations)
+
+        #expect(rows.map(\.name) == ["Entropy", "Missing thing", "Roadmap", ""])
+        #expect(rows.map(\.isMentioned) == [true, true, false, false])
+        #expect(rows.map(\.relationTypes) == [[.supports], [], [.partOf], [.buildsOn]])
+        #expect(rows.map(\.isMissing) == [false, true, false, true])
+    }
+
+    @Test
+    func aLinkInTheTextCanBeGivenAType() async throws {
+        let space = try await TestSpace.make()
+        defer {
+            space.remove()
+        }
+        let entropy = try await space.create(.concept, title: "Entropy")
+        let claim = try await space.create(.idea, title: "Surprise drives learning", body: "See [[Entropy]].")
+        let editor = await space.editor(for: claim.id)
+
+        func row() throws -> ConnectionRow {
+            let detail = try #require(editor.detail)
+            let rows = Connections.outgoing(links: detail.links, relations: detail.relations)
+            #expect(rows.count == 1)
+            return try #require(rows.first)
+        }
+
+        #expect(try row().relationTypes.isEmpty)
+        #expect(try row().isMentioned)
+
+        await editor.setRelation(to: entropy.id, as: .supports)
+        #expect(try row().relationTypes == [.supports])
+        await editor.setRelation(to: entropy.id, as: .buildsOn)
+        #expect(try row().relationTypes == [.buildsOn])
+        #expect(try await space.object(claim.id).relations.map(\.relationType) == [.buildsOn])
+
+        await editor.setRelation(to: entropy.id, as: nil)
+        #expect(try row().relationTypes.isEmpty)
+        #expect(try row().isMentioned)
+        #expect(try await space.object(entropy.id).backlinks.map(\.kind) == ["link"])
+    }
 }

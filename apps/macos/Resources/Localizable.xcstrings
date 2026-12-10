@@ -161,6 +161,16 @@
         }
       }
     },
+    "Add Connection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить связь"
+          }
+        }
+      }
+    },
     "Add Existing Folder…": {
       "localizations": {
         "ru": {
@@ -597,6 +607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Подключение"
+          }
+        }
+      }
+    },
+    "Connections": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связи"
           }
         }
       }
@@ -1341,6 +1361,16 @@
         }
       }
     },
+    "From here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отсюда"
+          }
+        }
+      }
+    },
     "Gap discovery": {
       "localizations": {
         "ru": {
@@ -1407,6 +1437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скрыть список"
+          }
+        }
+      }
+    },
+    "Hide Local Graph": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть граф связей"
           }
         }
       }
@@ -1831,6 +1871,16 @@
         }
       }
     },
+    "Loose labels for finding cards later. To say how two cards relate, link one to the other instead.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свободные метки, чтобы потом находить карточки. Чтобы показать, как связаны две карточки, лучше сослаться одной на другую."
+          }
+        }
+      }
+    },
     "Match System": {
       "localizations": {
         "ru": {
@@ -1857,6 +1907,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Участник"
+          }
+        }
+      }
+    },
+    "Mentioned in the text": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Упомянуто в тексте"
+          }
+        }
+      }
+    },
+    "Mentioned only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только упоминание"
           }
         }
       }
@@ -2257,6 +2327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не подключён"
+          }
+        }
+      }
+    },
+    "Not created yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё не создано"
           }
         }
       }
@@ -3231,6 +3311,16 @@
         }
       }
     },
+    "Show Local Graph": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать граф связей"
+          }
+        }
+      }
+    },
     "Show Properties": {
       "localizations": {
         "ru": {
@@ -3601,6 +3691,16 @@
         }
       }
     },
+    "The research areas this card is filed under. Each direction lists the cards filed under it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исследовательские направления, к которым относится карточка. Каждое направление показывает свои карточки."
+          }
+        }
+      }
+    },
     "The space’s content will be stored on Plec servers.": {
       "localizations": {
         "ru": {
@@ -3831,6 +3931,16 @@
         }
       }
     },
+    "To here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сюда"
+          }
+        }
+      }
+    },
     "To read": {
       "localizations": {
         "ru": {
@@ -3877,6 +3987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Повторить"
+          }
+        }
+      }
+    },
+    "Type [[ in the text to link another object. While the link list is open, Tab says how the two relate, for example Supports or Builds on. Objects that link here appear in this list too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наберите [[ в тексте, чтобы сослаться на другой объект. Пока открыт список ссылок, Tab задаёт, как они связаны, например «Поддерживает» или «Развивает». Объекты, которые ссылаются сюда, тоже появятся в этом списке."
           }
         }
       }

@@ -297,6 +297,15 @@ struct ObjectDetailView: View {
                     placeholder: detail.objectType.bodyGuidance
                 )
                 .frame(minHeight: 160, alignment: .top)
+                if !editor.isNew {
+                    ConnectionsSection(editor: editor, detail: detail) { title, type in
+                        Task {
+                            await editor.flush()
+                            await model.createObject(of: type, title: title)
+                        }
+                    }
+                    .padding(.top, 36)
+                }
             }
             .padding(.horizontal, isCompact ? Metrics.compactPagePadding : Metrics.pagePadding)
             .padding(.vertical, 28)
@@ -331,8 +340,8 @@ struct ObjectDetailView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(showsLinks ? Palette.textPrimary : Palette.textTertiary)
-            .help(showsLinks ? String(localized: "Hide Links") : String(localized: "Show Links"))
-            .accessibilityLabel(showsLinks ? String(localized: "Hide Links") : String(localized: "Show Links"))
+            .help(showsLinks ? String(localized: "Hide Local Graph") : String(localized: "Show Local Graph"))
+            .accessibilityLabel(showsLinks ? String(localized: "Hide Local Graph") : String(localized: "Show Local Graph"))
             Menu {
                 Button("Show in Finder") {
                     let path = model.client?.workspace.absolutePath(relative: detail.path) ?? ""

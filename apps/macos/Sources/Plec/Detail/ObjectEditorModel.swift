@@ -544,6 +544,36 @@ final class ObjectEditorModel {
         }
     }
 
+    func setRelation(to targetID: String, as type: RelationType?) async {
+        let existing = detail?.relations.filter { $0.targetId == targetID }.map(\.relationType) ?? []
+        if let type, existing == [type] {
+            return
+        }
+        if type == nil, existing.isEmpty {
+            return
+        }
+        await flush()
+        let objectID = objectID
+        do {
+            var updated: ObjectDetail?
+            if !existing.isEmpty {
+                updated = try await client.perform {
+                    try $0.unlinkObjects(sourceId: objectID, targetId: targetID, relationType: nil)
+                }
+            }
+            if let type {
+                updated = try await client.perform {
+                    try $0.linkObjects(sourceId: objectID, targetId: targetID, relationType: type)
+                }
+            }
+            if let updated {
+                detail = updated
+            }
+        } catch {
+            actionFailure = describe(error)
+        }
+    }
+
     func removeRelation(_ relation: RelationView) async {
         await flush()
         let objectID = objectID

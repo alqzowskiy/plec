@@ -13,7 +13,7 @@ struct PropertyListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             ForEach(visibleSpecs, id: \.name) { spec in
-                PropertyRow(title: DisplayText.fieldName(spec.name)) {
+                PropertyRow(title: DisplayText.fieldName(spec.name), help: DisplayText.fieldHelp(spec.name)) {
                     value(for: spec)
                 }
             }
@@ -22,7 +22,7 @@ struct PropertyListView: View {
                     PDFControls(editor: editor)
                 }
             }
-            PropertyRow(title: String(localized: "Tags")) {
+            PropertyRow(title: String(localized: "Tags"), help: DisplayText.fieldHelp("tags")) {
                 TokenField(
                     values: editor.tags,
                     placeholder: String(localized: "Add tag"),
@@ -157,6 +157,7 @@ struct PropertyRow<Content: View>: View {
     }
 
     let title: String
+    var help: String?
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -166,6 +167,7 @@ struct PropertyRow<Content: View>: View {
                 .foregroundStyle(Palette.textTertiary)
                 .lineLimit(1)
                 .frame(width: Self.labelWidth, alignment: .leading)
+                .help(help ?? title)
             content
                 .font(.callout)
                 .foregroundStyle(Palette.textPrimary)
