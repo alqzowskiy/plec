@@ -173,10 +173,10 @@ struct NavigationTests {
         model.goBack()
         #expect(model.selectedObjectID == vault.conceptID)
         await model.trashObject(id: vault.conceptID)
-        await eventually("the trashed concept to leave the history") {
-            !(model.history.back + model.history.forward).contains { $0.objectID == vault.conceptID }
+        await eventually("the removal of the trashed concept to arrive") {
+            !model.recentItems.contains(.object(vault.conceptID))
         }
-        #expect(!model.recentItems.contains(.object(vault.conceptID)))
+        #expect(!(model.history.back + model.history.forward).contains { $0.objectID == vault.conceptID })
         model.goBack()
         #expect(model.selectedObjectID == vault.paperID)
         #expect(model.history.forward == [NavigationLocation(selection: .objects(.paper))])
