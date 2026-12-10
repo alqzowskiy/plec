@@ -47,4 +47,131 @@ struct CardEditingTests {
 
         #expect(editor.propertySpecs.map(\.name) == ["status", "directions", "pipeline_stage"])
     }
+
+    private func newCard(_ type: ObjectType, in space: TestSpace) -> (ObjectEditorModel, NewObjectRequest) {
+        let editor = ObjectEditorModel(
+            objectID: UUID().uuidString.lowercased(),
+            client: space.client,
+            registry: OpenEditors()
+        )
+        let request = NewObjectRequest(objectType: type)
+        editor.begin(request)
+        return (editor, request)
+    }
+
+    @Test
+    func aNewCardStartsWithAnEmptyTitleAndWritesNothing() async throws {
+        let space = try await TestSpace.make()
+        defer {
+            space.remove()
+        }
+        let (editor, _) = newCard(.concept, in: space)
+        var discarded: [String] = []
+        editor.onDiscarded = { discarded.append($0) }
+
+        #expect(editor.isNew)
+        #expect(editor.title.isEmpty)
+        #expect(editor.detail?.objectType == .concept)
+        editor.setList("aliases", to: ["H"])
+
+        #expect(await editor.saveBeforeLeaving() == .nothingPending)
+        #expect(try await space.objects().isEmpty)
+        #expect(discarded == [editor.objectID])
+    }
+
+    @Test
+    func namingANewCardWritesItUnderItsOwnID() async throws {
+        let space = try await TestSpace.make()
+        defer {
+            space.remove()
+        }
+        let (editor, _) = newCard(.idea, in: space)
+        var created: [String] = []
+        editor.onCreated = { created.append($0) }
+
+        editor.title = "  Reward rare strategies "
+        await editor.commitTitle()
+
+        let saved = try await space.object(editor.objectID)
+        #expect(saved.title == "Reward rare strategies")
+        #expect(saved.objectType == .idea)
+        #expect(saved.fields.text("status") == "raw")
+        #expect(!editor.isNew)
+        #expect(editor.title == "Reward rare strategies")
+        #expect(created == [editor.objectID])
+        editor.bodyText = "Rare strategies teach more."
+        #expect(await editor.saveBeforeLeaving() == .saved)
+        #expect(try await space.object(editor.objectID).body.hasPrefix("Rare strategies teach more."))
+    }
+
+    @Test
+    func aNewCardWithTextButNoTitleIsNamedAfterItsFirstLine() async throws {
+        let space = try await TestSpace.make()
+        defer {
+            space.remove()
+        }
+        let (editor, _) = newCard(.concept, in: space)
+        editor.bodyText = "## Entropy measures **surprise**\n\nMore detail."
+
+        #expect(await editor.saveBeforeLeaving() == .saved)
+
+        let saved = try await space.object(editor.objectID)
+        #expect(saved.title == "Entropy measures surprise")
+        #expect(saved.body.hasPrefix("## Entropy measures **surprise**"))
+    }
+
+    @Test
+    func aNewCardThatWasThrownAwayIsNotWrittenEvenWithText() async throws {
+        let space = try await TestSpace.make()
+        defer {
+            space.remove()
+        }
+        let (editor, request) = newCard(.direction, in: space)
+        editor.title = "Abandoned"
+        request.cancel()
+
+        #expect(!editor.needsSaving)
+        #expect(await editor.saveBeforeLeaving() == .nothingPending)
+        #expect(try await space.objects().isEmpty)
+    }
+
+    @Test
+    func aDraftIsNamedOnlyAfterItsFirstLineIsFinished() {
+        #expect(DraftTitle.fromBody("Entr", requiresFinishedLine: true) == nil)
+        #expect(DraftTitle.fromBody("Entr", requiresFinishedLine: false) == "Entr")
+        #expect(DraftTitle.fromBody("\n\n# Heading **bold**\nrest", requiresFinishedLine: true) == "Heading bold")
+        #expect(
+            DraftTitle.fromBody("- [ ] See [[Concepts/Entropy|entropy]] and [[Mode Collapse]]\n", requiresFinishedLine: true)
+                == "See entropy and Mode Collapse"
+        )
+        #expect(DraftTitle.fromBody("   \n\n", requiresFinishedLine: false) == nil)
+        let long = Array(repeating: "word", count: 40).joined(separator: " ")
+        let title = DraftTitle.fromBody(long, requiresFinishedLine: false) ?? ""
+        #expect(!title.isEmpty && title.count <= DraftTitle.limit)
+        #expect(title.hasSuffix("word"))
+        #expect(DraftTitle.fromBody("See [[Concepts/Entropy]]\n", requiresFinishedLine: true) == "See Entropy")
+    }
+
+    @Test
+    func theAppKeepsANewCardInMemoryUntilItIsNamed() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "plec-new-card-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+        }
+        let model = AppModel()
+        await model.openVault(at: root.path(percentEncoded: false))
+
+        await model.createObject(of: .concept)
+
+        let id = try #require(model.selectedObjectID)
+        #expect(model.selection == .objects(.concept))
+        #expect(model.newObjectRequest(for: id)?.objectType == .concept)
+        await model.refreshSidebar()
+        #expect(model.counts.concepts == 0)
+
+        await model.trashObject(id: id)
+        #expect(model.selectedObjectID == nil)
+        #expect(model.newObjectRequest(for: id) == nil)
+    }
 }

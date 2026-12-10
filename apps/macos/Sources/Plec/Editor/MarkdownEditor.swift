@@ -6,19 +6,22 @@ struct MarkdownEditor: View {
     private let onOpenLink: (String) -> Void
     private let imageBaseURL: URL?
     private let onImportImage: ((ImageImport) async -> String?)?
+    private let focusRequest: Int
 
     init(
         text: Binding<String>,
         linkSuggestions: @escaping @Sendable (String) async -> [LinkSuggestion],
         onOpenLink: @escaping (String) -> Void,
         imageBaseURL: URL? = nil,
-        onImportImage: ((ImageImport) async -> String?)? = nil
+        onImportImage: ((ImageImport) async -> String?)? = nil,
+        focusRequest: Int = 0
     ) {
         _text = text
         self.linkSuggestions = linkSuggestions
         self.onOpenLink = onOpenLink
         self.imageBaseURL = imageBaseURL
         self.onImportImage = onImportImage
+        self.focusRequest = focusRequest
     }
 
     var body: some View {
@@ -27,7 +30,8 @@ struct MarkdownEditor: View {
             linkSuggestions: linkSuggestions,
             onOpenLink: onOpenLink,
             imageBaseURL: imageBaseURL,
-            onImportImage: onImportImage
+            onImportImage: onImportImage,
+            focusRequest: focusRequest
         )
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -40,6 +44,7 @@ private struct MarkdownEditorRepresentable: NSViewRepresentable {
     let onOpenLink: (String) -> Void
     let imageBaseURL: URL?
     let onImportImage: ((ImageImport) async -> String?)?
+    let focusRequest: Int
 
     func makeCoordinator() -> MarkdownEditorController {
         MarkdownEditorController()
@@ -49,6 +54,7 @@ private struct MarkdownEditorRepresentable: NSViewRepresentable {
         let controller = context.coordinator
         configure(controller)
         controller.setText(text)
+        controller.focusRequest = focusRequest
         return controller.textView
     }
 
@@ -56,6 +62,12 @@ private struct MarkdownEditorRepresentable: NSViewRepresentable {
         let controller = context.coordinator
         configure(controller)
         controller.setText(text)
+        if controller.focusRequest != focusRequest {
+            controller.focusRequest = focusRequest
+            Task { @MainActor in
+                nsView.window?.makeFirstResponder(nsView)
+            }
+        }
     }
 
     static func dismantleNSView(_ nsView: MarkdownTextView, coordinator: MarkdownEditorController) {

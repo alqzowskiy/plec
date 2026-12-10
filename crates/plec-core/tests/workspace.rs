@@ -283,6 +283,30 @@ fn a_new_space_can_start_without_starter_data() {
 }
 
 #[test]
+fn an_object_can_be_created_under_an_id_chosen_beforehand() {
+    let (_directory, workspace) = open_vault(Language::English);
+    let id = "5f0c2b1e-8d4a-4c55-9a1e-2b7c3d4e5f60";
+    let created = workspace
+        .create_object_with_id(id, ObjectDraft::titled(ObjectType::Concept, "Entropy"))
+        .expect("create");
+    assert_eq!(created.id, id);
+    assert!(read_file(&workspace, &created.path).contains(id));
+    assert_eq!(workspace.get_object(id).expect("get").title, "Entropy");
+
+    let taken = workspace.create_object_with_id(id, ObjectDraft::titled(ObjectType::Idea, "Other"));
+    assert!(matches!(taken, Err(PlecError::InvalidArgument(_))));
+    let malformed = workspace
+        .create_object_with_id("not an id", ObjectDraft::titled(ObjectType::Idea, "Other"));
+    assert!(matches!(malformed, Err(PlecError::InvalidArgument(_))));
+    assert_eq!(list_of(&workspace, ObjectType::Concept), vec!["Entropy"]);
+    assert!(
+        list_of(&workspace, ObjectType::Idea)
+            .iter()
+            .all(|title| title != "Other")
+    );
+}
+
+#[test]
 fn objects_are_created_read_and_updated_with_revisions() {
     let (_directory, workspace) = open_vault(Language::English);
     let mut draft = ObjectDraft::titled(ObjectType::Paper, "  Mode collapse:   a survey ");

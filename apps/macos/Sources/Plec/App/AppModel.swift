@@ -500,9 +500,13 @@ final class AppModel {
         guard let client else {
             return
         }
+        guard let title else {
+            startNewObject(of: type)
+            return
+        }
         let draft = ObjectDraft(
             objectType: type,
-            title: title ?? String(localized: "Untitled"),
+            title: title,
             fields: [],
             tags: [],
             body: ""
@@ -514,6 +518,32 @@ final class AppModel {
             titleFocusToken += 1
         } catch {
             alertMessage = describe(error)
+        }
+    }
+
+    private(set) var newObjects: [String: NewObjectRequest] = [:]
+
+    private func startNewObject(of type: ObjectType) {
+        let id = UUID().uuidString.lowercased()
+        newObjects[id] = NewObjectRequest(objectType: type)
+        selection = .objects(type)
+        selectedObjectID = id
+        titleFocusToken += 1
+    }
+
+    func newObjectRequest(for id: String) -> NewObjectRequest? {
+        newObjects[id]
+    }
+
+    func newObjectWasSaved(_ id: String) {
+        newObjects[id] = nil
+    }
+
+    func discardNewObject(_ id: String) {
+        newObjects[id]?.cancel()
+        newObjects[id] = nil
+        if selectedObjectID == id {
+            selectedObjectID = nil
         }
     }
 
@@ -578,6 +608,10 @@ final class AppModel {
     }
 
     func trashObject(id: String) async {
+        if newObjects[id] != nil {
+            discardNewObject(id)
+            return
+        }
         guard let client else {
             return
         }

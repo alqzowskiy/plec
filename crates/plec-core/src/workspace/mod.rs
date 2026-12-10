@@ -335,6 +335,13 @@ impl Workspace {
         })
     }
 
+    pub fn create_object_with_id(&self, id: &str, draft: ObjectDraft) -> PlecResult<ObjectDetail> {
+        self.mutate_as(ActivityAction::Created, |inner, changes| {
+            let id = inner.create_object_with_id(id, draft, changes)?;
+            inner.detail(&id)
+        })
+    }
+
     pub fn get_object(&self, id: &str) -> PlecResult<ObjectDetail> {
         self.read(|inner| inner.detail(id.trim()))
     }

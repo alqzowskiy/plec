@@ -59,6 +59,7 @@ struct ObjectDetailView: View {
     @Environment(AppModel.self) private var model
     @State private var editor: ObjectEditorModel
     @FocusState private var titleIsFocused: Bool
+    @State private var bodyFocusRequest = 0
     @AppStorage("detail.linksVisible") private var linksAreVisible = true
     @AppStorage("detail.paperLinksVisible") private var paperLinksAreVisible = false
     @AppStorage("detail.pdfVisible") private var pdfIsVisible = true
@@ -112,9 +113,17 @@ struct ObjectDetailView: View {
             editor.onLocalEdit = {
                 sync.noteEditing()
             }
-            await editor.load()
-            if model.titleFocusToken > 0, editor.title == String(localized: "Untitled") {
+            if let request = model.newObjectRequest(for: objectID) {
+                editor.onCreated = { [weak model] id in
+                    model?.newObjectWasSaved(id)
+                }
+                editor.onDiscarded = { [weak model] id in
+                    model?.discardNewObject(id)
+                }
+                editor.begin(request)
                 titleIsFocused = true
+            } else {
+                await editor.load()
             }
         }
         .onChange(of: model.objectsVersion) {
@@ -199,13 +208,19 @@ struct ObjectDetailView: View {
                     actions(for: detail)
                 }
                 .padding(.bottom, 10)
-                TextField("Title", text: $editor.title, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 26, weight: .bold))
-                    .focused($titleIsFocused)
-                    .onSubmit {
-                        titleIsFocused = false
-                    }
+                TextField(
+                    "Title",
+                    text: $editor.title,
+                    prompt: Text(detail.objectType.namePrompt).foregroundStyle(Palette.textTertiary),
+                    axis: .vertical
+                )
+                .textFieldStyle(.plain)
+                .font(.system(size: 26, weight: .bold))
+                .focused($titleIsFocused)
+                .onSubmit {
+                    titleIsFocused = false
+                    bodyFocusRequest += 1
+                }
                     .padding(.bottom, 16)
                 VStack(alignment: .leading, spacing: 10) {
                     Button {
@@ -248,7 +263,8 @@ struct ObjectDetailView: View {
                     imageBaseURL: model.vaultPath.isEmpty ? nil : URL(filePath: model.vaultPath, directoryHint: .isDirectory),
                     onImportImage: { [model] item in
                         try? await model.client?.perform { try $0.saveAttachment(suggestedName: item.suggestedFileName, bytes: item.data) }
-                    }
+                    },
+                    focusRequest: bodyFocusRequest
                 )
                 .frame(minHeight: 160, alignment: .top)
             }

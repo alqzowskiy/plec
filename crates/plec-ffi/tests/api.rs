@@ -265,6 +265,18 @@ fn boards_keep_foreign_data_when_saved_from_the_interface() {
 }
 
 #[test]
+fn a_new_card_is_written_under_the_id_the_app_gave_it() {
+    let (_directory, workspace) = open_vault();
+    let id = "0d9b1a7e-3c2f-4e8a-9b6d-1f2e3a4b5c6d".to_owned();
+    let created = workspace
+        .create_object_with_id(id.clone(), paper_draft("Chosen id"))
+        .expect("create");
+    assert_eq!(created.id, id);
+    let again = workspace.create_object_with_id(id, paper_draft("Second"));
+    assert!(matches!(again, Err(PlecFailure::InvalidArgument { .. })));
+}
+
+#[test]
 fn schema_and_helpers_are_exposed() {
     assert_eq!(core_version(), env!("CARGO_PKG_VERSION"));
     let paper_fields = field_specs(ObjectType::Paper);

@@ -101,6 +101,32 @@ impl Inner {
         draft: ObjectDraft,
         changes: &mut Vec<VaultChange>,
     ) -> PlecResult<String> {
+        self.create_object_as(new_object_id(), draft, changes)
+    }
+
+    pub fn create_object_with_id(
+        &mut self,
+        id: &str,
+        draft: ObjectDraft,
+        changes: &mut Vec<VaultChange>,
+    ) -> PlecResult<String> {
+        let id = uuid::Uuid::parse_str(id.trim())
+            .map_err(|_| PlecError::invalid(format!("'{id}' is not an object id")))?
+            .to_string();
+        if self.index.locate(&id)?.is_some() {
+            return Err(PlecError::invalid(format!(
+                "an object with id '{id}' already exists"
+            )));
+        }
+        self.create_object_as(id, draft, changes)
+    }
+
+    fn create_object_as(
+        &mut self,
+        id: String,
+        draft: ObjectDraft,
+        changes: &mut Vec<VaultChange>,
+    ) -> PlecResult<String> {
         let title = clean_title(&draft.title)?;
         let mut fields = FieldMap::new();
         for (name, value) in draft.fields {
@@ -119,7 +145,7 @@ impl Inner {
         }
         let now = now_timestamp();
         let document = ObjectDocument {
-            id: new_object_id(),
+            id,
             object_type: draft.object_type,
             title,
             tags: clean_tags(draft.tags),

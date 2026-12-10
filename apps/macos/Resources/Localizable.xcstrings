@@ -1901,6 +1901,46 @@
         }
       }
     },
+    "Name this concept": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите понятие"
+          }
+        }
+      }
+    },
+    "Name this direction": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите направление"
+          }
+        }
+      }
+    },
+    "Name this idea": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите идею"
+          }
+        }
+      }
+    },
+    "Name this paper": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите статью"
+          }
+        }
+      }
+    },
     "Name, for example Thesis": {
       "localizations": {
         "ru": {

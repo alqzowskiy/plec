@@ -16,6 +16,7 @@ final class MarkdownEditorController: NSObject {
     var onTextChange: ((String) -> Void)?
     var linkSuggestions: (@Sendable (String) async -> [LinkSuggestion])?
     var onOpenLink: ((String) -> Void)?
+    var focusRequest = 0
     var onImportImage: ((ImageImport) async -> String?)? {
         didSet {
             if (oldValue == nil) != (onImportImage == nil) { textView.updateDragTypeRegistration() }

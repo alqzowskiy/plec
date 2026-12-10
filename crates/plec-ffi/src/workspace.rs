@@ -212,6 +212,14 @@ impl Workspace {
         Ok(self.inner.create_object(draft.into())?.into())
     }
 
+    pub fn create_object_with_id(
+        &self,
+        id: String,
+        draft: ObjectDraft,
+    ) -> PlecOutcome<ObjectDetail> {
+        Ok(self.inner.create_object_with_id(&id, draft.into())?.into())
+    }
+
     pub fn update_object(
         &self,
         id: String,

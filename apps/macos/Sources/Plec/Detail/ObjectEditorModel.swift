@@ -26,9 +26,13 @@ final class ObjectEditorModel {
     private(set) var specs: [FieldSpec] = []
     private(set) var loadFailure: String?
     private(set) var hasConflict = false
+    private(set) var isNew = false
     var actionFailure: String?
 
     @ObservationIgnored var onLocalEdit: (() -> Void)?
+    @ObservationIgnored var onCreated: ((String) -> Void)?
+    @ObservationIgnored var onDiscarded: ((String) -> Void)?
+    @ObservationIgnored private var newObjectRequest: NewObjectRequest?
 
     var title = "" {
         didSet {
@@ -76,8 +80,36 @@ final class ObjectEditorModel {
         }
     }
 
+    func begin(_ request: NewObjectRequest) {
+        newObjectRequest = request
+        isNew = true
+        specs = fieldSpecs(objectType: request.objectType)
+        let defaults = specs.compactMap { spec in
+            spec.defaultChoice.map { Field(name: spec.name, value: .text(value: $0)) }
+        }
+        adopt(
+            ObjectDetail(
+                id: objectID,
+                objectType: request.objectType,
+                title: "",
+                path: "",
+                revision: "",
+                created: "",
+                updated: "",
+                tags: [],
+                fields: defaults,
+                body: "",
+                relations: [],
+                links: [],
+                backlinks: [],
+                boards: []
+            )
+        )
+        registry.register(self)
+    }
+
     var needsSaving: Bool {
-        isSaving || hasUnsavedEdits
+        isSaving || (newObjectRequest?.isCancelled != true && hasUnsavedEdits)
     }
 
     var propertySpecs: [FieldSpec] {
@@ -169,14 +201,30 @@ final class ObjectEditorModel {
     func flush() async {
         pendingSave?.cancel()
         await waitForSaveInFlight()
+        if isNew {
+            await createNewObject(leaving: true)
+        }
         await save(includingTitle: true)
     }
 
     func saveBeforeLeaving() async -> LeavingOutcome {
         pendingSave?.cancel()
         await waitForSaveInFlight()
+        var createdNow = false
+        if isNew {
+            guard newObjectRequest?.isCancelled != true, newObjectTitle(leaving: true) != nil else {
+                discardNewObject()
+                return .nothingPending
+            }
+            actionFailure = nil
+            await createNewObject(leaving: true)
+            if isNew {
+                return .failed(unsavedMessage(reason: actionFailure))
+            }
+            createdNow = true
+        }
         guard detail != nil, hasUnsavedEdits else {
-            return .nothingPending
+            return createdNow ? .saved : .nothingPending
         }
         var failure: String?
         var attempts = 0
@@ -201,7 +249,13 @@ final class ObjectEditorModel {
 
     private var displayedTitle: String {
         let edited = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return edited.isEmpty ? (detail?.title ?? "") : edited
+        if !edited.isEmpty {
+            return edited
+        }
+        if let saved = detail?.title, !saved.isEmpty {
+            return saved
+        }
+        return DraftTitle.fromBody(bodyText, requiresFinishedLine: false) ?? ""
     }
 
     private func unsavedMessage(reason: String?) -> String {
@@ -248,7 +302,62 @@ final class ObjectEditorModel {
         }
     }
 
+    private var typedTitle: String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func newObjectTitle(leaving: Bool) -> String? {
+        if !typedTitle.isEmpty {
+            return typedTitle
+        }
+        return DraftTitle.fromBody(bodyText, requiresFinishedLine: !leaving)
+    }
+
+    private func discardNewObject() {
+        pendingSave?.cancel()
+        newObjectRequest?.cancel()
+        onDiscarded?(objectID)
+    }
+
+    private func createNewObject(leaving: Bool) async {
+        guard isNew, !isSaving, newObjectRequest?.isCancelled != true, let detail,
+            let newTitle = newObjectTitle(leaving: leaving)
+        else {
+            return
+        }
+        isSaving = true
+        let objectID = objectID
+        let draft = ObjectDraft(
+            objectType: detail.objectType,
+            title: newTitle,
+            fields: fields.map { Field(name: $0.key, value: $0.value) }.sorted { $0.name < $1.name },
+            tags: tags,
+            body: bodyText
+        )
+        do {
+            let created = try await client.perform { try $0.createObjectWithId(id: objectID, draft: draft) }
+            isNew = false
+            newObjectRequest = nil
+            self.detail = created
+            isAdoptingRemoteState = true
+            title = created.title
+            isAdoptingRemoteState = false
+            finishSaving()
+            onCreated?(objectID)
+            if makePatch(includingTitle: false) != nil {
+                scheduleSaveIfEdited(true)
+            }
+        } catch {
+            actionFailure = describe(error)
+            finishSaving()
+        }
+    }
+
     private func save(includingTitle: Bool, overriding revision: String? = nil) async {
+        if isNew {
+            await createNewObject(leaving: false)
+            return
+        }
         guard !isSaving, !hasConflict || revision != nil, let detail,
             let patch = makePatch(includingTitle: includingTitle)
         else {
