@@ -80,6 +80,7 @@ const CONCEPT_FIELDS: &[FieldSpec] = &[
 
 const IDEA_FIELDS: &[FieldSpec] = &[
     choice("status", IDEA_STATUSES, Some("raw")),
+    plain("directions", FieldKind::List),
     choice("pipeline_stage", PIPELINE_STAGES, None),
 ];
 

@@ -598,6 +598,85 @@ fn renaming_a_direction_updates_its_members() {
 }
 
 #[test]
+fn ideas_are_filed_under_directions_like_papers() {
+    let (_directory, workspace) = open_vault(Language::English);
+    let mut draft = ObjectDraft::titled(ObjectType::Idea, "Reward rare strategies");
+    draft.fields.insert(
+        "directions".into(),
+        FieldValue::List(vec!["Mode Collapse".into()]),
+    );
+    let idea = workspace.create_object(draft).expect("create");
+    assert_eq!(
+        idea.fields["directions"],
+        FieldValue::List(vec!["Mode Collapse".into()])
+    );
+    let file = read_file(&workspace, &idea.path);
+    let status_at = file.find("status: raw").expect("status");
+    let directions_at = file
+        .find("directions:\n- Mode Collapse\n")
+        .expect("directions");
+    assert!(status_at < directions_at);
+
+    let direction = workspace
+        .list_objects(&ListQuery {
+            object_type: Some(ObjectType::Direction),
+            ..ListQuery::default()
+        })
+        .expect("list")
+        .items
+        .into_iter()
+        .find(|item| item.title == "Mode Collapse")
+        .expect("seeded direction");
+    let members = workspace.get_object(&direction.id).expect("get").backlinks;
+    assert!(
+        members
+            .iter()
+            .any(|member| member.id == idea.id && member.kind == "direction")
+    );
+
+    workspace
+        .update_object(
+            &direction.id,
+            title_patch("Diversity Loss"),
+            &direction.revision,
+        )
+        .expect("rename");
+    let idea = workspace.get_object(&idea.id).expect("get");
+    assert_eq!(
+        idea.fields["directions"],
+        FieldValue::List(vec!["Diversity Loss".into()])
+    );
+    let filed = workspace
+        .list_objects(&ListQuery {
+            object_type: Some(ObjectType::Idea),
+            direction: Some("diversity loss".into()),
+            ..ListQuery::default()
+        })
+        .expect("list");
+    assert_eq!(filed.total, 1);
+}
+
+#[test]
+fn an_idea_file_from_another_editor_keeps_its_directions() {
+    let (_directory, workspace) = open_vault(Language::English);
+    let path = workspace.absolute_path("Ideas/Outside idea.md");
+    fs::write(
+        &path,
+        "---\ntype: idea\ntitle: Outside idea\ndirections: Mode Collapse\n---\nWritten elsewhere.\n",
+    )
+    .expect("write");
+    workspace.refresh().expect("refresh");
+    let found = workspace
+        .object_summary_at("Ideas/Outside idea.md")
+        .expect("summary")
+        .expect("indexed");
+    assert_eq!(
+        found.fields["directions"],
+        FieldValue::List(vec!["Mode Collapse".into()])
+    );
+}
+
+#[test]
 fn duplicate_titles_get_distinct_files() {
     let (_directory, workspace) = open_vault(Language::English);
     let first = create(&workspace, ObjectType::Idea, "Same title", "");

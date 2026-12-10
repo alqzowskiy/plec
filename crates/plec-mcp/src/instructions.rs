@@ -10,8 +10,8 @@ Object types and their fields:
 direction titles), method, metric, stance (supports | contradicts | neutral | unknown), status \
 (to_read | reading | read).
 - concept: title, aliases (list), directions (list).
-- idea: title, status (raw | developing | tested | dropped), pipeline_stage (diagnose | gaps | \
-collect | train | measure).
+- idea: title, status (raw | developing | tested | dropped), directions (list), pipeline_stage \
+(diagnose | gaps | collect | train | measure).
 - direction: title, description. Directions are the research areas everything else is filed under.
 Every object also has id, tags, created, updated, typed relations (relates_to, supports, \
 contradicts, builds_on, part_of) and a free Markdown body. [[Title]] inside a body is a link, \
