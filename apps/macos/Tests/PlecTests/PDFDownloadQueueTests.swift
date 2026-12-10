@@ -112,16 +112,29 @@ struct PDFDownloadQueueTests {
         defer {
             space.remove()
         }
-        let source = FakePDFSource()
+        let ids = (1...7).map { "paper-\($0)" }
+        let source = FakePDFSource(holding: ids)
         let queue = PDFDownloadQueue(downloader: source.downloader, needsDownload: everythingNeedsAPDF)
         queue.use(space.client)
-        let ids = (1...7).map { "paper-\($0)" }
+        let isDownloading: (String) -> Bool = { id in
+            if case .downloading = queue.state(for: id) {
+                return true
+            }
+            return false
+        }
 
         await queue.enqueue(ids)
         #expect(ids.allSatisfy { queue.state(for: $0) != nil })
-        await waitUntil { ids.allSatisfy { queue.state(for: $0) == nil } }
+        for (index, id) in ids.enumerated() {
+            let current = Array(ids[index..<min(index + 2, ids.count)])
+            await waitUntil { Set(source.startedIDs).isSuperset(of: current) }
+            #expect(ids.filter(isDownloading) == current)
+            #expect(ids[min(index + 2, ids.count)...].allSatisfy { queue.state(for: $0) == .waiting })
+            source.release(id)
+            await waitUntil { queue.state(for: id) == nil }
+        }
 
-        #expect(source.startedIDs == ids)
+        #expect(source.startedIDs.count == ids.count)
         #expect(source.largestConcurrency == 2)
         #expect(queue.completions(for: "paper-3") == 1)
     }
@@ -210,10 +223,13 @@ struct PDFDownloadQueueTests {
         await queue.enqueue(["first", "second", "third"])
 
         #expect(queue.state(for: "third") == .waiting)
+        await waitUntil { source.startedIDs.count == 2 }
+        #expect(Set(source.startedIDs) == ["first", "second"])
+        #expect(queue.state(for: "third") == .waiting)
         source.release("first")
         source.release("second")
         await waitUntil { queue.state(for: "third") == nil }
-        #expect(source.startedIDs == ["first", "second", "third"])
+        #expect(source.startedIDs.last == "third")
     }
 
     @Test
