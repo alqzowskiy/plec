@@ -15,21 +15,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Invitations sent to you appear in the space menu, on the home page and in Settings, Account, with Accept and Decline. The link in the invitation email opens Plec there.
 - Share Space works without a team: it creates one with a suggested name and can invite people by email in the same step.
 - You can see who is in which file. A teammate's initials appear next to the note, paper or board they have open, in the lists and the sidebar, at the top of the open note or board, and as a ring on its node in the graph. "Is editing" means they typed or moved something in the last few seconds.
+- Back and Forward in the Go menu and above the sidebar, with ⌘[ and ⌘]. They step through the lists, objects, boards and Home you have opened in the current space. Following a link from an object keeps the list you were in, so Back returns you exactly there.
+- When nothing in Quick Open has exactly the name you typed, it offers to create a paper, concept, idea, direction or board with that name.
 
 ### Changed
 
 - On a paper, the links panel starts hidden to leave room for the PDF, and the PDF can be hidden with the new button next to it in the paper's header. Both choices are remembered.
 - Opening a board now tells your teammates you are on it, like opening a note.
 - Invite next to the space name opens the invitation form in the app and is shown only to team admins.
-
-### Changed
-
 - Each space reopens where you left it: the list, object, board or other view you last had open, also after a restart. If that item no longer exists, the space opens at Home.
 - Home starts with the objects and boards you opened recently, followed by buttons to create a paper, concept, idea, direction or board or to import a paper. The list of boards, which the sidebar already shows, is gone from Home, and recently changed objects no longer repeat the ones you opened.
 - Choosing a list with nothing selected shows what to do next, with a button to create an item of that kind, instead of an unlabeled graph. Trash explains itself the same way.
 - Quick Open (⌘K) with an empty search starts with the objects and boards you opened most recently in the current space. Each space keeps its own short list.
 - The filter field above a list says what it filters, for example "Filter Concepts".
 - ⌘N on Home, in a tag, in Agent Activity or in Trash asks what to create instead of quietly adding a paper.
+
+### Fixed
+
+- Install and Relaunch in the update window quits Plec and opens the new version with one press. Before, the update only took effect after closing the window with Esc and quitting by hand. The fix is in the new version, so the update from 0.4.0 still needs that one last time.
 
 ## [0.4.0] - 2026-12-10
 
