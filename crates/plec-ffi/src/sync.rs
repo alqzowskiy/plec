@@ -43,6 +43,22 @@ pub enum SyncFailure {
     InvalidArgument { message: String },
     #[error("{message}")]
     Cancelled { message: String },
+    #[error("{message}")]
+    Refused { status: u16, message: String },
+}
+
+fn team_failure(error: SyncError) -> SyncFailure {
+    match error {
+        SyncError::Http { status, message } => SyncFailure::Refused {
+            message: if message.is_empty() {
+                format!("The server answered with status {status}")
+            } else {
+                message
+            },
+            status,
+        },
+        other => other.into(),
+    }
 }
 
 impl From<SyncError> for SyncFailure {
@@ -194,6 +210,7 @@ impl From<plec_sync::SharedSpace> for SharedSpaceRecord {
 pub struct MemberRecord {
     pub user_id: String,
     pub name: String,
+    pub email: Option<String>,
     pub image_url: Option<String>,
     pub role: String,
 }
@@ -203,8 +220,53 @@ impl From<plec_sync::Member> for MemberRecord {
         Self {
             user_id: member.user_id,
             name: member.name,
+            email: member.email,
             image_url: member.image_url,
             role: member.role,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct InvitationRecord {
+    pub id: String,
+    pub team_id: String,
+    pub team_name: String,
+    pub email: String,
+    pub role: String,
+    pub inviter_name: Option<String>,
+    pub created_at: u64,
+}
+
+impl From<plec_sync::Invitation> for InvitationRecord {
+    fn from(invitation: plec_sync::Invitation) -> Self {
+        Self {
+            id: invitation.id,
+            team_id: invitation.team.id,
+            team_name: invitation.team.name,
+            email: invitation.email,
+            role: invitation.role,
+            inviter_name: invitation.inviter_name,
+            created_at: invitation.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TeamInvitationRecord {
+    pub id: String,
+    pub email: String,
+    pub role: String,
+    pub created_at: u64,
+}
+
+impl From<plec_sync::TeamInvitation> for TeamInvitationRecord {
+    fn from(invitation: plec_sync::TeamInvitation) -> Self {
+        Self {
+            id: invitation.id,
+            email: invitation.email,
+            role: invitation.role,
+            created_at: invitation.created_at,
         }
     }
 }
@@ -432,6 +494,124 @@ impl SyncAccount {
             user: user.into(),
             teams: teams.into_iter().map(Into::into).collect(),
         })
+    }
+
+    pub fn create_team(
+        &self,
+        access_token: String,
+        name: String,
+    ) -> Result<TeamRecord, SyncFailure> {
+        let name = name.trim().to_owned();
+        if name.is_empty() {
+            return Err(SyncFailure::InvalidArgument {
+                message: "The team needs a name".to_owned(),
+            });
+        }
+        self.api
+            .create_team(&access_token, &name)
+            .map(Into::into)
+            .map_err(team_failure)
+    }
+
+    pub fn invitations(&self, access_token: String) -> Result<Vec<InvitationRecord>, SyncFailure> {
+        self.api
+            .invitations(&access_token)
+            .map(|invitations| invitations.into_iter().map(Into::into).collect())
+            .map_err(team_failure)
+    }
+
+    pub fn accept_invitation(
+        &self,
+        access_token: String,
+        invitation_id: String,
+    ) -> Result<TeamRecord, SyncFailure> {
+        self.api
+            .accept_invitation(&access_token, &invitation_id)
+            .map(Into::into)
+            .map_err(team_failure)
+    }
+
+    pub fn decline_invitation(
+        &self,
+        access_token: String,
+        invitation_id: String,
+    ) -> Result<(), SyncFailure> {
+        self.api
+            .decline_invitation(&access_token, &invitation_id)
+            .map_err(team_failure)
+    }
+
+    pub fn team_members(
+        &self,
+        access_token: String,
+        team_id: String,
+    ) -> Result<Vec<MemberRecord>, SyncFailure> {
+        self.api
+            .team_members(&access_token, &team_id)
+            .map(|members| members.into_iter().map(Into::into).collect())
+            .map_err(team_failure)
+    }
+
+    pub fn remove_member(
+        &self,
+        access_token: String,
+        team_id: String,
+        user_id: String,
+    ) -> Result<(), SyncFailure> {
+        self.api
+            .remove_member(&access_token, &team_id, &user_id)
+            .map_err(team_failure)
+    }
+
+    pub fn leave_team(&self, access_token: String, team_id: String) -> Result<(), SyncFailure> {
+        self.api
+            .leave_team(&access_token, &team_id)
+            .map_err(team_failure)
+    }
+
+    pub fn team_invitations(
+        &self,
+        access_token: String,
+        team_id: String,
+    ) -> Result<Vec<TeamInvitationRecord>, SyncFailure> {
+        self.api
+            .team_invitations(&access_token, &team_id)
+            .map(|invitations| invitations.into_iter().map(Into::into).collect())
+            .map_err(team_failure)
+    }
+
+    pub fn invite(
+        &self,
+        access_token: String,
+        team_id: String,
+        emails: Vec<String>,
+        role: Option<String>,
+    ) -> Result<Vec<TeamInvitationRecord>, SyncFailure> {
+        let emails: Vec<String> = emails
+            .iter()
+            .map(|email| email.trim().to_owned())
+            .filter(|email| !email.is_empty())
+            .collect();
+        if emails.is_empty() {
+            return Err(SyncFailure::InvalidArgument {
+                message: "Enter at least one email address".to_owned(),
+            });
+        }
+        self.api
+            .invite(&access_token, &team_id, &emails, role.as_deref())
+            .map(|invitations| invitations.into_iter().map(Into::into).collect())
+            .map_err(team_failure)
+    }
+
+    pub fn revoke_invitation(
+        &self,
+        access_token: String,
+        team_id: String,
+        invitation_id: String,
+    ) -> Result<(), SyncFailure> {
+        self.api
+            .revoke_invitation(&access_token, &team_id, &invitation_id)
+            .map_err(team_failure)
     }
 }
 

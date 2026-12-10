@@ -17,9 +17,10 @@ pub use functions::{
     register_space, save_vault_path, saved_vault_path, system_language,
 };
 pub use sync::{
-    LinkRecord, MeRecord, MemberRecord, PresenceRecord, SharedSpaceRecord, SyncAccount,
-    SyncFailure, SyncObserver, SyncPhase, SyncProgress, SyncSession, SyncSpaces, SyncState,
-    SyncTokens, TeamRecord, TokensRecord, UserRecord, WaitLimits, default_sync_server, sync_link,
+    InvitationRecord, LinkRecord, MeRecord, MemberRecord, PresenceRecord, SharedSpaceRecord,
+    SyncAccount, SyncFailure, SyncObserver, SyncPhase, SyncProgress, SyncSession, SyncSpaces,
+    SyncState, SyncTokens, TeamInvitationRecord, TeamRecord, TokensRecord, UserRecord, WaitLimits,
+    default_sync_server, sync_link,
 };
 pub use types::*;
 pub use updates::{

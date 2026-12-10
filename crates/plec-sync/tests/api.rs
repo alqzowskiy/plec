@@ -7,7 +7,9 @@ use std::thread::{self, JoinHandle};
 
 use plec_core::vault::revision_of;
 use plec_sync::SyncError;
-use plec_sync::api::{Api, Member, SharedSpace, Team, Tokens, User};
+use plec_sync::api::{
+    Api, Invitation, Member, SharedSpace, Team, TeamInvitation, TeamRef, Tokens, User,
+};
 use plec_sync::doc::AttachmentEntry;
 use plec_sync::fake_server::{FakeServer, FakeTeam};
 
@@ -243,12 +245,14 @@ fn the_user_teams_spaces_and_members_are_read() {
             Member {
                 user_id: "user_1".to_owned(),
                 name: "Ann Lee".to_owned(),
+                email: None,
                 image_url: Some("https://img.example.test/a.png".to_owned()),
                 role: "org:admin".to_owned(),
             },
             Member {
                 user_id: "user_2".to_owned(),
                 name: "Bob".to_owned(),
+                email: None,
                 image_url: None,
                 role: "org:member".to_owned(),
             },
@@ -491,4 +495,307 @@ fn a_downloaded_attachment_is_verified_before_it_is_kept() {
     );
     assert_eq!(requests[1].path, "/blob/good");
     assert!(!requests[1].headers.contains_key("authorization"));
+}
+
+fn routes(requests: &[Recorded]) -> Vec<(String, String)> {
+    requests
+        .iter()
+        .map(|request| (request.method.clone(), request.path.clone()))
+        .collect()
+}
+
+fn route(method: &str, path: &str) -> (String, String) {
+    (method.to_owned(), path.to_owned())
+}
+
+#[test]
+fn team_calls_use_the_server_routes_and_shapes() {
+    let lab = r#"{"id":"org_1","name":"Lab","role":"org:admin"}"#;
+    let invitation = r#"[{"id":"inv 1","team":{"id":"org_1","name":"Lab"},"email":"ann@example.test","role":"org:member","inviter_name":"Bo","created_at":1765400000000}]"#;
+    let members = r#"[{"user_id":"user_1","name":"Ann Lee","email":"ann@example.test","image_url":null,"role":"org:admin"}]"#;
+    let pending =
+        r#"[{"id":"orginv_1","email":"cy@example.test","role":"org:admin","created_at":7}]"#;
+    let server = Scripted::start(|_| {
+        vec![
+            json(200, lab),
+            json(200, invitation),
+            json(200, lab),
+            json(204, ""),
+            json(200, members),
+            json(204, ""),
+            json(204, ""),
+            json(200, pending),
+            json(200, pending),
+            json(200, pending),
+            json(204, ""),
+        ]
+    });
+    let api = server.api();
+    let team = Team {
+        id: "org_1".to_owned(),
+        name: "Lab".to_owned(),
+        role: "org:admin".to_owned(),
+    };
+    assert_eq!(api.create_team("access-1", "Lab").expect("create"), team);
+    assert_eq!(
+        api.invitations("access-1").expect("invitations"),
+        vec![Invitation {
+            id: "inv 1".to_owned(),
+            team: TeamRef {
+                id: "org_1".to_owned(),
+                name: "Lab".to_owned(),
+            },
+            email: "ann@example.test".to_owned(),
+            role: "org:member".to_owned(),
+            inviter_name: Some("Bo".to_owned()),
+            created_at: 1_765_400_000_000,
+        }]
+    );
+    assert_eq!(
+        api.accept_invitation("access-1", "inv 1").expect("accept"),
+        team
+    );
+    api.decline_invitation("access-1", "inv 1")
+        .expect("decline");
+    assert_eq!(
+        api.team_members("access-1", "org_1").expect("members"),
+        vec![Member {
+            user_id: "user_1".to_owned(),
+            name: "Ann Lee".to_owned(),
+            email: Some("ann@example.test".to_owned()),
+            image_url: None,
+            role: "org:admin".to_owned(),
+        }]
+    );
+    api.remove_member("access-1", "org_1", "user_2")
+        .expect("remove");
+    api.leave_team("access-1", "org_1").expect("leave");
+    let cy = TeamInvitation {
+        id: "orginv_1".to_owned(),
+        email: "cy@example.test".to_owned(),
+        role: "org:admin".to_owned(),
+        created_at: 7,
+    };
+    assert_eq!(
+        api.team_invitations("access-1", "org_1").expect("pending"),
+        vec![cy.clone()]
+    );
+    let emails = vec!["cy@example.test".to_owned()];
+    assert_eq!(
+        api.invite("access-1", "org_1", &emails, None)
+            .expect("invite"),
+        vec![cy.clone()]
+    );
+    assert_eq!(
+        api.invite("access-1", "org_1", &emails, Some("org:admin"))
+            .expect("invite an admin"),
+        vec![cy]
+    );
+    api.revoke_invitation("access-1", "org_1", "orginv_1")
+        .expect("revoke");
+    let requests = server.requests();
+    assert_eq!(
+        routes(&requests),
+        vec![
+            route("POST", "/api/teams"),
+            route("GET", "/api/invitations"),
+            route("POST", "/api/invitations/inv%201/accept"),
+            route("POST", "/api/invitations/inv%201/decline"),
+            route("GET", "/api/teams/org_1/members"),
+            route("DELETE", "/api/teams/org_1/members/user_2"),
+            route("POST", "/api/teams/org_1/leave"),
+            route("GET", "/api/teams/org_1/invitations"),
+            route("POST", "/api/teams/org_1/invitations"),
+            route("POST", "/api/teams/org_1/invitations"),
+            route("DELETE", "/api/teams/org_1/invitations/orginv_1"),
+        ]
+    );
+    assert!(requests.iter().all(|request| {
+        request
+            .headers
+            .get("authorization")
+            .is_some_and(|value| value == "Bearer access-1")
+    }));
+    assert_eq!(
+        body_json(&requests[0]),
+        serde_json::json!({ "name": "Lab" })
+    );
+    assert_eq!(
+        body_json(&requests[8]),
+        serde_json::json!({ "emails": ["cy@example.test"] })
+    );
+    assert_eq!(
+        body_json(&requests[9]),
+        serde_json::json!({ "emails": ["cy@example.test"], "role": "org:admin" })
+    );
+}
+
+fn status_of<T: std::fmt::Debug>(result: Result<T, SyncError>) -> u16 {
+    match result {
+        Ok(_) => 200,
+        Err(SyncError::Unauthorized) => 401,
+        Err(SyncError::Http { status, .. }) => status,
+        Err(other) => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn the_fake_server_creates_teams_and_handles_invitations() {
+    let server = FakeServer::start();
+    let api = Api {
+        server: server.url(),
+    };
+    let lab = api.create_team("token-ada", "  Lab ").expect("create");
+    assert_eq!(lab.name, "Lab");
+    assert_eq!(lab.role, "org:admin");
+    assert_eq!(api.me("token-ada").expect("me").1, vec![lab.clone()]);
+    assert_eq!(status_of(api.create_team("token-ada", " ")), 400);
+
+    let emails = vec!["Bob@example.com".to_owned(), "cy@example.com".to_owned()];
+    let invited = api
+        .invite("token-ada", &lab.id, &emails, None)
+        .expect("invite");
+    let sent: Vec<(&str, &str)> = invited
+        .iter()
+        .map(|invitation| (invitation.email.as_str(), invitation.role.as_str()))
+        .collect();
+    assert_eq!(
+        sent,
+        vec![
+            ("bob@example.com", "org:member"),
+            ("cy@example.com", "org:member")
+        ]
+    );
+    assert_eq!(
+        status_of(api.invite("token-bob", &lab.id, &emails, None)),
+        403
+    );
+    let ada = vec!["ada@example.com".to_owned()];
+    assert_eq!(status_of(api.invite("token-ada", &lab.id, &ada, None)), 409);
+    let nobody = vec!["nobody".to_owned()];
+    assert_eq!(
+        status_of(api.invite("token-ada", &lab.id, &nobody, None)),
+        400
+    );
+    assert_eq!(
+        api.team_invitations("token-ada", &lab.id)
+            .expect("pending")
+            .len(),
+        2
+    );
+    assert_eq!(status_of(api.team_invitations("token-bob", &lab.id)), 403);
+
+    let for_bob = api.invitations("token-bob").expect("bob's invitations");
+    assert_eq!(for_bob.len(), 1);
+    assert_eq!(
+        for_bob[0].team,
+        TeamRef {
+            id: lab.id.clone(),
+            name: "Lab".to_owned()
+        }
+    );
+    assert_eq!(for_bob[0].inviter_name.as_deref(), Some("Ada"));
+    assert_eq!(
+        status_of(api.accept_invitation("token-eve", &for_bob[0].id)),
+        404
+    );
+    let joined = api
+        .accept_invitation("token-bob", &for_bob[0].id)
+        .expect("accept");
+    assert_eq!(joined.role, "org:member");
+    assert!(api.invitations("token-bob").expect("none left").is_empty());
+    assert_eq!(api.me("token-bob").expect("bob").1, vec![joined]);
+
+    let for_cy = api.invitations("token-cy").expect("cy's invitations");
+    api.decline_invitation("token-cy", &for_cy[0].id)
+        .expect("decline");
+    assert!(api.invitations("token-cy").expect("declined").is_empty());
+    assert!(api.me("token-cy").expect("cy").1.is_empty());
+    assert!(
+        api.team_invitations("token-ada", &lab.id)
+            .expect("answered")
+            .is_empty()
+    );
+
+    let dee = vec!["dee@example.com".to_owned()];
+    let sent = api
+        .invite("token-ada", &lab.id, &dee, Some("org:admin"))
+        .expect("invite dee");
+    assert_eq!(sent[0].role, "org:admin");
+    assert_eq!(
+        status_of(api.revoke_invitation("token-bob", &lab.id, &sent[0].id)),
+        403
+    );
+    api.revoke_invitation("token-ada", &lab.id, &sent[0].id)
+        .expect("revoke");
+    assert!(api.invitations("token-dee").expect("revoked").is_empty());
+}
+
+#[test]
+fn the_fake_server_lists_removes_and_lets_members_leave() {
+    let server = FakeServer::start();
+    let api = Api {
+        server: server.url(),
+    };
+    let lab = |role: &str| FakeTeam {
+        id: "org_lab".to_owned(),
+        name: "Lab".to_owned(),
+        role: role.to_owned(),
+    };
+    server.add_team("ada", lab("org:admin"));
+    server.add_team("bob", lab("org:member"));
+    server.add_team("cy", lab("org:member"));
+    let members = api.team_members("token-bob", "org_lab").expect("members");
+    let listed: Vec<(&str, Option<&str>, &str)> = members
+        .iter()
+        .map(|member| {
+            (
+                member.user_id.as_str(),
+                member.email.as_deref(),
+                member.role.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            ("ada", Some("ada@example.com"), "org:admin"),
+            ("bob", Some("bob@example.com"), "org:member"),
+            ("cy", Some("cy@example.com"), "org:member"),
+        ]
+    );
+    assert_eq!(status_of(api.team_members("token-eve", "org_lab")), 403);
+    assert_eq!(
+        status_of(api.remove_member("token-bob", "org_lab", "cy")),
+        403
+    );
+    assert_eq!(
+        status_of(api.remove_member("token-ada", "org_lab", "ada")),
+        400
+    );
+    assert_eq!(
+        status_of(api.remove_member("token-ada", "org_lab", "eve")),
+        404
+    );
+    api.remove_member("token-ada", "org_lab", "cy")
+        .expect("remove");
+    assert!(api.me("token-cy").expect("cy").1.is_empty());
+
+    let space = api
+        .create_space("token-bob", "org_lab", "Notes")
+        .expect("space");
+    api.leave_team("token-ada", "org_lab").expect("ada leaves");
+    assert!(api.me("token-ada").expect("ada").1.is_empty());
+    assert_eq!(
+        api.me("token-bob").expect("bob").1,
+        vec![Team {
+            id: "org_lab".to_owned(),
+            name: "Lab".to_owned(),
+            role: "org:admin".to_owned(),
+        }]
+    );
+    assert_eq!(status_of(api.leave_team("token-ada", "org_lab")), 403);
+    assert_eq!(server.space_ids(), vec![space.id]);
+    api.leave_team("token-bob", "org_lab").expect("bob leaves");
+    assert!(server.space_ids().is_empty());
 }

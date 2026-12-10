@@ -14,7 +14,7 @@ pub mod store;
 use plec_core::PlecError;
 use thiserror::Error;
 
-pub use api::{Api, Member, SharedSpace, Team, Tokens, User};
+pub use api::{Api, Invitation, Member, SharedSpace, Team, TeamInvitation, TeamRef, Tokens, User};
 pub use bridge::{Bridge, LocalUpdate};
 pub use doc::{AttachmentEntry, DocKind, SpaceEntry};
 pub use protocol::{Message, PROTOCOL_VERSION, ProtocolError, RemoteUpdate};

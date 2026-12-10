@@ -95,6 +95,18 @@ struct FakeSpace {
     creator: String,
 }
 
+#[derive(Clone)]
+struct FakeInvitation {
+    id: String,
+    org_id: String,
+    team_name: String,
+    email: String,
+    role: String,
+    inviter: String,
+    created_at: u64,
+    pending: bool,
+}
+
 #[derive(Default)]
 struct Accounts {
     teams: HashMap<String, Vec<FakeTeam>>,
@@ -102,6 +114,152 @@ struct Accounts {
     used_refresh_tokens: HashSet<String>,
     signed_out: Vec<String>,
     created: usize,
+    created_teams: usize,
+    invitations: Vec<FakeInvitation>,
+}
+
+const ADMIN: &str = "org:admin";
+const MEMBER: &str = "org:member";
+const FIRST_INVITATION_TIME: u64 = 1_765_400_000_000;
+
+impl Accounts {
+    fn role_in(&self, user: &str, org_id: &str) -> Option<String> {
+        self.teams
+            .get(user)?
+            .iter()
+            .find(|team| team.id == org_id)
+            .map(|team| team.role.clone())
+    }
+
+    fn is_admin(&self, user: &str, org_id: &str) -> bool {
+        self.role_in(user, org_id).as_deref() == Some(ADMIN)
+    }
+
+    fn leave(&mut self, user: &str, org_id: &str) {
+        if let Some(teams) = self.teams.get_mut(user) {
+            teams.retain(|team| team.id != org_id);
+        }
+    }
+
+    fn set_role(&mut self, user: &str, org_id: &str, role: &str) {
+        for team in self.teams.get_mut(user).into_iter().flatten() {
+            if team.id == org_id {
+                role.clone_into(&mut team.role);
+            }
+        }
+    }
+
+    fn open_invitations(&self, user: &str) -> impl Iterator<Item = &FakeInvitation> {
+        let email = email_of(user);
+        self.invitations.iter().filter(move |invitation| {
+            invitation.pending
+                && invitation.email == email
+                && self.role_in(user, &invitation.org_id).is_none()
+        })
+    }
+}
+
+fn email_of(user: &str) -> String {
+    format!("{user}@example.com")
+}
+
+fn invitation_json(invitation: &FakeInvitation) -> serde_json::Value {
+    serde_json::json!({
+        "id": invitation.id,
+        "team": { "id": invitation.org_id, "name": invitation.team_name },
+        "email": invitation.email,
+        "role": invitation.role,
+        "inviter_name": invitation.inviter,
+        "created_at": invitation.created_at,
+    })
+}
+
+fn team_invitation_json(invitation: &FakeInvitation) -> serde_json::Value {
+    serde_json::json!({
+        "id": invitation.id,
+        "email": invitation.email,
+        "role": invitation.role,
+        "created_at": invitation.created_at,
+    })
+}
+
+fn requested_emails(request: &serde_json::Value) -> Option<Vec<String>> {
+    let listed = request["emails"].as_array()?;
+    if listed.is_empty() || listed.len() > 20 {
+        return None;
+    }
+    let mut emails: Vec<String> = Vec::new();
+    for entry in listed {
+        let email = entry.as_str()?.trim().to_lowercase();
+        let (local, domain) = email.split_once('@')?;
+        if local.is_empty() || !domain.contains('.') || email.contains(char::is_whitespace) {
+            return None;
+        }
+        if !emails.contains(&email) {
+            emails.push(email);
+        }
+    }
+    Some(emails)
+}
+
+fn requested_role(request: &serde_json::Value) -> Option<String> {
+    match &request["role"] {
+        serde_json::Value::Null => Some(MEMBER.to_owned()),
+        serde_json::Value::String(role) if role == ADMIN || role == MEMBER => Some(role.clone()),
+        _ => None,
+    }
+}
+
+fn invite_reply(
+    accounts: &mut Accounts,
+    user: &str,
+    org_id: &str,
+    request: &serde_json::Value,
+) -> (u16, serde_json::Value) {
+    let (Some(emails), Some(role)) = (requested_emails(request), requested_role(request)) else {
+        return (400, error_json("invalid invitation"));
+    };
+    if !accounts.is_admin(user, org_id) {
+        return (403, error_json("only a team admin can do this"));
+    }
+    if let Some(email) = emails.iter().find(|email| {
+        team_members(accounts, org_id)
+            .iter()
+            .any(|(member, _)| email_of(member) == **email)
+    }) {
+        return (409, error_json(&format!("{email} is already in this team")));
+    }
+    let team_name = accounts
+        .teams
+        .get(user)
+        .and_then(|teams| teams.iter().find(|team| team.id == org_id))
+        .map(|team| team.name.clone())
+        .unwrap_or_default();
+    let mut answered = Vec::new();
+    for email in emails {
+        let existing = accounts.invitations.iter().find(|invitation| {
+            invitation.pending && invitation.org_id == org_id && invitation.email == email
+        });
+        let invitation = if let Some(existing) = existing {
+            existing.clone()
+        } else {
+            let number = accounts.invitations.len() + 1;
+            let created = FakeInvitation {
+                id: format!("orginv_{number:06}"),
+                org_id: org_id.to_owned(),
+                team_name: team_name.clone(),
+                email,
+                role: role.clone(),
+                inviter: capitalized(user),
+                created_at: FIRST_INVITATION_TIME + number as u64,
+                pending: true,
+            };
+            accounts.invitations.push(created.clone());
+            created
+        };
+        answered.push(team_invitation_json(&invitation));
+    }
+    (200, serde_json::Value::Array(answered))
 }
 
 pub struct ServerState {
@@ -837,6 +995,155 @@ fn account_reply(
                     }
                 }
                 None => (404, error_json("not found")),
+            }
+        }
+        ("POST", ["api", "teams"], Some(user)) => {
+            let name = request["name"].as_str().unwrap_or_default().trim();
+            if name.is_empty() || name.chars().count() > 100 {
+                (400, error_json("a name is required"))
+            } else {
+                accounts.created_teams += 1;
+                let team = FakeTeam {
+                    id: format!("org_{:06}", accounts.created_teams),
+                    name: name.to_owned(),
+                    role: ADMIN.to_owned(),
+                };
+                accounts
+                    .teams
+                    .entry(user.to_owned())
+                    .or_default()
+                    .push(team.clone());
+                (200, team_json(&team))
+            }
+        }
+        ("GET", ["api", "invitations"], Some(user)) => (
+            200,
+            serde_json::Value::Array(
+                accounts
+                    .open_invitations(user)
+                    .map(invitation_json)
+                    .collect(),
+            ),
+        ),
+        ("POST", ["api", "invitations", id, answer], Some(user))
+            if *answer == "accept" || *answer == "decline" =>
+        {
+            let found = accounts
+                .open_invitations(user)
+                .find(|invitation| invitation.id == *id)
+                .cloned();
+            match found {
+                None => (404, error_json("invitation not found")),
+                Some(invitation) => {
+                    for stored in &mut accounts.invitations {
+                        if stored.id == invitation.id {
+                            stored.pending = false;
+                        }
+                    }
+                    if *answer == "accept" {
+                        let team = FakeTeam {
+                            id: invitation.org_id,
+                            name: invitation.team_name,
+                            role: invitation.role,
+                        };
+                        accounts
+                            .teams
+                            .entry(user.to_owned())
+                            .or_default()
+                            .push(team.clone());
+                        (200, team_json(&team))
+                    } else {
+                        (204, serde_json::Value::Null)
+                    }
+                }
+            }
+        }
+        ("GET", ["api", "teams", org, "members"], Some(user)) => {
+            if accounts.role_in(user, org).is_none() {
+                (403, error_json("not a member"))
+            } else {
+                let listed = team_members(accounts, org)
+                    .iter()
+                    .map(|(member, team)| {
+                        serde_json::json!({
+                            "user_id": member,
+                            "name": capitalized(member),
+                            "email": email_of(member),
+                            "image_url": null,
+                            "role": team.role,
+                        })
+                    })
+                    .collect();
+                (200, serde_json::Value::Array(listed))
+            }
+        }
+        ("DELETE", ["api", "teams", org, "members", member], Some(user)) => {
+            if !accounts.is_admin(user, org) {
+                (403, error_json("only a team admin can do this"))
+            } else if *member == user {
+                (400, error_json("leave the team instead"))
+            } else if accounts.role_in(member, org).is_none() {
+                (404, error_json("not in the team"))
+            } else {
+                accounts.leave(member, org);
+                (204, serde_json::Value::Null)
+            }
+        }
+        ("POST", ["api", "teams", org, "leave"], Some(user)) => {
+            if accounts.role_in(user, org).is_none() {
+                (403, error_json("not a member"))
+            } else {
+                accounts.leave(user, org);
+                let others = team_members(accounts, org);
+                if others.is_empty() {
+                    let removed: Vec<String> = accounts
+                        .spaces
+                        .iter()
+                        .filter(|space| space.org_id == *org)
+                        .map(|space| space.id.clone())
+                        .collect();
+                    accounts.spaces.retain(|space| space.org_id != *org);
+                    accounts
+                        .invitations
+                        .retain(|invitation| invitation.org_id != *org);
+                    shared
+                        .stored
+                        .retain(|stored| !removed.contains(&stored.space));
+                    shared
+                        .snapshots
+                        .retain(|snapshot| !removed.contains(&snapshot.space));
+                } else if !others.iter().any(|(_, team)| team.role == ADMIN) {
+                    accounts.set_role(&others[0].0, org, ADMIN);
+                }
+                (204, serde_json::Value::Null)
+            }
+        }
+        ("GET", ["api", "teams", org, "invitations"], Some(user)) => {
+            if accounts.is_admin(user, org) {
+                let listed = accounts
+                    .invitations
+                    .iter()
+                    .filter(|invitation| invitation.pending && invitation.org_id == *org)
+                    .map(team_invitation_json)
+                    .collect();
+                (200, serde_json::Value::Array(listed))
+            } else {
+                (403, error_json("only a team admin can do this"))
+            }
+        }
+        ("POST", ["api", "teams", org, "invitations"], Some(user)) => {
+            invite_reply(accounts, user, org, &request)
+        }
+        ("DELETE", ["api", "teams", org, "invitations", id], Some(user)) => {
+            if !accounts.is_admin(user, org) {
+                (403, error_json("only a team admin can do this"))
+            } else if let Some(invitation) = accounts.invitations.iter_mut().find(|invitation| {
+                invitation.pending && invitation.org_id == *org && invitation.id == *id
+            }) {
+                invitation.pending = false;
+                (204, serde_json::Value::Null)
+            } else {
+                (404, error_json("invitation not found"))
             }
         }
         _ => return None,

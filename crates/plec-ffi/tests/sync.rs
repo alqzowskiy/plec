@@ -340,6 +340,131 @@ fn account_calls_reach_the_server_and_map_their_answers() {
 }
 
 #[test]
+fn team_calls_create_invite_answer_and_leave() {
+    let server = FakeServer::start();
+    let account = SyncAccount::new(server.url());
+    let ada = "token-ada".to_owned();
+    let bob = "token-bob".to_owned();
+    let team = account
+        .create_team(ada.clone(), " Lab ".to_owned())
+        .expect("create");
+    assert_eq!(team.name, "Lab");
+    assert_eq!(team.role, "org:admin");
+    assert!(matches!(
+        account.create_team(ada.clone(), "  ".to_owned()),
+        Err(SyncFailure::InvalidArgument { .. })
+    ));
+    assert!(matches!(
+        account.invite(ada.clone(), team.id.clone(), vec![" ".to_owned()], None),
+        Err(SyncFailure::InvalidArgument { .. })
+    ));
+
+    let sent = account
+        .invite(
+            ada.clone(),
+            team.id.clone(),
+            vec!["bob@example.com".to_owned(), "cy@example.com".to_owned()],
+            None,
+        )
+        .expect("invite");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0].role, "org:member");
+    assert!(matches!(
+        account.invite(
+            bob.clone(),
+            team.id.clone(),
+            vec!["dee@example.com".to_owned()],
+            None
+        ),
+        Err(SyncFailure::Refused { status: 403, .. })
+    ));
+    match account.invite(
+        ada.clone(),
+        team.id.clone(),
+        vec!["ada@example.com".to_owned()],
+        None,
+    ) {
+        Err(SyncFailure::Refused { status, message }) => {
+            assert_eq!(status, 409);
+            assert!(message.contains("ada@example.com"), "{message}");
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+
+    let pending = account.invitations(bob.clone()).expect("bob's invitations");
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].team_id, team.id);
+    assert_eq!(pending[0].team_name, "Lab");
+    assert_eq!(pending[0].email, "bob@example.com");
+    assert_eq!(pending[0].inviter_name.as_deref(), Some("Ada"));
+    let joined = account
+        .accept_invitation(bob.clone(), pending[0].id.clone())
+        .expect("accept");
+    assert_eq!(joined.id, team.id);
+    assert_eq!(joined.role, "org:member");
+    assert_eq!(account.me(bob.clone()).expect("me").teams, vec![joined]);
+    assert!(matches!(
+        account.accept_invitation(bob.clone(), pending[0].id.clone()),
+        Err(SyncFailure::Refused { status: 404, .. })
+    ));
+
+    let for_cy = account.invitations("token-cy".to_owned()).expect("cy's");
+    account
+        .decline_invitation("token-cy".to_owned(), for_cy[0].id.clone())
+        .expect("decline");
+    assert!(
+        account
+            .team_invitations(ada.clone(), team.id.clone())
+            .expect("pending")
+            .is_empty()
+    );
+
+    let members = account
+        .team_members(bob.clone(), team.id.clone())
+        .expect("members");
+    let emails: Vec<Option<String>> = members.iter().map(|member| member.email.clone()).collect();
+    assert_eq!(
+        emails,
+        vec![
+            Some("ada@example.com".to_owned()),
+            Some("bob@example.com".to_owned())
+        ]
+    );
+
+    let dee = account
+        .invite(
+            ada.clone(),
+            team.id.clone(),
+            vec!["dee@example.com".to_owned()],
+            Some("org:admin".to_owned()),
+        )
+        .expect("invite an admin");
+    assert_eq!(dee[0].role, "org:admin");
+    account
+        .revoke_invitation(ada.clone(), team.id.clone(), dee[0].id.clone())
+        .expect("revoke");
+    assert!(
+        account
+            .invitations("token-dee".to_owned())
+            .expect("dee's")
+            .is_empty()
+    );
+
+    account
+        .remove_member(ada.clone(), team.id.clone(), "bob".to_owned())
+        .expect("remove");
+    assert!(account.me(bob.clone()).expect("me").teams.is_empty());
+    account
+        .leave_team(ada.clone(), team.id.clone())
+        .expect("leave");
+    assert!(account.me(ada).expect("me").teams.is_empty());
+    assert!(matches!(
+        account.team_members(bob, team.id),
+        Err(SyncFailure::Refused { status: 403, .. })
+    ));
+}
+
+#[test]
 fn the_default_server_is_plec_unless_overridden() {
     let server = default_sync_server();
     match std::env::var("PLEC_SYNC_URL") {

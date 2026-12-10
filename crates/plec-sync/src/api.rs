@@ -57,8 +57,34 @@ pub struct SharedSpace {
 pub struct Member {
     pub user_id: String,
     pub name: String,
+    #[serde(default)]
+    pub email: Option<String>,
     pub image_url: Option<String>,
     pub role: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct TeamRef {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Invitation {
+    pub id: String,
+    pub team: TeamRef,
+    pub email: String,
+    pub role: String,
+    pub inviter_name: Option<String>,
+    pub created_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct TeamInvitation {
+    pub id: String,
+    pub email: String,
+    pub role: String,
+    pub created_at: u64,
 }
 
 #[derive(Deserialize)]
@@ -228,6 +254,29 @@ impl Api {
         parsed(Self::json_body(request, body).send().map_err(network)?)
     }
 
+    fn post_unit(
+        &self,
+        path: &str,
+        access_token: &str,
+        body: &serde_json::Value,
+    ) -> Result<(), SyncError> {
+        let request = Self::json_body(
+            Self::authorized(http_client()?.post(self.url(path)), access_token),
+            body,
+        );
+        checked(request.send().map_err(network)?).map(|_| ())
+    }
+
+    fn delete(&self, path: &str, access_token: &str) -> Result<(), SyncError> {
+        let request = Self::authorized(http_client()?.delete(self.url(path)), access_token)
+            .timeout(REQUEST_TIMEOUT);
+        checked(request.send().map_err(network)?).map(|_| ())
+    }
+
+    fn team_path(team_id: &str, rest: &str) -> String {
+        format!("/api/teams/{}{rest}", encode_component(team_id))
+    }
+
     pub fn sign_in_url(&self, state: &str) -> String {
         format!(
             "{}?state={}",
@@ -286,17 +335,122 @@ impl Api {
     }
 
     pub fn delete_space(&self, access_token: &str, space_id: &str) -> Result<(), SyncError> {
-        let request = Self::authorized(
-            http_client()?.delete(self.url(&format!("/api/spaces/{}", encode_component(space_id)))),
+        self.delete(
+            &format!("/api/spaces/{}", encode_component(space_id)),
             access_token,
         )
-        .timeout(REQUEST_TIMEOUT);
-        checked(request.send().map_err(network)?).map(|_| ())
     }
 
     pub fn members(&self, access_token: &str, space_id: &str) -> Result<Vec<Member>, SyncError> {
         self.get_json(
             &format!("/api/spaces/{}/members", encode_component(space_id)),
+            access_token,
+        )
+    }
+
+    pub fn create_team(&self, access_token: &str, name: &str) -> Result<Team, SyncError> {
+        self.post_json("/api/teams", Some(access_token), &json!({ "name": name }))
+    }
+
+    pub fn invitations(&self, access_token: &str) -> Result<Vec<Invitation>, SyncError> {
+        self.get_json("/api/invitations", access_token)
+    }
+
+    pub fn accept_invitation(
+        &self,
+        access_token: &str,
+        invitation_id: &str,
+    ) -> Result<Team, SyncError> {
+        self.post_json(
+            &format!(
+                "/api/invitations/{}/accept",
+                encode_component(invitation_id)
+            ),
+            Some(access_token),
+            &json!({}),
+        )
+    }
+
+    pub fn decline_invitation(
+        &self,
+        access_token: &str,
+        invitation_id: &str,
+    ) -> Result<(), SyncError> {
+        self.post_unit(
+            &format!(
+                "/api/invitations/{}/decline",
+                encode_component(invitation_id)
+            ),
+            access_token,
+            &json!({}),
+        )
+    }
+
+    pub fn team_members(
+        &self,
+        access_token: &str,
+        team_id: &str,
+    ) -> Result<Vec<Member>, SyncError> {
+        self.get_json(&Self::team_path(team_id, "/members"), access_token)
+    }
+
+    pub fn remove_member(
+        &self,
+        access_token: &str,
+        team_id: &str,
+        user_id: &str,
+    ) -> Result<(), SyncError> {
+        self.delete(
+            &Self::team_path(team_id, &format!("/members/{}", encode_component(user_id))),
+            access_token,
+        )
+    }
+
+    pub fn leave_team(&self, access_token: &str, team_id: &str) -> Result<(), SyncError> {
+        self.post_unit(
+            &Self::team_path(team_id, "/leave"),
+            access_token,
+            &json!({}),
+        )
+    }
+
+    pub fn team_invitations(
+        &self,
+        access_token: &str,
+        team_id: &str,
+    ) -> Result<Vec<TeamInvitation>, SyncError> {
+        self.get_json(&Self::team_path(team_id, "/invitations"), access_token)
+    }
+
+    pub fn invite(
+        &self,
+        access_token: &str,
+        team_id: &str,
+        emails: &[String],
+        role: Option<&str>,
+    ) -> Result<Vec<TeamInvitation>, SyncError> {
+        let mut body = json!({ "emails": emails });
+        if let Some(role) = role {
+            body["role"] = json!(role);
+        }
+        self.post_json(
+            &Self::team_path(team_id, "/invitations"),
+            Some(access_token),
+            &body,
+        )
+    }
+
+    pub fn revoke_invitation(
+        &self,
+        access_token: &str,
+        team_id: &str,
+        invitation_id: &str,
+    ) -> Result<(), SyncError> {
+        self.delete(
+            &Self::team_path(
+                team_id,
+                &format!("/invitations/{}", encode_component(invitation_id)),
+            ),
             access_token,
         )
     }
