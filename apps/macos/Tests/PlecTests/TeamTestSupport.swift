@@ -224,6 +224,7 @@ nonisolated final class FakeSyncSpaces: SyncSpacesProtocol, @unchecked Sendable 
     private var requests: [ShareRequest] = []
     private var teamMembers: [MemberRecord] = []
     private var linksWhenSharing = false
+    private let gates = CallGates()
 
     var calls: [String] {
         lock.withLock { log }
@@ -273,6 +274,14 @@ nonisolated final class FakeSyncSpaces: SyncSpacesProtocol, @unchecked Sendable 
         lock.withLock { linksWhenSharing = true }
     }
 
+    func holdShares() {
+        gates.hold("share")
+    }
+
+    func releaseShares() {
+        gates.release("share")
+    }
+
     private func check(_ token: String) throws {
         let accepted = lock.withLock { self.accepted }
         if let accepted, token != accepted {
@@ -311,6 +320,7 @@ nonisolated final class FakeSyncSpaces: SyncSpacesProtocol, @unchecked Sendable 
         for (phase, completed, total) in lock.withLock({ steps }) {
             progress.progress(phase: phase, completed: completed, total: total)
         }
+        gates.pass("share")
         if lock.withLock({ linksWhenSharing }) {
             try TeamFixtures.writeLink(into: workspace.rootPath(), spaceID: lock.withLock { shared.id })
         }

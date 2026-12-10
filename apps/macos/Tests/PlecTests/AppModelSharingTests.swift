@@ -80,4 +80,27 @@ struct AppModelSharingTests {
         #expect(fixture.model.sync.link == nil)
         #expect(fixture.model.teamSpaces.sharing == .failed("This space was not found on the server"))
     }
+
+    @Test
+    func aShareThatFinishesAfterASpaceSwitchLeavesTheOtherSpaceAlone() async throws {
+        let fixture = await fixture()
+        defer {
+            fixture.close()
+        }
+        let first = try fixture.folder("First")
+        let second = try fixture.folder("Second")
+        try TeamFixtures.writeLink(into: second, spaceID: "space-second")
+        await fixture.model.openVault(at: first)
+        #expect(fixture.starter.log.isEmpty)
+        fixture.spaces.holdShares()
+        let sharing = Task { await fixture.model.shareCurrentSpace(with: TeamFixtures.lab) }
+        await waitFor("the share to start") { fixture.spaces.calls.contains { $0.hasPrefix("share:") } }
+        await fixture.model.openVault(at: second)
+        #expect(fixture.starter.log == ["start"])
+        fixture.spaces.releaseShares()
+        #expect(await sharing.value)
+        #expect(fixture.starter.log == ["start"])
+        #expect(fixture.model.spaceLink?.spaceId == "space-second")
+        #expect(fixture.model.sync.link?.spaceId == "space-second")
+    }
 }

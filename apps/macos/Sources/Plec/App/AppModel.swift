@@ -244,13 +244,18 @@ final class AppModel {
         guard let client else {
             return false
         }
-        let shared = await teamSpaces.share(workspace: client.workspace, team: team, name: currentSpaceName)
+        let workspace = client.workspace
+        let shared = await teamSpaces.share(workspace: workspace, team: team, name: currentSpaceName)
         guard shared != nil else {
             return false
         }
-        spaceLink = syncLink(spacePath: vaultPath)
+        guard self.client?.workspace === workspace else {
+            return true
+        }
+        let root = workspace.rootPath()
+        spaceLink = syncLink(spacePath: root)
         if spaceLink != nil {
-            await sync.open(workspace: client.workspace, path: vaultPath)
+            await sync.open(workspace: workspace, path: root)
         }
         return true
     }
