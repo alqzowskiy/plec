@@ -72,6 +72,14 @@ func waitFor(_ what: String, _ condition: () -> Bool) async {
     Issue.record("timed out waiting for \(what)")
 }
 
+func onOwnThread<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
+    try await withCheckedThrowingContinuation { continuation in
+        Thread {
+            continuation.resume(with: Result { try work() })
+        }.start()
+    }
+}
+
 nonisolated final class CallGates: @unchecked Sendable {
     private let lock = NSLock()
     private var gates: [String: DispatchSemaphore] = [:]

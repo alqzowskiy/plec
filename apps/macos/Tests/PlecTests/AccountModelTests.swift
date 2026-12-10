@@ -262,9 +262,11 @@ struct AccountModelTests {
         _ = vault.restore()
         let started = CallCount()
         let refreshes = (0..<4).map { _ in
-            Task.detached { () throws -> String in
-                started.add()
-                return try vault.refresh()
+            Task {
+                try await onOwnThread { () throws -> String in
+                    started.add()
+                    return try vault.refresh()
+                }
             }
         }
         await waitFor("all four refreshes to start") {
