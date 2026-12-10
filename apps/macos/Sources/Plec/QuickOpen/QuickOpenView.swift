@@ -13,6 +13,13 @@ enum QuickOpenResult: Identifiable, Hashable {
     }
 }
 
+enum QuickOpenSearch {
+    static func results(recent: [QuickOpenResult], found: [QuickOpenResult]) -> [QuickOpenResult] {
+        var seen: Set<String> = []
+        return (recent + found).filter { seen.insert($0.id).inserted }
+    }
+}
+
 struct QuickOpenOverlay: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
@@ -21,6 +28,7 @@ struct QuickOpenOverlay: View {
     @FocusState private var queryIsFocused: Bool
 
     private static let objectLimit: UInt32 = 8
+    private static let recentLimit = 8
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -160,7 +168,11 @@ struct QuickOpenOverlay: View {
         let boards = model.boards
             .filter { text.isEmpty || $0.name.localizedCaseInsensitiveContains(text) }
             .map { QuickOpenResult.board(path: $0.path, name: $0.name) }
-        results = objects + boards
+        let recent = text.isEmpty ? await model.recentResults(limit: Self.recentLimit) : []
+        guard !Task.isCancelled else {
+            return
+        }
+        results = QuickOpenSearch.results(recent: recent, found: objects + boards)
         highlighted = 0
     }
 }

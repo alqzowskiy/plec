@@ -71,6 +71,7 @@ final class AppModel {
     var settingsTab: SettingsTab = .general
     var invitingTeam: TeamRecord?
     var history = NavigationHistory()
+    var recentItems: [RecentItem] = []
     @ObservationIgnored var hasPendingLocation = false
     @ObservationIgnored var isShowingRecordedLocation = false
     var isQuickOpenPresented = false
@@ -88,6 +89,7 @@ final class AppModel {
     let sync: SyncSessionModel
     let pdfDownloads: PDFDownloadQueue
     let teams: TeamsModel
+    let navigationMemory: NavigationMemory
 
     private var changeTask: Task<Void, Never>?
 
@@ -96,10 +98,12 @@ final class AppModel {
         teamSpaces: TeamSpacesModel? = nil,
         sync: SyncSessionModel? = nil,
         pdfDownloads: PDFDownloadQueue = PDFDownloadQueue(),
-        teams: TeamsModel? = nil
+        teams: TeamsModel? = nil,
+        navigationMemory: NavigationMemory = .live()
     ) {
         let teamSpaces = teamSpaces ?? .live(account: account)
         self.account = account
+        self.navigationMemory = navigationMemory
         self.teamSpaces = teamSpaces
         self.pdfDownloads = pdfDownloads
         self.sync = sync ?? SyncSessionModel(account: account, teamSpaces: teamSpaces)

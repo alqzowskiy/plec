@@ -174,9 +174,80 @@ struct NavigationTests {
         await eventually("the trashed concept to leave the history") {
             !(model.history.back + model.history.forward).contains { $0.objectID == vault.conceptID }
         }
+        #expect(!model.recentItems.contains(.object(vault.conceptID)))
         model.goBack()
         #expect(model.selectedObjectID == vault.paperID)
         #expect(model.history.forward == [NavigationLocation(selection: .objects(.paper))])
         #expect(model.history.back == [.home])
+    }
+
+    @Test
+    func recentItemsMoveToTheFrontWithoutRepeats() {
+        var items: [RecentItem] = []
+        items = RecentItem.adding(.object("a"), to: items)
+        items = RecentItem.adding(.board("Pipeline.canvas"), to: items)
+        items = RecentItem.adding(.object("a"), to: items)
+        #expect(items == [.object("a"), .board("Pipeline.canvas")])
+        for index in 0..<RecentItem.limit + 3 {
+            items = RecentItem.adding(.object("other-\(index)"), to: items)
+        }
+        #expect(items.count == RecentItem.limit)
+        #expect(items.map(\.storedValue).compactMap(RecentItem.init(storedValue:)) == items)
+        #expect(RecentItem(storedValue: "unknown") == nil)
+        #expect(RecentItem(.home) == nil)
+        #expect(RecentItem(paper) == .object("paper"))
+        #expect(RecentItem(board) == .board("Pipeline.canvas"))
+    }
+
+    @Test
+    func quickOpenListsRecentItemsFirstWithoutRepeats() {
+        let recent: [QuickOpenResult] = [
+            .board(path: "Pipeline.canvas", name: "Pipeline"),
+            .object(id: "a", type: .idea, title: "A", detail: ""),
+        ]
+        let found: [QuickOpenResult] = [
+            .object(id: "c", type: .concept, title: "C", detail: ""),
+            .object(id: "a", type: .idea, title: "A", detail: "a snippet"),
+            .board(path: "Pipeline.canvas", name: "Pipeline"),
+        ]
+        let results = QuickOpenSearch.results(recent: recent, found: found)
+        #expect(results.map(\.id) == ["board:Pipeline.canvas", "object:a", "object:c"])
+    }
+
+    @Test
+    func eachSpaceKeepsItsOwnRecentItemsNewestFirst() async throws {
+        let vault = try await SampleVault.make()
+        let other = FileManager.default.temporaryDirectory
+            .appending(path: "plec-other-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let model = AppModel(navigationMemory: NavigationMemory(defaults: nil))
+        defer {
+            close(model)
+            vault.remove()
+            try? FileManager.default.removeItem(at: other)
+        }
+        await model.openVault(at: vault.root.path(percentEncoded: false))
+        let boardPath = try #require(model.boards.first { $0.name == "Pipeline" }?.path)
+        await model.open(objectID: vault.paperID)
+        model.commitPendingLocation()
+        model.selection = .board(boardPath)
+        model.commitPendingLocation()
+        await model.open(objectID: vault.conceptID)
+        model.commitPendingLocation()
+        let expected: [RecentItem] = [.object(vault.conceptID), .board(boardPath), .object(vault.paperID)]
+        #expect(model.recentItems == expected)
+        let recent = await model.recentResults(limit: 8)
+        #expect(recent.map(\.id) == ["object:\(vault.conceptID)", "board:\(boardPath)", "object:\(vault.paperID)"])
+
+        await model.openVault(at: other.path(percentEncoded: false))
+        #expect(model.recentItems.isEmpty)
+        await model.openVault(at: vault.root.path(percentEncoded: false))
+        #expect(model.recentItems == expected)
+    }
+
+    private func close(_ model: AppModel) {
+        model.sync.stopNow()
+        model.client?.workspace.stopWatching()
+        model.client?.workspace.unsubscribeAll()
     }
 }

@@ -63,21 +63,53 @@ extension AppModel {
             return
         }
         let current = location
-        history.visit(current)
+        if history.visit(current) {
+            didVisit(current)
+        }
     }
 
     func startHistory(at start: NavigationLocation) {
         hasPendingLocation = false
+        recentItems = navigationMemory.recentItems(inSpace: vaultPath)
         show(start)
         history.reset(to: start)
     }
 
     func forgetLocations(ofObject objectID: String) {
         history.forget { $0.objectID == objectID }
+        forgetRecent(.object(objectID))
     }
 
     func forgetLocations(ofBoard path: String) {
         history.forget { $0.selection == .board(path) }
+        forgetRecent(.board(path))
+    }
+
+    func recentResults(limit: Int) async -> [QuickOpenResult] {
+        guard let client else {
+            return []
+        }
+        let items = recentItems
+        let objectIDs = items.compactMap { item -> String? in
+            guard case .object(let id) = item else {
+                return nil
+            }
+            return id
+        }
+        let details = (try? await client.perform { workspace in
+            objectIDs.compactMap { try? workspace.getObject(id: $0) }
+        }) ?? []
+        let objects = Dictionary(details.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let boardNames = Dictionary(boards.map { ($0.path, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let resolved = items.compactMap { item -> QuickOpenResult? in
+            switch item {
+            case .object(let id):
+                objects[id].map { .object(id: $0.id, type: $0.objectType, title: $0.title, detail: "") }
+            case .board(let path):
+                boardNames[path].map { .board(path: path, name: $0) }
+            }
+        }
+        return Array(resolved.prefix(limit))
     }
 
     private func forgetUnavailableLocations() {
@@ -97,5 +129,22 @@ extension AppModel {
         selection = target.selection
         selectedObjectID = target.objectID
         isShowingRecordedLocation = false
+        didVisit(target)
+    }
+
+    private func didVisit(_ location: NavigationLocation) {
+        guard let item = RecentItem(location) else {
+            return
+        }
+        recentItems = RecentItem.adding(item, to: recentItems)
+        navigationMemory.remember(recentItems, inSpace: vaultPath)
+    }
+
+    private func forgetRecent(_ item: RecentItem) {
+        guard recentItems.contains(item) else {
+            return
+        }
+        recentItems.removeAll { $0 == item }
+        navigationMemory.remember(recentItems, inSpace: vaultPath)
     }
 }

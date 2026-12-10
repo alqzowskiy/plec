@@ -22,6 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Opening a board now tells your teammates you are on it, like opening a note.
 - Invite next to the space name opens the invitation form in the app and is shown only to team admins.
 
+### Changed
+
+- Quick Open (⌘K) with an empty search starts with the objects and boards you opened most recently in the current space. Each space keeps its own short list.
+
 ## [0.4.0] - 2026-12-10
 
 ### Added
