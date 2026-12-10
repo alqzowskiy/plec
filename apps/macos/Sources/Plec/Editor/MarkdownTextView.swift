@@ -9,7 +9,10 @@ enum MarkdownMouseAction {
 final class MarkdownTextView: NSTextView {
     weak var controller: MarkdownEditorController?
     var placeholder = "" {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            invalidateIntrinsicContentSize()
+        }
     }
 
     private(set) var contentHeight: CGFloat = MarkdownTheme.shared.lineHeight
@@ -18,13 +21,29 @@ final class MarkdownTextView: NSTextView {
     private let revealMargin: CGFloat = 48
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: contentHeight)
+        NSSize(width: NSView.noIntrinsicMetric, height: max(contentHeight, placeholderHeight))
+    }
+
+    private var placeholderText: NSAttributedString {
+        var attributes = MarkdownTheme.shared.typingAttributes
+        attributes[.foregroundColor] = NSColor.placeholderTextColor
+        return NSAttributedString(string: placeholder, attributes: attributes)
+    }
+
+    private var placeholderWidth: CGFloat {
+        max(0, bounds.width - textContainerOrigin.x * 2)
+    }
+
+    var placeholderHeight: CGFloat {
+        guard textStorage?.length == 0, !placeholder.isEmpty, placeholderWidth > 0 else { return 0 }
+        let size = NSSize(width: placeholderWidth, height: .greatestFiniteMagnitude)
+        return ceil(placeholderText.boundingRect(with: size, options: [.usesLineFragmentOrigin]).height)
     }
 
     override var acceptsFirstResponder: Bool { true }
 
     func setContentHeight(_ height: CGFloat) {
-        guard abs(height - contentHeight) > 0.5 else { return }
+        guard abs(height - contentHeight) > 0.5 || textStorage?.length == 0 else { return }
         contentHeight = height
         invalidateIntrinsicContentSize()
     }
@@ -34,6 +53,9 @@ final class MarkdownTextView: NSTextView {
         super.setFrameSize(newSize)
         if widthChanged {
             controller?.containerWidthDidChange()
+            if !placeholder.isEmpty, textStorage?.length == 0 {
+                invalidateIntrinsicContentSize()
+            }
         }
         if let range = pendingRevealRange {
             pendingRevealRange = nil
@@ -68,17 +90,19 @@ final class MarkdownTextView: NSTextView {
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         guard textStorage?.length == 0, !placeholder.isEmpty else { return }
-        var attributes = MarkdownTheme.shared.typingAttributes
-        attributes[.foregroundColor] = NSColor.placeholderTextColor
         let origin = textContainerOrigin
-        let width = max(0, bounds.width - origin.x * 2)
-        NSAttributedString(string: placeholder, attributes: attributes)
-            .draw(with: NSRect(x: origin.x, y: origin.y, width: width, height: bounds.height), options: [.usesLineFragmentOrigin])
+        placeholderText.draw(
+            with: NSRect(x: origin.x, y: origin.y, width: placeholderWidth, height: bounds.height),
+            options: [.usesLineFragmentOrigin]
+        )
     }
 
     override func didChangeText() {
         super.didChangeText()
-        if (textStorage?.length ?? 0) <= 1 { needsDisplay = true }
+        if (textStorage?.length ?? 0) <= 1 {
+            needsDisplay = true
+            invalidateIntrinsicContentSize()
+        }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

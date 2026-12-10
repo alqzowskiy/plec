@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import PlecCore
 import Testing
@@ -327,5 +328,19 @@ struct CardEditingTests {
         #expect(direction.title == "Mode collapse")
         let members = try await space.object(direction.id).backlinks
         #expect(members.contains { $0.id == concept.id && $0.kind == "direction" })
+    }
+
+    @Test
+    func anEmptyCardMakesRoomForEveryLineOfItsGuidance() throws {
+        let controller = MarkdownEditorController()
+        controller.textView.frame = NSRect(x: 0, y: 0, width: 600, height: 100)
+        let oneLine = controller.textView.intrinsicContentSize.height
+        let guidance = try #require(ObjectType.idea.bodyGuidance)
+
+        controller.textView.placeholder = guidance
+        #expect(controller.textView.intrinsicContentSize.height >= oneLine * 2.5)
+
+        controller.setText("Typed")
+        #expect(controller.textView.intrinsicContentSize.height < oneLine * 1.5)
     }
 }
