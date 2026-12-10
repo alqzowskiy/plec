@@ -215,6 +215,46 @@ struct NavigationTests {
     }
 
     @Test
+    func quickOpenOffersToCreateWhatNothingMatchesExactly() {
+        let found: [QuickOpenResult] = [
+            .object(id: "a", type: .concept, title: "Attention heads", detail: ""),
+            .board(path: "Pipeline.canvas", name: "Pipeline"),
+        ]
+        let created = QuickOpenSearch.results(query: " Attention ", recent: [], found: found)
+        #expect(created.count == 2 + NewItemKind.all.count)
+        #expect(created.suffix(5).map(\.id) == [
+            "create:paper:Attention",
+            "create:concept:Attention",
+            "create:idea:Attention",
+            "create:direction:Attention",
+            "create:board:Attention",
+        ])
+        #expect(QuickOpenSearch.results(query: "attention HEADS", recent: [], found: found).count == 2)
+        #expect(QuickOpenSearch.results(query: "pipeline", recent: [], found: found).count == 2)
+        #expect(QuickOpenSearch.results(query: "  ", recent: [], found: found).count == 2)
+        #expect(QuickOpenSearch.results(query: "Néw", recent: [], found: []).count == NewItemKind.all.count)
+    }
+
+    @Test
+    func creatingFromQuickOpenUsesTheTypedName() async throws {
+        let vault = try await SampleVault.make()
+        defer {
+            vault.remove()
+        }
+        let model = vault.model
+        await model.create(.object(.idea), named: "Measure rare strategies")
+        #expect(model.selection == .objects(.idea))
+        let ideaID = try #require(model.selectedObjectID)
+        let client = try #require(model.client)
+        let idea = try await client.perform { try $0.getObject(id: ideaID) }
+        #expect(idea.title == "Measure rare strategies")
+
+        await model.create(.board, named: "Reading plan")
+        let board = try #require(model.boards.first { $0.name == "Reading plan" })
+        #expect(model.selection == .board(board.path))
+    }
+
+    @Test
     func eachSpaceKeepsItsOwnRecentItemsNewestFirst() async throws {
         let vault = try await SampleVault.make()
         let other = FileManager.default.temporaryDirectory

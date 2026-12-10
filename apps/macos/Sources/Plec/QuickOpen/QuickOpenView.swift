@@ -4,19 +4,41 @@ import SwiftUI
 enum QuickOpenResult: Identifiable, Hashable {
     case object(id: String, type: ObjectType, title: String, detail: String)
     case board(path: String, name: String)
+    case create(NewItemKind, title: String)
 
     var id: String {
         switch self {
         case .object(let id, _, _, _): "object:\(id)"
         case .board(let path, _): "board:\(path)"
+        case .create(let kind, let title): "create:\(kind.storageName):\(title)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .object(_, _, let title, _): title
+        case .board(_, let name): name
+        case .create(_, let title): title
         }
     }
 }
 
 enum QuickOpenSearch {
-    static func results(recent: [QuickOpenResult], found: [QuickOpenResult]) -> [QuickOpenResult] {
+    static func results(
+        query: String = "",
+        recent: [QuickOpenResult],
+        found: [QuickOpenResult]
+    ) -> [QuickOpenResult] {
         var seen: Set<String> = []
-        return (recent + found).filter { seen.insert($0.id).inserted }
+        let listed = (recent + found).filter { seen.insert($0.id).inserted }
+        let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matchesExactly = listed.contains {
+            $0.title.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+        guard !name.isEmpty, !matchesExactly else {
+            return listed
+        }
+        return listed + NewItemKind.all.map { .create($0, title: name) }
     }
 }
 
@@ -96,11 +118,6 @@ struct QuickOpenOverlay: View {
                         }
                     }
                 }
-            } else if !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                Divider()
-                Text("No matches")
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 22)
             }
         }
         .frame(width: 580)
@@ -130,6 +147,10 @@ struct QuickOpenOverlay: View {
             }
         case .board(let path, _):
             model.selection = .board(path)
+        case .create(let kind, let title):
+            Task {
+                await model.create(kind, named: title)
+            }
         }
     }
 
@@ -172,7 +193,7 @@ struct QuickOpenOverlay: View {
         guard !Task.isCancelled else {
             return
         }
-        results = QuickOpenSearch.results(recent: recent, found: objects + boards)
+        results = QuickOpenSearch.results(query: text, recent: recent, found: objects + boards)
         highlighted = 0
     }
 }
@@ -210,6 +231,14 @@ struct QuickOpenRow: View {
                 Text("Board")
                     .font(.callout)
                     .foregroundStyle(.tertiary)
+            case .create(let kind, let title):
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(kind.tint)
+                    .frame(width: 22, height: 22)
+                Text(kind.createTitle(named: title))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, 10)

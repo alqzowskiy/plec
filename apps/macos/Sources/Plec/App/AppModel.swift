@@ -517,13 +517,17 @@ final class AppModel {
     }
 
     func createBoard() async {
-        guard let client else {
-            return
-        }
         let existing = Set(boards.map { $0.name.lowercased() })
         let base = String(localized: "Untitled board")
         let name = ([base] + (2...99).map { "\(base) \($0)" })
             .first { !existing.contains($0.lowercased()) } ?? base
+        await createBoard(named: name)
+    }
+
+    func createBoard(named name: String) async {
+        guard let client else {
+            return
+        }
         do {
             let board = try await client.perform { try $0.createBoard(name: name, sections: []) }
             await refreshSidebar()

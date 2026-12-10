@@ -661,6 +661,56 @@
         }
       }
     },
+    "Create Board named “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать доску «%@»"
+          }
+        }
+      }
+    },
+    "Create Concept named “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать понятие «%@»"
+          }
+        }
+      }
+    },
+    "Create Direction named “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать направление «%@»"
+          }
+        }
+      }
+    },
+    "Create Idea named “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать идею «%@»"
+          }
+        }
+      }
+    },
+    "Create Paper named “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать статью «%@»"
+          }
+        }
+      }
+    },
     "Create Space": {
       "localizations": {
         "ru": {
