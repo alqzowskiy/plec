@@ -11,8 +11,8 @@ Team mode is free while it is new.
 ## What you need
 
 - Plec 0.4.0 or newer on every Mac.
-- An account at `sync.plec.dev`. You sign up with your email address and a code sent to it.
-- A team. Every shared space belongs to one team, and everyone in that team can open and edit it. A team has up to 20 people for now.
+- An account at `sync.plec.dev`. You sign up with your email address and a code sent to it. The website is only for signing in; everything else happens in the app.
+- A team. Every shared space belongs to one team, and everyone in that team can open and edit it. A team has up to 20 people for now. You do not need one in advance: Plec creates it when you share your first space.
 
 ## Sign in
 
@@ -22,17 +22,26 @@ Team mode is free while it is new.
 
 Plec keeps its sign-in in your Keychain. Sign Out on the same tab removes it from this Mac.
 
-## Create a team and invite people
-
-Teams are managed on the website. Press Manage Teams in Settings, or Invite next to the space name on the home page, or open `https://sync.plec.dev/team`. Create a team there and invite people by email. Admins can invite and remove members; people who leave the team lose access to its spaces.
-
 ## Share a space
 
 1. Open the space you want to share.
 2. Click the space name at the top of the sidebar and choose Share Space.
-3. Choose the team and press Share.
+3. Choose a team, or, if you have none yet, keep the suggested name for a new one. You can type the email addresses of the people you want to work with right there.
+4. Press Share (or Create Team and Share).
 
-Plec uploads the notes, boards and attachments and shows the progress. A large space with many PDFs takes a while. When it finishes, the space appears for everyone in the team.
+Plec creates the team if needed, sends the invitations, then uploads the notes, boards and attachments and shows the progress. A large space with many PDFs takes a while. When it finishes, the space appears for everyone in the team.
+
+## Teams and invitations
+
+Settings, Account is where teams live:
+
+- **Your teams.** Each team lists its members and, for admins, the invitations that have not been answered yet.
+- **Create a team.** Type a name under New Team and press Create Team. You become its admin.
+- **Invite people.** Admins press Invite People, enter one or more email addresses and choose Member or Admin. Each person gets an email. Admins can revoke an invitation that has not been answered, and can remove a member; that person loses access to the team's spaces, and their copies stay on their Mac.
+- **Answer an invitation.** Invitations sent to your email address appear in the space menu, on the home page and in Settings, Account, with Accept and Decline. The link in the invitation email opens Plec at the same place. If you do not have Plec yet, install it from plec.dev and sign in with the address the invitation was sent to.
+- **Leave a team.** Press Leave Team. You lose access to its spaces; your copies stay as plain folders. If you are the last admin, another member becomes admin. If you are the last member, leaving deletes the team and its shared spaces from the server, and your files stay on your Mac.
+
+The Invite button next to the space name on the home page opens the same invitation form for the space's team.
 
 ## Open a team space
 
@@ -43,7 +52,8 @@ Plec downloads the space into that folder and keeps it in sync from then on. Eac
 
 ## Working together
 
-- **Who is here.** The home page shows your teammates next to the space name. People who have the space open right now are shown brighter, and you can see which object they are looking at.
+- **Who is here.** The home page shows your teammates next to the space name. People who have the space open right now are shown brighter.
+- **Who is in which file.** When a teammate has a note, paper or board open, their initials appear next to it in the lists and in the sidebar, at the top of the open note or board, and as a colored ring on its node in the graph. "Is editing" with a pencil means they typed or moved something in the last few seconds; "is viewing" means it is open on their screen.
 - **Sync status.** A colored dot next to the space name shows the state of sync. Click it for details. Synced means your copy matches what the team sees. Syncing means your latest changes are on their way. Offline means Plec cannot reach the server: keep working, your changes are saved on this Mac and are sent when the connection comes back.
 - **Editing the same note.** When two people change the same note at the same time, both changes are kept and merged. Nobody's text is thrown away, and nothing asks you to pick a version.
 - **Boards.** Cards, notes, sections and arrows are merged one by one. If two people move the same card at the same moment, the later move wins.
@@ -63,7 +73,7 @@ Attachments can be up to 200 MB each and up to 1 GB per space.
 ## Stop sharing
 
 - **Pause sync on this Mac.** Sign Out in Settings. The folder stays as it is and catches up after you sign in again.
-- **Leave a team.** Leave it on the team page. Its spaces stop syncing on your Macs, and your copies remain as plain folders.
+- **Leave a team.** Press Leave Team in Settings, Account. Its spaces stop syncing on your Macs, and your copies remain as plain folders.
 - **Keep a copy as a local space.** Quit Plec and delete the `.plec/sync` folder inside the space. The next time you open it, it is an ordinary space that only you edit.
 - **Delete a shared space from the server.** This is not in the app yet.
 

@@ -11,10 +11,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Opening a paper shows its PDF right next to the note, with page numbers, zoom, find, highlights and quotes into the note. While the PDF downloads, its place shows how far along it is. A paper without a PDF offers Download PDF there when it comes from arXiv and Attach PDF… otherwise, and a PDF file can simply be dropped in. A failed download can be tried again. The reader still opens in its own window too.
 - Importing a paper from an arXiv link or identifier also downloads its PDF into the space, in the background, so the import itself is as quick as before. The same happens for the arXiv papers of a BibTeX library, two at a time, and for a paper link sent through quick capture. A paper whose PDF is already there is not downloaded again, and typing in the note while the PDF arrives no longer reports a change made elsewhere.
 - The `import_arxiv` tool of the MCP server takes `download_pdf` to fetch the paper's PDF along with it. It is off by default, so an agent importing many papers does not download every PDF. If the download fails, the paper is still imported and the answer says why.
+- Teams are managed in the app. Settings, Account lists your teams with their members, lets you create a team with just a name, invite people by email, revoke an invitation, remove a member and leave a team. The website is only for signing in.
+- Invitations sent to you appear in the space menu, on the home page and in Settings, Account, with Accept and Decline. The link in the invitation email opens Plec there.
+- Share Space works without a team: it creates one with a suggested name and can invite people by email in the same step.
+- You can see who is in which file. A teammate's initials appear next to the note, paper or board they have open, in the lists and the sidebar, at the top of the open note or board, and as a ring on its node in the graph. "Is editing" means they typed or moved something in the last few seconds.
 
 ### Changed
 
 - On a paper, the links panel starts hidden to leave room for the PDF, and the PDF can be hidden with the new button next to it in the paper's header. Both choices are remembered.
+- Opening a board now tells your teammates you are on it, like opening a note.
+- Invite next to the space name opens the invitation form in the app and is shown only to team admins.
 
 ## [0.4.0] - 2026-12-10
 
