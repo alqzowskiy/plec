@@ -251,4 +251,23 @@ struct CardEditingTests {
         #expect(await model.openLink(target: "Entropy") == .opened)
         #expect(model.selectedObjectID == id)
     }
+
+    @Test
+    func eachKindOfCardGuidesItsOwnText() throws {
+        let concept = try #require(ObjectType.concept.bodyGuidance)
+        let idea = try #require(ObjectType.idea.bodyGuidance)
+        let direction = try #require(ObjectType.direction.bodyGuidance)
+        #expect(Set([concept, idea, direction]).count == 3)
+        #expect(concept.contains("example"))
+        #expect(idea.contains("test"))
+        #expect(direction.contains("questions"))
+
+        let path = try #require(Bundle.main.path(forResource: "ru", ofType: "lproj"))
+        let russian = try #require(Bundle(path: path))
+        for key in [concept, idea, direction, "Name this concept"] {
+            let translated = russian.localizedString(forKey: key, value: nil, table: nil)
+            #expect(translated != key)
+            #expect(!translated.contains("\u{2014}"))
+        }
+    }
 }

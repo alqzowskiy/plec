@@ -7,6 +7,7 @@ struct MarkdownEditor: View {
     private let imageBaseURL: URL?
     private let onImportImage: ((ImageImport) async -> String?)?
     private let focusRequest: Int
+    private let placeholder: String?
 
     init(
         text: Binding<String>,
@@ -14,7 +15,8 @@ struct MarkdownEditor: View {
         onOpenLink: @escaping (String) -> Void,
         imageBaseURL: URL? = nil,
         onImportImage: ((ImageImport) async -> String?)? = nil,
-        focusRequest: Int = 0
+        focusRequest: Int = 0,
+        placeholder: String? = nil
     ) {
         _text = text
         self.linkSuggestions = linkSuggestions
@@ -22,6 +24,7 @@ struct MarkdownEditor: View {
         self.imageBaseURL = imageBaseURL
         self.onImportImage = onImportImage
         self.focusRequest = focusRequest
+        self.placeholder = placeholder
     }
 
     var body: some View {
@@ -31,7 +34,8 @@ struct MarkdownEditor: View {
             onOpenLink: onOpenLink,
             imageBaseURL: imageBaseURL,
             onImportImage: onImportImage,
-            focusRequest: focusRequest
+            focusRequest: focusRequest,
+            placeholder: placeholder
         )
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -45,6 +49,7 @@ private struct MarkdownEditorRepresentable: NSViewRepresentable {
     let imageBaseURL: URL?
     let onImportImage: ((ImageImport) async -> String?)?
     let focusRequest: Int
+    let placeholder: String?
 
     func makeCoordinator() -> MarkdownEditorController {
         MarkdownEditorController()
@@ -83,5 +88,8 @@ private struct MarkdownEditorRepresentable: NSViewRepresentable {
         controller.onOpenLink = onOpenLink
         controller.imageBaseURL = imageBaseURL
         controller.onImportImage = onImportImage
+        if let placeholder, controller.textView.placeholder != placeholder {
+            controller.textView.placeholder = placeholder
+        }
     }
 }

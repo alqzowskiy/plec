@@ -291,7 +291,8 @@ struct ObjectDetailView: View {
                     onImportImage: { [model] item in
                         try? await model.client?.perform { try $0.saveAttachment(suggestedName: item.suggestedFileName, bytes: item.data) }
                     },
-                    focusRequest: bodyFocusRequest
+                    focusRequest: bodyFocusRequest,
+                    placeholder: detail.objectType.bodyGuidance
                 )
                 .frame(minHeight: 160, alignment: .top)
             }

@@ -831,6 +831,16 @@
         }
       }
     },
+    "Define it in a sentence or two.\nGive an example of where it shows up.\nType [[ to link the papers and ideas it comes from.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дайте определение в одном-двух предложениях.\nПриведите пример, где это встречается.\nНаберите [[, чтобы сослаться на статьи и идеи, откуда это взялось."
+          }
+        }
+      }
+    },
     "Delete Everything Permanently": {
       "localizations": {
         "ru": {
@@ -3351,6 +3361,16 @@
         }
       }
     },
+    "State the claim in one sentence.\nWhy might it be true? Link the papers and concepts behind it with [[.\nHow would you test it?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сформулируйте утверждение одним предложением.\nПочему это может быть правдой? Сошлитесь на статьи и понятия через [[.\nКак это проверить?"
+          }
+        }
+      }
+    },
     "Status": {
       "localizations": {
         "ru": {
@@ -4037,6 +4057,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Что вы хотите создать?"
+          }
+        }
+      }
+    },
+    "What does this direction cover, and what does it leave out?\nWhich questions are still open?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что входит в это направление, а что остаётся за его рамками?\nКакие вопросы пока открыты?"
           }
         }
       }
