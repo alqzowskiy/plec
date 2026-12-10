@@ -261,6 +261,19 @@ fn full_session_over_stdio() {
         update["inputSchema"]["required"],
         json!(["id", "expected_revision"])
     );
+    let import = tools
+        .iter()
+        .find(|tool| tool["name"] == "import_arxiv")
+        .expect("import_arxiv");
+    assert_eq!(import["inputSchema"]["required"], json!(["reference"]));
+    assert_eq!(
+        import["inputSchema"]["properties"]["download_pdf"]["type"],
+        "boolean"
+    );
+    assert_eq!(
+        import["inputSchema"]["properties"]["download_pdf"]["default"],
+        false
+    );
 
     let seeded = session.succeed("list_objects", json!({"type": "direction"}));
     assert_eq!(seeded["total"], 7);

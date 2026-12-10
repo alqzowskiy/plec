@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The `import_arxiv` tool of the MCP server takes `download_pdf` to fetch the paper's PDF along with it. It is off by default, so an agent importing many papers does not download every PDF. If the download fails, the paper is still imported and the answer says why.
+
 ## [0.4.0] - 2026-12-10
 
 ### Added

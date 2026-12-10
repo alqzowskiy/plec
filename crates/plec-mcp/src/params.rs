@@ -183,6 +183,11 @@ pub struct ImportArxivParameters {
         description = "arXiv link or identifier, for example https://arxiv.org/abs/1706.03762, arxiv.org/pdf/1706.03762 or 1706.03762."
     )]
     pub reference: String,
+    #[serde(default)]
+    #[schemars(
+        description = "Also download the PDF from arXiv into Attachments and set the paper's pdf field. Off by default. Turn it on only for papers someone will read, since every PDF is a separate download from arXiv. A failed download does not undo the import; the reason is returned in pdf_error."
+    )]
+    pub download_pdf: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

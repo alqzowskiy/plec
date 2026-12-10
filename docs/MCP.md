@@ -211,6 +211,22 @@ Accepts `arxiv.org/abs/…`, `arxiv.org/pdf/…` and bare identifiers, with or w
 {"created":true,"object":{"id":"…","type":"paper","title":"Attention Is All You Need","path":"Papers/Attention Is All You Need.md","revision":"…","fields":{"authors":["Ashish Vaswani","…"],"year":2017,"arxiv_id":"1706.03762","stance":"unknown","status":"to_read"},"tags":[]}}
 ```
 
+The PDF is not downloaded unless you ask for it with `download_pdf`, which defaults to `false`. Every PDF is a separate download from arXiv, so leave it off when importing many papers and turn it on for the ones someone will read. The file goes to `Attachments/` and the paper's `pdf` field points to it. A paper whose PDF is already there is not downloaded again.
+
+```json
+{"reference": "1706.03762", "download_pdf": true}
+```
+
+```json
+{"created":true,"object":{"id":"…","type":"paper","title":"Attention Is All You Need","fields":{"arxiv_id":"1706.03762","pdf":"Attachments/1706.03762.pdf","…":"…"},"…":"…"}}
+```
+
+If the download fails, the paper is still imported and the answer carries the reason in `pdf_error`, with the same `code` and `message` as any other error:
+
+```json
+{"created":true,"object":{"…":"…"},"pdf_error":{"code":"network_error","message":"network error: …"}}
+```
+
 #### `import_doi`
 
 ```json

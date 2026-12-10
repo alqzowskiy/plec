@@ -19,6 +19,7 @@ use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler, prompt_handler, tool, tool_handler, tool_router};
 use serde_json::{Value, json};
 
+use crate::import::import_arxiv_answer;
 use crate::instructions::{SERVER_INSTRUCTIONS, SERVER_NAME};
 use crate::params::{
     AddToBoardParameters, ConnectOnBoardParameters, CreateBoardParameters, CreateObjectParameters,
@@ -429,18 +430,19 @@ impl PlecServer {
     }
 
     #[tool(
-        description = "Import a paper from arXiv by link or identifier. Fills title, authors, year, abstract and url. Returns the existing paper instead of creating a duplicate."
+        description = "Import a paper from arXiv by link or identifier. Fills title, authors, year, abstract and url. Returns the existing paper instead of creating a duplicate. Set download_pdf to also fetch its PDF."
     )]
     async fn import_arxiv(
         &self,
         Parameters(parameters): Parameters<ImportArxivParameters>,
     ) -> Result<CallToolResult, ErrorData> {
         self.answer(move |workspace, arxiv| {
-            let outcome = workspace.import_arxiv(arxiv.source()?, &parameters.reference)?;
-            Ok(json!({
-                "created": outcome.created,
-                "object": saved_json(&outcome.object),
-            }))
+            import_arxiv_answer(
+                workspace,
+                arxiv.source()?,
+                &parameters.reference,
+                parameters.download_pdf,
+            )
         })
         .await
     }
