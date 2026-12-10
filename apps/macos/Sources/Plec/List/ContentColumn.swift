@@ -110,7 +110,7 @@ struct ContentColumn: View {
         if case .objects(let type) = model.selection {
             return type.newItemTitle
         }
-        return ObjectType.paper.newItemTitle
+        return String(localized: "New…")
     }
 
     @ViewBuilder

@@ -21,6 +21,13 @@ enum NewItemKind: Hashable {
         }
     }
 
+    var newItemTitle: String {
+        switch self {
+        case .object(let type): type.newItemTitle
+        case .board: String(localized: "New Board")
+        }
+    }
+
     var symbolName: String {
         switch self {
         case .object(let type): type.symbolName
@@ -57,6 +64,63 @@ extension AppModel {
             } else {
                 await createBoard()
             }
+        }
+    }
+}
+
+struct NewItemSheet: View {
+    @Environment(AppModel.self) private var model
+    @State private var choice: NewItemKind? = .object(.paper)
+    @FocusState private var listIsFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("What do you want to create?")
+                .font(.headline)
+            List(NewItemKind.all, id: \.self, selection: $choice) { kind in
+                Label {
+                    Text(kind.title)
+                } icon: {
+                    Image(systemName: kind.symbolName)
+                        .foregroundStyle(kind.tint)
+                }
+                .padding(.vertical, 3)
+            }
+            .listStyle(.bordered)
+            .frame(height: 168)
+            .focused($listIsFocused)
+            .contextMenu(forSelectionType: NewItemKind.self) { _ in
+            } primaryAction: { kinds in
+                if let kind = kinds.first {
+                    create(kind)
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) {
+                    model.isNewItemChooserPresented = false
+                }
+                .keyboardShortcut(.cancelAction)
+                Button("Create") {
+                    if let choice {
+                        create(choice)
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(choice == nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 340)
+        .onAppear {
+            listIsFocused = true
+        }
+    }
+
+    private func create(_ kind: NewItemKind) {
+        model.isNewItemChooserPresented = false
+        Task {
+            await model.create(kind)
         }
     }
 }

@@ -2031,6 +2031,16 @@
         }
       }
     },
+    "New…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать…"
+          }
+        }
+      }
+    },
     "Next": {
       "localizations": {
         "ru": {
@@ -3937,6 +3947,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Знакомство"
+          }
+        }
+      }
+    },
+    "What do you want to create?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что вы хотите создать?"
           }
         }
       }

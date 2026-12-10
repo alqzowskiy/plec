@@ -75,6 +75,7 @@ final class AppModel {
     @ObservationIgnored var hasPendingLocation = false
     @ObservationIgnored var isShowingRecordedLocation = false
     var isQuickOpenPresented = false
+    var isNewItemChooserPresented = false
     var isArxivImportPresented = false
     var isOnboardingPresented = false
     var isNewSpacePresented = false
@@ -491,7 +492,7 @@ final class AppModel {
         case .board:
             await createBoard()
         case .home, .tag, .activity, .trash, .none:
-            await createObject(of: .paper)
+            isNewItemChooserPresented = true
         }
     }
 

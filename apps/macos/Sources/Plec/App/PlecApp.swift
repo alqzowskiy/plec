@@ -68,7 +68,7 @@ struct PlecCommands: Commands {
         switch model.selection {
         case .objects(let type): type.newItemTitle
         case .board: String(localized: "New Board")
-        default: ObjectType.paper.newItemTitle
+        default: String(localized: "New…")
         }
     }
 

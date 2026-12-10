@@ -79,7 +79,7 @@ Every object is a Markdown file with YAML frontmatter, named after its title. Bo
 |---|---|
 | ⌘K | Quick open and search |
 | ⌘[ and ⌘] | Back and forward through what you opened |
-| ⌘N | New object of the current type |
+| ⌘N | New object of the current type; on Home, asks what to create |
 | ⇧⌘N | New board |
 | ⇧⌘A | Import a paper |
 | ⌥Space | Quick capture, from any app |

@@ -61,6 +61,9 @@ struct RootView: View {
         .sheet(isPresented: $model.isNewSpacePresented) {
             NewSpaceSheet()
         }
+        .sheet(isPresented: $model.isNewItemChooserPresented) {
+            NewItemSheet()
+        }
         .sheet(isPresented: $model.isShareSheetPresented) {
             ShareSpaceSheet()
         }

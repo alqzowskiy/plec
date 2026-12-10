@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import PlecCore
+import SwiftUI
 import Testing
 
 @testable import Plec
@@ -263,6 +265,38 @@ struct NavigationTests {
         let russian = try #require(Bundle(path: path))
         #expect(russian.localizedString(forKey: "Filter Concepts", value: nil, table: nil) == "Фильтр понятий")
         #expect(russian.localizedString(forKey: "Filter #%@", value: nil, table: nil) == "Фильтр #%@")
+    }
+
+    @Test
+    func newOnHomeAsksWhatToCreateInsteadOfAddingAPaper() async throws {
+        let vault = try await SampleVault.make()
+        defer {
+            vault.remove()
+        }
+        let model = vault.model
+        let papers = model.counts.papers
+        await model.createItemForCurrentSection()
+        #expect(model.isNewItemChooserPresented)
+        await model.refreshSidebar()
+        #expect(model.counts.papers == papers)
+        #expect(model.selection == .home)
+
+        model.isNewItemChooserPresented = false
+        model.select(type: .idea)
+        await model.createItemForCurrentSection()
+        #expect(!model.isNewItemChooserPresented)
+        #expect(model.selection == .objects(.idea))
+        #expect(model.selectedObjectID != nil)
+
+        let window = SnapshotWindow(
+            size: CGSize(width: 380, height: 300),
+            appearance: .darkAqua,
+            content: NewItemSheet().environment(model)
+        )
+        await window.settle(.milliseconds(500))
+        #expect(window.isConcealedAwayFromTheMainScreen)
+        window.write(named: "new-item-dark")
+        window.close()
     }
 
     @Test
