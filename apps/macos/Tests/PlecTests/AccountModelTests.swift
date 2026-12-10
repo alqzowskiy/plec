@@ -174,6 +174,46 @@ struct AccountModelTests {
     }
 
     @Test
+    func signingOutDuringARefreshDoesNotBringTheAccountBack() async {
+        let service = FakeSyncAccount()
+        service.hold("refresh")
+        let store = MemoryTokenStore(TeamFixtures.storedAda())
+        let vault = TokenVault(service: service, store: store)
+        _ = vault.restore()
+        let refreshing = Task.detached { try vault.refresh() }
+        await waitFor("the refresh to reach the server") { service.calls("refresh").count == 1 }
+        vault.clear()
+        service.release("refresh")
+        await #expect(throws: SyncFailure.self) { try await refreshing.value }
+        #expect(vault.storedAccount == nil)
+        #expect(vault.currentAccessToken == nil)
+        #expect(store.saved == nil)
+    }
+
+    @Test
+    func aStaleRefusedRefreshLeavesANewSignInAlone() async throws {
+        let service = FakeSyncAccount()
+        service.hold("refresh")
+        service.refuseRefresh()
+        let store = MemoryTokenStore(TeamFixtures.storedAda())
+        let vault = TokenVault(service: service, store: store)
+        _ = vault.restore()
+        let revocations = RevocationCount()
+        vault.onRevoked { revocations.add() }
+        let refreshing = Task.detached { try vault.refresh() }
+        await waitFor("the refresh to reach the server") { service.calls("refresh").count == 1 }
+        vault.clear()
+        let fresh = TokensRecord(accessToken: "access-9", refreshToken: "refresh-9", user: TeamFixtures.ada)
+        try vault.adopt(fresh, teams: [TeamFixtures.lab])
+        service.release("refresh")
+        await #expect(throws: SyncFailure.self) { try await refreshing.value }
+        #expect(vault.currentAccessToken == "access-9")
+        #expect(vault.storedAccount?.refreshToken == "refresh-9")
+        #expect(store.saved?.refreshToken == "refresh-9")
+        #expect(revocations.count == 0)
+    }
+
+    @Test
     func concurrentRefreshesSendOneRequest() async throws {
         let service = FakeSyncAccount()
         service.delayRefresh(by: 0.4)
@@ -213,5 +253,18 @@ struct AccountModelTests {
         #expect(MemberColor.palette.contains(MemberColor.hex(for: "user_bob")))
         #expect(MemberColor.components(of: "#FF8000")?.red == 1)
         #expect(TeamRole.title("org:admin") == String(localized: "Admin"))
+    }
+}
+
+nonisolated final class RevocationCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls = 0
+
+    var count: Int {
+        lock.withLock { calls }
+    }
+
+    func add() {
+        lock.withLock { calls += 1 }
     }
 }

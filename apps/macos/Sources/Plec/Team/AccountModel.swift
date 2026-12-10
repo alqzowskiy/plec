@@ -37,6 +37,7 @@ nonisolated final class TokenVault: SyncTokens, @unchecked Sendable {
     private let store: any TokenStore
     private let lock = NSLock()
     private let flight = NSLock()
+    private let storage = NSLock()
     private var account: StoredAccount?
     private var access: String?
     private var generation: UInt64 = 0
@@ -69,38 +70,39 @@ nonisolated final class TokenVault: SyncTokens, @unchecked Sendable {
     }
 
     func adopt(_ tokens: TokensRecord, teams: [TeamRecord]) throws {
-        let stored = StoredAccount(refreshToken: tokens.refreshToken, user: tokens.user, teams: teams)
-        lock.withLock {
-            account = stored
-            access = tokens.accessToken
-            generation += 1
+        try storage.withLock {
+            let stored = lock.withLock {
+                install(tokens, teams: teams)
+            }
+            try store.save(stored)
         }
-        try store.save(stored)
     }
 
     func update(user: UserRecord, teams: [TeamRecord]) {
-        let updated: StoredAccount? = lock.withLock {
-            guard var current = account else {
-                return nil
+        storage.withLock {
+            let updated: StoredAccount? = lock.withLock {
+                guard var current = account else {
+                    return nil
+                }
+                current.name = user.name
+                current.email = user.email
+                current.imageURL = user.imageUrl
+                current.teams = teams.map(StoredTeam.init)
+                account = current
+                return current
             }
-            current.name = user.name
-            current.email = user.email
-            current.imageURL = user.imageUrl
-            current.teams = teams.map(StoredTeam.init)
-            account = current
-            return current
-        }
-        if let updated {
-            try? store.save(updated)
+            if let updated {
+                try? store.save(updated)
+            }
         }
     }
 
     func clear() {
-        store.delete()
-        lock.withLock {
-            account = nil
-            access = nil
-            generation += 1
+        storage.withLock {
+            store.delete()
+            lock.withLock {
+                forget()
+            }
         }
     }
 
@@ -117,24 +119,72 @@ nonisolated final class TokenVault: SyncTokens, @unchecked Sendable {
         defer {
             flight.unlock()
         }
-        let (current, latest) = lock.withLock { (generation, access) }
+        let (current, latest, refreshToken, teams) = lock.withLock {
+            (generation, access, account?.refreshToken, account?.teamRecords ?? [])
+        }
         if current != seen, let latest {
             return latest
         }
-        guard let refreshToken = storedAccount?.refreshToken else {
+        guard let refreshToken else {
             throw SyncFailure.Unauthorized(message: TeamStrings.signInAgain)
         }
+        let tokens: TokensRecord
         do {
-            let tokens = try service.refresh(refreshToken: refreshToken)
-            let teams = storedAccount?.teamRecords ?? []
-            try? adopt(tokens, teams: teams)
-            return tokens.accessToken
+            tokens = try service.refresh(refreshToken: refreshToken)
         } catch SyncFailure.Unauthorized {
-            clear()
-            let handler = lock.withLock { revocationHandler }
-            handler?()
+            if forget(ifStillAt: current) {
+                let handler = lock.withLock { revocationHandler }
+                handler?()
+            }
             throw SyncFailure.Unauthorized(message: TeamStrings.signInAgain)
         }
+        guard adopt(tokens, teams: teams, ifStillAt: current) else {
+            throw SyncFailure.Unauthorized(message: TeamStrings.signInAgain)
+        }
+        return tokens.accessToken
+    }
+
+    private func adopt(_ tokens: TokensRecord, teams: [TeamRecord], ifStillAt expected: UInt64) -> Bool {
+        storage.withLock {
+            let stored: StoredAccount? = lock.withLock {
+                guard generation == expected else {
+                    return nil
+                }
+                return install(tokens, teams: teams)
+            }
+            guard let stored else {
+                return false
+            }
+            try? store.save(stored)
+            return true
+        }
+    }
+
+    private func forget(ifStillAt expected: UInt64) -> Bool {
+        storage.withLock {
+            guard lock.withLock({ generation == expected }) else {
+                return false
+            }
+            store.delete()
+            lock.withLock {
+                forget()
+            }
+            return true
+        }
+    }
+
+    private func install(_ tokens: TokensRecord, teams: [TeamRecord]) -> StoredAccount {
+        let stored = StoredAccount(refreshToken: tokens.refreshToken, user: tokens.user, teams: teams)
+        account = stored
+        access = tokens.accessToken
+        generation += 1
+        return stored
+    }
+
+    private func forget() {
+        account = nil
+        access = nil
+        generation += 1
     }
 
     func authorized<Value>(_ call: (String) throws -> Value) throws -> Value {

@@ -1,5 +1,6 @@
 import Foundation
 import PlecCore
+import Testing
 
 @testable import Plec
 
@@ -54,6 +55,33 @@ nonisolated enum TeamFixtures {
     }
 }
 
+func waitFor(_ what: String, _ condition: () -> Bool) async {
+    for _ in 0..<500 {
+        if condition() {
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    Issue.record("timed out waiting for \(what)")
+}
+
+nonisolated final class CallGates: @unchecked Sendable {
+    private let lock = NSLock()
+    private var gates: [String: DispatchSemaphore] = [:]
+
+    func hold(_ call: String) {
+        lock.withLock { gates[call] = DispatchSemaphore(value: 0) }
+    }
+
+    func release(_ call: String) {
+        lock.withLock { gates.removeValue(forKey: call) }?.signal()
+    }
+
+    func pass(_ call: String) {
+        lock.withLock { gates[call] }?.wait()
+    }
+}
+
 nonisolated final class FakeSyncAccount: SyncAccountProtocol, @unchecked Sendable {
     private let lock = NSLock()
     private var validAccess: Set<String> = ["access-1"]
@@ -62,6 +90,7 @@ nonisolated final class FakeSyncAccount: SyncAccountProtocol, @unchecked Sendabl
     private var teams: [TeamRecord] = [TeamFixtures.lab]
     private var refusesRefresh = false
     private var refreshDelay: TimeInterval = 0
+    private let gates = CallGates()
 
     var calls: [String] {
         lock.withLock { log }
@@ -87,6 +116,14 @@ nonisolated final class FakeSyncAccount: SyncAccountProtocol, @unchecked Sendabl
         lock.withLock { refreshDelay = seconds }
     }
 
+    func hold(_ call: String) {
+        gates.hold(call)
+    }
+
+    func release(_ call: String) {
+        gates.release(call)
+    }
+
     private func record(_ call: String) {
         lock.withLock { log.append(call) }
     }
@@ -110,6 +147,7 @@ nonisolated final class FakeSyncAccount: SyncAccountProtocol, @unchecked Sendabl
 
     func refresh(refreshToken: String) throws -> TokensRecord {
         record("refresh:\(refreshToken)")
+        gates.pass("refresh")
         let delay = lock.withLock { refreshDelay }
         if delay > 0 {
             Thread.sleep(forTimeInterval: delay)
