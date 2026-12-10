@@ -50,4 +50,27 @@ struct CardSnapshotTests {
         await vault.model.refreshSidebar()
         #expect(vault.model.counts.ideas == ideasBefore)
     }
+
+    @Test
+    func theSmallestWindowLeavesRoomToWrite() async throws {
+        let vault = try await SampleVault.make()
+        defer {
+            vault.remove()
+        }
+        vault.model.selection = .objects(.concept)
+        vault.model.selectedObjectID = vault.conceptID
+        for (name, size) in [("narrow", CGSize(width: 900, height: 600)), ("default", CGSize(width: 1360, height: 860))] {
+            let window = SnapshotWindow(
+                size: size,
+                appearance: .darkAqua,
+                content: RootView()
+                    .environment(vault.model)
+                    .environment(UpdateModel(defaults: Self.defaults))
+            )
+            await window.settle()
+            #expect(window.isConcealedAwayFromTheMainScreen)
+            window.write(named: "cards-window-\(name)")
+            window.close()
+        }
+    }
 }

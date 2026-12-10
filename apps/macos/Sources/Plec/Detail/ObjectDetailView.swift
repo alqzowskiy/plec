@@ -61,7 +61,9 @@ struct ObjectDetailView: View {
     @FocusState private var titleIsFocused: Bool
     @State private var bodyFocusRequest = 0
     @State private var missingLinkTitle: String?
-    @AppStorage("detail.linksVisible") private var linksAreVisible = true
+    @AppStorage("detail.linksVisible") private var linksAreVisible = false
+    @Environment(\.listToggle) private var listToggle
+    @State private var detailWidth: CGFloat = 0
     @AppStorage("detail.paperLinksVisible") private var paperLinksAreVisible = false
     @AppStorage("detail.pdfVisible") private var pdfIsVisible = true
     @AppStorage("detail.pdfFraction") private var pdfFraction = PaperSplitLayout.defaultFraction
@@ -82,6 +84,10 @@ struct ObjectDetailView: View {
 
     private var showsLinks: Bool {
         isPaper ? paperLinksAreVisible : linksAreVisible
+    }
+
+    private var showsSidePanel: Bool {
+        DetailLayout.showsSidePanel(isOn: showsLinks, width: detailWidth, showsPDF: showsPDF)
     }
 
     private func toggleLinks() {
@@ -201,16 +207,21 @@ struct ObjectDetailView: View {
             } else {
                 note(for: detail, isCompact: false)
             }
-            if showsLinks {
+            if showsSidePanel {
                 Rectangle()
                     .fill(Palette.line)
                     .frame(width: 1)
                 ObjectInspector(editor: editor, detail: detail)
-                    .frame(width: 286)
+                    .frame(width: DetailLayout.sidePanelWidth)
                     .transition(.opacity)
             }
         }
-        .animation(Motion.gentle, value: showsLinks)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            detailWidth = width
+        }
+        .animation(Motion.gentle, value: showsSidePanel)
         .animation(Motion.gentle, value: showsPDF)
     }
 
@@ -223,6 +234,23 @@ struct ObjectDetailView: View {
                         .padding(.bottom, 18)
                 }
                 HStack(spacing: 8) {
+                    if let listToggle {
+                        Button {
+                            listToggle.toggle()
+                        } label: {
+                            Image(systemName: "sidebar.left")
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(width: 28, height: 26)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(listToggle.isListVisible ? Palette.textPrimary : Palette.textTertiary)
+                        .help(listToggle.isListVisible ? String(localized: "Hide List") : String(localized: "Show List"))
+                        .accessibilityLabel(
+                            listToggle.isListVisible ? String(localized: "Hide List") : String(localized: "Show List")
+                        )
+                        .padding(.leading, -6)
+                    }
                     TypeGlyph(type: detail.objectType, size: 20)
                     Text(detail.objectType.singularTitle)
                         .font(.callout.weight(.medium))

@@ -8,6 +8,45 @@ enum AtlasMetrics {
     static let homePanelWidth: CGFloat = 304
     static let panelRadius: CGFloat = 18
     static let titleBarInset: CGFloat = 38
+    static let minimumDetailWidth: CGFloat = 560
+}
+
+enum AtlasListPlacement: Equatable {
+    case column
+    case hidden
+    case drawer
+}
+
+enum AtlasLayout {
+    static func listFits(windowWidth: CGFloat) -> Bool {
+        let needed = AtlasMetrics.gap * 4 + AtlasMetrics.sidebarWidth + AtlasMetrics.listWidth
+            + AtlasMetrics.minimumDetailWidth
+        return windowWidth >= needed
+    }
+
+    static func listPlacement(
+        windowWidth: CGFloat,
+        showsDetail: Bool,
+        isCollapsed: Bool,
+        isDrawerOpen: Bool
+    ) -> AtlasListPlacement {
+        guard showsDetail else {
+            return .column
+        }
+        if listFits(windowWidth: windowWidth) {
+            return isCollapsed ? .hidden : .column
+        }
+        return isDrawerOpen ? .drawer : .hidden
+    }
+}
+
+nonisolated struct ListToggle: Sendable {
+    let isListVisible: Bool
+    let toggle: @MainActor @Sendable () -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var listToggle: ListToggle? = nil
 }
 
 enum AtlasPanelStyle {
@@ -56,6 +95,9 @@ struct AtlasPanelModifier: ViewModifier {
 
 struct AtlasShell: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("atlas.listCollapsed") private var listIsCollapsed = false
+    @State private var isListDrawerOpen = false
+    @State private var windowWidth: CGFloat = 1360
 
     private var isHome: Bool {
         model.selection == .home || model.selection == nil
@@ -72,9 +114,34 @@ struct AtlasShell: View {
         }
     }
 
+    private var listPlacement: AtlasListPlacement {
+        AtlasLayout.listPlacement(
+            windowWidth: windowWidth,
+            showsDetail: showsDetail,
+            isCollapsed: listIsCollapsed,
+            isDrawerOpen: isListDrawerOpen
+        )
+    }
+
     private var leadingInset: CGFloat {
         let sidebar = AtlasMetrics.gap * 2 + AtlasMetrics.sidebarWidth
-        return showsList ? sidebar + AtlasMetrics.listWidth + AtlasMetrics.gap : sidebar
+        let showsListColumn = showsList && listPlacement == .column
+        return showsListColumn ? sidebar + AtlasMetrics.listWidth + AtlasMetrics.gap : sidebar
+    }
+
+    private func toggleList() {
+        switch listPlacement {
+        case .column:
+            listIsCollapsed = true
+        case .drawer:
+            isListDrawerOpen = false
+        case .hidden:
+            if AtlasLayout.listFits(windowWidth: windowWidth) {
+                listIsCollapsed = false
+            } else {
+                isListDrawerOpen = true
+            }
+        }
     }
 
     private var homeInset: CGFloat {
@@ -109,6 +176,7 @@ struct AtlasShell: View {
             .padding(AtlasMetrics.gap)
             .animation(Motion.gentle, value: model.selection)
             .animation(Motion.gentle, value: showsDetail)
+            .animation(Motion.gentle, value: listPlacement)
             if isHome {
                 HomeHeader()
                     .padding(.leading, homeInset + 14)
@@ -117,6 +185,14 @@ struct AtlasShell: View {
             }
         }
         .ignoresSafeArea()
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            windowWidth = width
+        }
+        .onChange(of: model.selectedObjectID) {
+            isListDrawerOpen = false
+        }
         .navigationTitle(model.currentSpaceName)
     }
 
@@ -139,12 +215,29 @@ struct AtlasShell: View {
                 .atlasPanel(.glass)
                 .transition(Self.arrival)
         } else {
-            ContentColumn()
-                .frame(width: AtlasMetrics.listWidth)
-                .atlasPanel(.glass)
-                .transition(Self.arrival)
+            if listPlacement == .column {
+                ContentColumn()
+                    .frame(width: AtlasMetrics.listWidth)
+                    .atlasPanel(.glass)
+                    .transition(Self.arrival)
+            }
             DetailColumn()
                 .atlasPanel(.reading)
+                .overlay(alignment: .topLeading) {
+                    if listPlacement == .drawer {
+                        ContentColumn()
+                            .frame(width: AtlasMetrics.listWidth)
+                            .atlasPanel(.glass)
+                            .padding(AtlasMetrics.gap)
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+                }
+                .environment(
+                    \.listToggle,
+                    ListToggle(isListVisible: listPlacement != .hidden) {
+                        toggleList()
+                    }
+                )
                 .transition(Self.arrival)
         }
     }

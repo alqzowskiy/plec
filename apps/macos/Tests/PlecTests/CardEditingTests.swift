@@ -343,4 +343,24 @@ struct CardEditingTests {
         controller.setText("Typed")
         #expect(controller.textView.intrinsicContentSize.height < oneLine * 1.5)
     }
+
+    @Test
+    func theListStepsAsideWhenTheCardNeedsTheRoom() {
+        #expect(AtlasLayout.listFits(windowWidth: 1360))
+        #expect(!AtlasLayout.listFits(windowWidth: 900))
+        #expect(AtlasLayout.listPlacement(windowWidth: 1360, showsDetail: true, isCollapsed: false, isDrawerOpen: false) == .column)
+        #expect(AtlasLayout.listPlacement(windowWidth: 1360, showsDetail: true, isCollapsed: true, isDrawerOpen: false) == .hidden)
+        #expect(AtlasLayout.listPlacement(windowWidth: 900, showsDetail: true, isCollapsed: false, isDrawerOpen: false) == .hidden)
+        #expect(AtlasLayout.listPlacement(windowWidth: 900, showsDetail: true, isCollapsed: false, isDrawerOpen: true) == .drawer)
+        #expect(AtlasLayout.listPlacement(windowWidth: 900, showsDetail: false, isCollapsed: true, isDrawerOpen: false) == .column)
+    }
+
+    @Test
+    func theLinksPanelOpensOnlyWhereTheNoteKeepsRoomToWrite() {
+        #expect(!DetailLayout.showsSidePanel(isOn: false, width: 1400, showsPDF: false))
+        #expect(DetailLayout.showsSidePanel(isOn: true, width: 1094, showsPDF: false))
+        #expect(!DetailLayout.showsSidePanel(isOn: true, width: 634, showsPDF: false))
+        #expect(!DetailLayout.showsSidePanel(isOn: true, width: 900, showsPDF: true))
+        #expect(DetailLayout.showsSidePanel(isOn: true, width: 0, showsPDF: false))
+    }
 }
