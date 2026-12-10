@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
+### Added
+
+- Team mode. Share a space with your team and edit it together at the same time. Everyone keeps the space as plain files on their own Mac, and Plec keeps the copies in sync: edits to the same note are merged instead of overwriting each other, boards merge card by card, and changes made by agents or in other editors are shared too. Team mode is optional and free for now. How it works and what is stored on the server is described in [docs/TEAM.md](docs/TEAM.md).
+- Sign in from the new Account tab in Settings. Teams are created and managed at sync.plec.dev.
+- Share Space in the space menu uploads the current space to a team, and Team Spaces in the same menu opens a teammate's space in a new folder.
+- The home page of a shared space shows who is online and what they are looking at, and a status dot says whether your copy is synced, still sending changes or offline. Changes made offline are kept on your Mac and sent when the connection comes back.
+
 ## [0.3.2] - 2026-12-09
 
 ### Fixed

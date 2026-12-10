@@ -4,7 +4,7 @@
 
 Plec is an open-source workspace for research: papers, concepts, ideas and visual boards. It is built for the person doing the thinking. You collect what you read, write down what you understand, and lay it out until the connections show.
 
-Your knowledge base is a folder of plain Markdown and [JSON Canvas](https://jsoncanvas.org) files on your disk. It opens in Obsidian as is. There is no account, no cloud and no telemetry. The only network use is importing papers from arXiv and by DOI, and a daily check for a new release.
+Your knowledge base is a folder of plain Markdown and [JSON Canvas](https://jsoncanvas.org) files on your disk. It opens in Obsidian as is. Working alone needs no account and no cloud, and there is no telemetry. The network is used only to import papers from arXiv and by DOI, for a daily check for a new release, and for team mode if you turn it on.
 
 There is no AI inside the app. Plec ships an MCP server instead, so Claude or any other MCP client can do the mechanical work for you: import papers, fill in fields, arrange a board, search. The writing stays yours.
 
@@ -17,6 +17,7 @@ There is no AI inside the app. Plec ships an MCP server instead, so Claude or an
 - **Four kinds of objects.** Papers, concepts, ideas and directions, each with the fields that matter for it, plus tags and typed relations: relates to, supports, contradicts, builds on, part of.
 - **Links that work everywhere.** Type `[[` to link to anything. Backlinks appear on their own, and renaming an object rewrites the links that point to it.
 - **Spaces.** Keep each project in its own space, a separate folder with its own objects and boards, and switch between them from the sidebar.
+- **Team mode.** Share a space with your team and edit it together at the same time. Everyone keeps plain files on their own Mac, edits to the same note are merged, and the home page shows who is online. It is optional and free for now; see [docs/TEAM.md](docs/TEAM.md).
 - **Home and graph.** Every space opens on a home page with its numbers, recent changes and a graph of how its objects connect, like the graph view in Obsidian.
 - **Boards.** An infinite canvas with cards, text notes, sections and labeled arrows. Drag objects in from any list.
 - **Paper import.** Paste an arXiv link or a DOI and get the title, authors, year and abstract. A BibTeX file brings in a whole library. Importing the same paper twice opens the one you have, and papers go back out as BibTeX or as a ready citation.
@@ -67,7 +68,7 @@ Plec/
 ├── Directions/
 ├── Boards/        JSON Canvas files
 ├── Attachments/   PDF files and images
-└── .plec/         index, trash and the agent activity journal
+└── .plec/         index, trash, the agent activity journal and, in a shared space, sync state
 ```
 
 Every object is a Markdown file with YAML frontmatter, named after its title. Boards are standard JSON Canvas 1.0 files. The whole format is specified in [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md).
@@ -104,7 +105,7 @@ cargo build --release --package plec-mcp
 
 ## How it is built
 
-A Rust core holds all the logic. The macOS app is native SwiftUI on top of it, and the MCP server is a thin adapter over the same core. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+A Rust core holds all the logic. The macOS app is native SwiftUI on top of it, and the MCP server is a thin adapter over the same core. Team sync is a client in the same repository; the sync server it talks to is run by Plec and is not part of this repository. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 One rule is unusual: the code contains no comments. Names carry the meaning, and explanations live in `docs/`. CI enforces it.
 

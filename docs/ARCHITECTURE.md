@@ -37,6 +37,7 @@ Plec is a small Rust core with thin shells around it. The core owns every rule a
 | `crates/plec-core` | The library everything else is built on |
 | `crates/plec-mcp` | MCP server executable |
 | `crates/plec-ffi` | UniFFI layer that exposes the core to Swift and C# |
+| `crates/plec-sync` | Team sync client: shared documents, the file bridge and the live session |
 | `crates/uniffi-bindgen` | Generates the bindings, so no global tool is needed |
 | `apps/macos` | The macOS app |
 | `apps/windows` | Placeholder with a pointer to the plan in [WINDOWS.md](WINDOWS.md) |
@@ -114,6 +115,16 @@ The core is exposed to native interfaces through [UniFFI](https://mozilla.github
 - Change notifications arrive through one foreign-implemented trait, `VaultObserver`, called from a background thread.
 - Boards cross the boundary as plain lists of nodes and edges. On save the layer merges them into the existing file so that keys written by other applications survive.
 - UniFFI is pinned to the newest version that the C# generator supports.
+
+## plec-sync
+
+The client side of team mode, described for users in [TEAM.md](TEAM.md). The server it talks to is a separate service run by Plec.
+
+- Every object, every board and the space itself (the list of objects and boards with their paths) is a [Yjs](https://yjs.dev) document, kept through [Yrs](https://github.com/y-crdt/y-crdt). Edits from several people merge without conflicts.
+- The files stay the source of truth. The bridge turns a changed file into a document update by diffing it against the document, and writes a merged document back to its file. Files edited while the app was closed are diffed in the same way when the session starts.
+- State lives in `.plec/sync/` inside the space: `link.json` says which shared space and account the folder belongs to, `docs/` holds the documents, `pending.log` keeps updates that have not reached the server, and `cursor.json` records how far the folder has caught up. A folder without `link.json` never starts a session.
+- The session runs on background threads over one WebSocket connection. It sends local updates, applies remote ones, shares presence, reconnects with backoff, and falls back to fetching whole documents when it is too far behind.
+- `plec-ffi` exposes it as `SyncAccount` (sign-in and tokens), `SyncSpaces` (share, join, list) and `SyncSession`. The app keeps tokens in the Keychain and passes them in through a foreign-implemented trait.
 
 ## macOS app
 
