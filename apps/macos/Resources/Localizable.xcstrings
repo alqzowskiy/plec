@@ -1161,6 +1161,16 @@
         }
       }
     },
+    "Forward": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вперёд"
+          }
+        }
+      }
+    },
     "Found on this Mac": {
       "localizations": {
         "ru": {

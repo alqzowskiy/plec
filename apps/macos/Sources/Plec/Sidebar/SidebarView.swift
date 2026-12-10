@@ -137,6 +137,11 @@ struct SidebarView: View {
             }
             .padding(8)
         }
+        .overlay(alignment: .topTrailing) {
+            HistoryButtons()
+                .padding(.top, 6)
+                .padding(.trailing, 8)
+        }
         .alert("Rename Board", isPresented: renameIsPresented) {
             TextField("Name", text: $boardName)
             Button("Rename") {

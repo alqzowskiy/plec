@@ -39,11 +39,13 @@ final class AppModel {
     var selection: SidebarSelection? = .home {
         didSet {
             reportViewing()
+            locationMayHaveChanged()
         }
     }
     var selectedObjectID: String? {
         didSet {
             reportViewing()
+            locationMayHaveChanged()
         }
     }
 
@@ -68,6 +70,9 @@ final class AppModel {
 
     var settingsTab: SettingsTab = .general
     var invitingTeam: TeamRecord?
+    var history = NavigationHistory()
+    @ObservationIgnored var hasPendingLocation = false
+    @ObservationIgnored var isShowingRecordedLocation = false
     var isQuickOpenPresented = false
     var isArxivImportPresented = false
     var isOnboardingPresented = false
@@ -230,6 +235,7 @@ final class AppModel {
     }
 
     func openVault(at path: String, seedsStarterData: Bool = false) async {
+        commitPendingLocation()
         phase = .loading
         changeTask?.cancel()
         sync.close()
@@ -254,10 +260,9 @@ final class AppModel {
             pdfDownloads.use(opened)
             vaultPath = workspace.rootPath()
             spaceLink = syncLink(spacePath: vaultPath)
-            selectedObjectID = nil
-            selection = .home
             refreshSpaces()
             await refreshSidebar()
+            startHistory(at: .home)
             phase = .ready
             await sync.open(workspace: workspace, path: vaultPath)
             if account.isSignedIn {
@@ -404,6 +409,7 @@ final class AppModel {
                 if selectedObjectID == id {
                     selectedObjectID = nil
                 }
+                forgetLocations(ofObject: id)
             case .boardChanged:
                 boardsChanged = true
             case .boardRemoved(let path):
@@ -411,6 +417,7 @@ final class AppModel {
                 if selection == .board(path) {
                     selection = .home
                 }
+                forgetLocations(ofBoard: path)
             case .trashChanged:
                 trashChanged = true
             case .indexRebuilt:
@@ -528,8 +535,7 @@ final class AppModel {
         }
         do {
             let detail = try await client.perform { try $0.getObject(id: objectID) }
-            selection = .objects(detail.objectType)
-            selectedObjectID = detail.id
+            reveal(objectID: detail.id, of: detail.objectType)
         } catch {
             alertMessage = describe(error)
         }
@@ -552,8 +558,7 @@ final class AppModel {
         do {
             let resolved = try await client.perform { try $0.resolveLink(target: target) }
             if let resolved {
-                selection = .objects(resolved.objectType)
-                selectedObjectID = resolved.id
+                reveal(objectID: resolved.id, of: resolved.objectType)
             } else {
                 let title = target.split(separator: "/").last.map(String.init) ?? target
                 await createObject(of: .concept, title: title)

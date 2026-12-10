@@ -157,6 +157,17 @@ struct PlecCommands: Commands {
             .keyboardShortcut("f", modifiers: .command)
         }
         CommandMenu("Go") {
+            Button("Back") {
+                model.goBack()
+            }
+            .keyboardShortcut("[", modifiers: .command)
+            .disabled(!model.canGoBack)
+            Button("Forward") {
+                model.goForward()
+            }
+            .keyboardShortcut("]", modifiers: .command)
+            .disabled(!model.canGoForward)
+            Divider()
             Button("Quick Open…") {
                 withAnimation(Motion.quick) {
                     model.isQuickOpenPresented.toggle()
