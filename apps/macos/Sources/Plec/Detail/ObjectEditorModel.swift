@@ -23,7 +23,7 @@ final class ObjectEditorModel {
     private let registry: OpenEditors
 
     private(set) var detail: ObjectDetail?
-    private(set) var specs: [FieldSpec] = []
+    private(set) var specs: [TypeField] = []
     private(set) var loadFailure: String?
     private(set) var hasConflict = false
     private(set) var isNew = false
@@ -71,8 +71,12 @@ final class ObjectEditorModel {
 
     func load() async {
         do {
-            let loaded = try await fetch()
-            specs = fieldSpecs(objectType: loaded.objectType)
+            let objectID = objectID
+            let (loaded, fields) = try await client.perform { workspace in
+                let detail = try workspace.getObject(id: objectID)
+                return (detail, Self.fields(of: detail.objectType, in: workspace))
+            }
+            specs = fields
             adopt(loaded)
             registry.register(self)
         } catch {
@@ -80,10 +84,17 @@ final class ObjectEditorModel {
         }
     }
 
+    nonisolated static func fields(of type: ObjectType, in workspace: Workspace) -> [TypeField] {
+        if let definition = workspace.typeDefinition(objectType: type) {
+            return definition.fields.map(TypeField.init(definition:))
+        }
+        return fieldSpecs(objectType: type).map(TypeField.init(builtIn:))
+    }
+
     func begin(_ request: NewObjectRequest) {
         newObjectRequest = request
         isNew = true
-        specs = fieldSpecs(objectType: request.objectType)
+        specs = request.fields
         let defaults = specs.compactMap { spec in
             spec.defaultChoice.map { Field(name: spec.name, value: .text(value: $0)) }
         }
@@ -112,7 +123,7 @@ final class ObjectEditorModel {
         isSaving || (newObjectRequest?.isCancelled != true && hasUnsavedEdits)
     }
 
-    var propertySpecs: [FieldSpec] {
+    var propertySpecs: [TypeField] {
         let saved = Set(detail?.fields.map(\.name) ?? [])
         return specs.filter { spec in
             switch spec.placement {
@@ -420,7 +431,17 @@ final class ObjectEditorModel {
     }
 
     func remoteMayHaveChanged() async {
-        guard !isSaving, let current = detail, let latest = try? await fetch() else {
+        guard !isSaving, let current = detail else {
+            return
+        }
+        let objectType = current.objectType
+        let fetched = try? await client.perform { workspace in
+            Self.fields(of: objectType, in: workspace)
+        }
+        if let fetched, fetched != specs {
+            specs = fetched
+        }
+        guard !isNew, let latest = try? await fetch() else {
             return
         }
         if latest.revision == current.revision {
@@ -487,6 +508,35 @@ final class ObjectEditorModel {
     func setInteger(_ name: String, to value: String) {
         let digits = value.filter(\.isNumber)
         fields[name] = Int64(digits).map { .integer(value: $0) }
+    }
+
+    func setValue(_ name: String, to value: FieldValue?) {
+        fields[name] = value
+    }
+
+    func number(_ name: String) -> Double? {
+        switch fields[name] {
+        case .number(let value): value
+        case .integer(let value): Double(value)
+        case .text(let value): Double(value.trimmingCharacters(in: .whitespaces))
+        default: nil
+        }
+    }
+
+    func date(_ name: String) -> String? {
+        switch fields[name] {
+        case .date(let value): FieldInput.isoDate(value)
+        case .text(let value): FieldInput.isoDate(value)
+        default: nil
+        }
+    }
+
+    func isChecked(_ name: String) -> Bool {
+        switch fields[name] {
+        case .bool(let value): value
+        case .text(let value): ["yes", "true", "on", "1"].contains(value.lowercased())
+        default: false
+        }
     }
 
     func setList(_ name: String, to values: [String]) {

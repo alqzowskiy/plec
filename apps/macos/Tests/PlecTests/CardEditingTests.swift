@@ -55,7 +55,10 @@ struct CardEditingTests {
             client: space.client,
             registry: OpenEditors()
         )
-        let request = NewObjectRequest(objectType: type)
+        let request = NewObjectRequest(
+            objectType: type,
+            fields: ObjectEditorModel.fields(of: type, in: space.client.workspace)
+        )
         editor.begin(request)
         return (editor, request)
     }

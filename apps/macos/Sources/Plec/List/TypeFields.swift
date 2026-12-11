@@ -11,6 +11,7 @@ nonisolated struct TypeField: Hashable, Sendable, Identifiable {
     let defaultChoice: String?
     let placement: FieldPlacement
     var isAttachment = false
+    var isBuiltin = false
 
     var id: String {
         name

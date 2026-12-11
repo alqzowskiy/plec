@@ -1001,6 +1001,16 @@
         }
       }
     },
+    "Clear Date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать дату"
+          }
+        }
+      }
+    },
     "Clear Filter": {
       "localizations": {
         "ru": {
@@ -4047,6 +4057,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отправка заметок и досок…"
+          }
+        }
+      }
+    },
+    "Set %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задать: %@"
+          }
+        }
+      }
+    },
+    "Set date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Указать дату"
           }
         }
       }

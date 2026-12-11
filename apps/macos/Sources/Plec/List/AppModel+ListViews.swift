@@ -130,7 +130,8 @@ nonisolated extension TypeField {
             choiceLabels: Dictionary(spec.choices.map { ($0, DisplayText.choice($0)) }) { first, _ in first },
             defaultChoice: spec.defaultChoice,
             placement: spec.placement,
-            isAttachment: Self.attachmentNames.contains(spec.name)
+            isAttachment: Self.attachmentNames.contains(spec.name),
+            isBuiltin: true
         )
     }
 
@@ -147,7 +148,8 @@ nonisolated extension TypeField {
             choiceLabels: choiceLabels,
             defaultChoice: definition.defaultChoice,
             placement: definition.placement,
-            isAttachment: definition.builtin && Self.attachmentNames.contains(definition.name)
+            isAttachment: definition.builtin && Self.attachmentNames.contains(definition.name),
+            isBuiltin: definition.builtin
         )
     }
 }

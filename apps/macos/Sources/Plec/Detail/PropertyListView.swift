@@ -5,19 +5,29 @@ struct PropertyListView: View {
     let editor: ObjectEditorModel
     @Environment(AppModel.self) private var model
     @State private var directionTitles: [String] = []
+    @State private var listSuggestions: [String: [String]] = [:]
 
-    private var visibleSpecs: [FieldSpec] {
-        editor.propertySpecs.filter { $0.name != "pdf" }
+    private var visibleSpecs: [TypeField] {
+        editor.propertySpecs.filter { !$0.isAttachment }
+    }
+
+    private var hasAttachment: Bool {
+        editor.specs.contains { $0.isAttachment }
+    }
+
+    private struct ReloadKey: Hashable {
+        let version: Int
+        let fields: [String]
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            ForEach(visibleSpecs, id: \.name) { spec in
-                PropertyRow(title: DisplayText.fieldName(spec.name), help: DisplayText.fieldHelp(spec.name)) {
-                    value(for: spec)
+            ForEach(visibleSpecs) { field in
+                PropertyRow(title: field.label, help: DisplayText.fieldHelp(field.name)) {
+                    value(for: field)
                 }
             }
-            if editor.specs.contains(where: { $0.name == "pdf" }) {
+            if hasAttachment {
                 PropertyRow(title: DisplayText.fieldName("pdf")) {
                     PDFControls(editor: editor)
                 }
@@ -32,13 +42,15 @@ struct PropertyListView: View {
                 )
             }
         }
-        .task(id: model.objectsVersion) {
+        .task(id: ReloadKey(version: model.objectsVersion, fields: editor.specs.map(\.name))) {
             await loadDirections()
+            await loadListSuggestions()
         }
     }
 
     private func loadDirections() async {
-        guard let client = model.client, editor.specs.contains(where: { $0.name == "directions" })
+        guard let client = model.client, editor.specs.contains(where: { $0.name == "directions" && $0.kind == .list }),
+            model.typeCatalog.contains(.direction)
         else {
             return
         }
@@ -57,25 +69,60 @@ struct PropertyListView: View {
         directionTitles = page?.items.map(\.title) ?? []
     }
 
+    private func loadListSuggestions() async {
+        let names = editor.specs.filter { $0.kind == .list && !PropertyListView.isDirections($0) }.map(\.name)
+        guard let client = model.client, let type = editor.detail?.objectType, !names.isEmpty else {
+            return
+        }
+        let query = ListQuery(
+            objectType: type,
+            direction: nil,
+            tag: nil,
+            status: nil,
+            stance: nil,
+            sort: .title,
+            descending: false,
+            limit: 0,
+            offset: 0
+        )
+        guard let page = try? await client.perform({ try $0.listObjects(query: query) }) else {
+            return
+        }
+        var found: [String: [String]] = [:]
+        for name in names {
+            var seen: Set<String> = []
+            found[name] = page.items
+                .flatMap { FieldDisplay.list(of: $0.fields.value(named: name)) }
+                .filter { seen.insert($0.lowercased()).inserted }
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }
+        listSuggestions = found
+    }
+
+    private static func isDirections(_ field: TypeField) -> Bool {
+        field.name == "directions" && field.isBuiltin
+    }
+
     @ViewBuilder
-    private func value(for spec: FieldSpec) -> some View {
-        switch spec.kind {
+    private func value(for field: TypeField) -> some View {
+        switch field.kind {
         case .choice:
             ChoiceChips(
-                fieldName: spec.name,
-                choices: spec.choices,
-                selected: editor.text(spec.name),
-                isOptional: spec.defaultChoice == nil,
-                onSelect: { editor.setChoice(spec.name, to: $0) }
+                fieldName: field.name,
+                choices: field.choices,
+                selected: editor.text(field.name),
+                isOptional: field.defaultChoice == nil,
+                label: field.label(forChoice:),
+                onSelect: { editor.setChoice(field.name, to: $0) }
             )
-        case .list where spec.name == "directions":
+        case .list where Self.isDirections(field) && model.typeCatalog.contains(.direction):
             TokenField(
-                values: editor.list(spec.name),
+                values: editor.list(field.name),
                 placeholder: String(localized: "Add direction"),
                 prefix: "",
                 suggestions: directionTitles,
                 createLabel: { String(localized: "Create direction “\($0)”") },
-                onChange: { editor.setList(spec.name, to: $0) },
+                onChange: { editor.setList(field.name, to: $0) },
                 onCreate: { title in
                     Task {
                         await editor.fileUnderNewDirection(named: title)
@@ -84,48 +131,80 @@ struct PropertyListView: View {
             )
         case .list:
             TokenField(
-                values: editor.list(spec.name),
+                values: editor.list(field.name),
                 placeholder: String(localized: "Add"),
                 prefix: "",
-                suggestions: [],
-                onChange: { editor.setList(spec.name, to: $0) }
+                suggestions: listSuggestions[field.name] ?? [],
+                onChange: { editor.setList(field.name, to: $0) }
             )
         case .integer:
             ValueField(
-                label: DisplayText.fieldName(spec.name),
+                label: field.label,
                 text: Binding(
-                    get: { editor.integerText(spec.name) },
-                    set: { editor.setInteger(spec.name, to: $0) }
+                    get: { editor.integerText(field.name) },
+                    set: { editor.setInteger(field.name, to: $0) }
                 )
             )
             .monospacedDigit()
             .frame(maxWidth: 90, alignment: .leading)
+        case .number:
+            NumberValueField(
+                label: field.label,
+                value: editor.number(field.name),
+                onCommit: { editor.setValue(field.name, to: $0.map { .number(value: $0) }) }
+            )
+            .frame(maxWidth: 140, alignment: .leading)
+        case .date:
+            DateValueField(
+                label: field.label,
+                value: editor.date(field.name),
+                onCommit: { editor.setValue(field.name, to: $0.map { .date(value: $0) }) }
+            )
+        case .checkbox:
+            Toggle(
+                field.label,
+                isOn: Binding(
+                    get: { editor.isChecked(field.name) },
+                    set: { editor.setValue(field.name, to: .bool(value: $0)) }
+                )
+            )
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+        case .url:
+            URLValueField(
+                label: field.label,
+                text: Binding(
+                    get: { editor.text(field.name) },
+                    set: { editor.setText(field.name, to: $0) }
+                )
+            )
         case .longText:
             ValueField(
-                label: DisplayText.fieldName(spec.name),
+                label: field.label,
                 text: Binding(
-                    get: { editor.text(spec.name) },
-                    set: { editor.setText(spec.name, to: $0) }
+                    get: { editor.text(field.name) },
+                    set: { editor.setText(field.name, to: $0) }
                 ),
                 axis: .vertical
             )
             .lineLimit(1...10)
-        case .text, .url, .number, .date, .checkbox:
-            HStack(spacing: 6) {
-                ValueField(
-                    label: DisplayText.fieldName(spec.name),
+        case .text:
+            if field.name == "url" {
+                URLValueField(
+                    label: field.label,
                     text: Binding(
-                        get: { editor.text(spec.name) },
-                        set: { editor.setText(spec.name, to: $0) }
+                        get: { editor.text(field.name) },
+                        set: { editor.setText(field.name, to: $0) }
                     )
                 )
-                if spec.name == "url", let url = URL(string: editor.text("url")), url.scheme != nil {
-                    Link(destination: url) {
-                        Image(systemName: "arrow.up.right.square")
-                    }
-                    .help("Open Link")
-                    .accessibilityLabel("Open Link")
-                }
+            } else {
+                ValueField(
+                    label: field.label,
+                    text: Binding(
+                        get: { editor.text(field.name) },
+                        set: { editor.setText(field.name, to: $0) }
+                    )
+                )
             }
         }
     }
@@ -181,6 +260,7 @@ struct ChoiceChips: View {
     let choices: [String]
     let selected: String
     let isOptional: Bool
+    var label: (String) -> String = DisplayText.choice
     let onSelect: (String?) -> Void
 
     private func tint(for choice: String) -> Color {
@@ -201,7 +281,7 @@ struct ChoiceChips: View {
                     }
                 } label: {
                     Chip(
-                        text: DisplayText.choice(choice),
+                        text: label(choice),
                         tint: tint(for: choice),
                         isSelected: choice == selected
                     )

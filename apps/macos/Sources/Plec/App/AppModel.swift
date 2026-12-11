@@ -579,7 +579,7 @@ final class AppModel {
 
     private func startNewObject(of type: ObjectType) {
         let id = UUID().uuidString.lowercased()
-        newObjects[id] = NewObjectRequest(objectType: type)
+        newObjects[id] = NewObjectRequest(objectType: type, fields: fields(for: type))
         selection = .objects(type)
         selectedObjectID = id
         titleFocusToken += 1

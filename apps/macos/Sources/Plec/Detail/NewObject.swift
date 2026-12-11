@@ -3,10 +3,12 @@ import PlecCore
 
 final class NewObjectRequest {
     let objectType: ObjectType
+    let fields: [TypeField]
     private(set) var isCancelled = false
 
-    init(objectType: ObjectType) {
+    init(objectType: ObjectType, fields: [TypeField]) {
         self.objectType = objectType
+        self.fields = fields
     }
 
     func cancel() {
