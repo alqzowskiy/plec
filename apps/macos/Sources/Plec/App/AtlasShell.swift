@@ -185,6 +185,15 @@ struct AtlasShell: View {
             }
         }
         .ignoresSafeArea()
+        .overlay(alignment: .bottom) {
+            AgentNoticeHost()
+                .padding(.leading, homeInset)
+                .padding(.trailing, trailingInset)
+                .padding(
+                    .bottom,
+                    isHome ? AgentNoticeHost.bottomInsetOverGraphControls : AgentNoticeHost.bottomInset
+                )
+        }
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { width in
