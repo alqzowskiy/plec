@@ -58,6 +58,7 @@ struct HomePanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 InvitationsPanel()
+                ProjectRootBanner()
                 if !opened.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         PanelHeader(title: String(localized: "Recently opened"))

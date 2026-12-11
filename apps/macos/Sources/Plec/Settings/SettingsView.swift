@@ -129,6 +129,7 @@ struct VaultSettingsView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            ProjectRootSection()
             Section {
                 LabeledContent("Index") {
                     HStack {
