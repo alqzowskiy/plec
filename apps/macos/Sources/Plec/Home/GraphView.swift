@@ -47,6 +47,7 @@ struct GraphView: View {
     let onOpen: (String) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @Environment(\.typeCatalog) private var catalog
 
     @State private var scene = GraphScene(data: GraphData(nodes: [], edges: [], totalNodes: 0))
     @State private var positions: [CGPoint] = []
@@ -270,9 +271,9 @@ struct GraphView: View {
                         height: (radius + 6) * 2
                     )
                 )
-                context.fill(halo, with: .color(node.objectType.tint.opacity(0.22)))
+                context.fill(halo, with: .color(catalog.tint(of: node.objectType).opacity(0.22)))
             }
-            context.fill(circle, with: .color(node.objectType.tint.opacity(opacity)))
+            context.fill(circle, with: .color(catalog.tint(of: node.objectType).opacity(opacity)))
             context.stroke(circle, with: .color(Palette.sunken.opacity(opacity)), lineWidth: 1.5)
             if node.id == highlightedID {
                 let ring = Path(
@@ -286,7 +287,7 @@ struct GraphView: View {
                 context.stroke(ring, with: .color(Palette.textPrimary.opacity(0.9)), lineWidth: 1.5)
             }
             if let ring = agentPulses.ring(for: node.id, at: date, reduceMotion: reducesMotion) {
-                ring.stroke(around: center, radius: radius, tint: node.objectType.tint, in: &context)
+                ring.stroke(around: center, radius: radius, tint: catalog.tint(of: node.objectType), in: &context)
             }
         }
 
@@ -374,10 +375,11 @@ nonisolated struct Placement {
 
 struct GraphLegend: View {
     @Binding var hiddenTypes: Set<ObjectType>
+    @Environment(\.typeCatalog) private var catalog
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(ObjectType.displayOrder, id: \.self) { type in
+            ForEach(catalog.visibleTypes, id: \.self) { type in
                 let isHidden = hiddenTypes.contains(type)
                 Button {
                     if isHidden {
@@ -388,9 +390,9 @@ struct GraphLegend: View {
                 } label: {
                     HStack(spacing: 6) {
                         Circle()
-                            .fill(isHidden ? Palette.textTertiary.opacity(0.5) : type.tint)
+                            .fill(isHidden ? Palette.textTertiary.opacity(0.5) : catalog.tint(of: type))
                             .frame(width: 7, height: 7)
-                        Text(type.pluralTitle)
+                        Text(catalog.pluralTitle(of: type))
                             .font(.system(size: 11))
                             .foregroundStyle(isHidden ? Palette.textTertiary : Palette.textSecondary)
                             .strikethrough(isHidden, color: Palette.textTertiary)

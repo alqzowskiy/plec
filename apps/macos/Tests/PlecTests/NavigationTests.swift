@@ -223,7 +223,7 @@ struct NavigationTests {
             .board(path: "Pipeline.canvas", name: "Pipeline"),
         ]
         let created = QuickOpenSearch.results(query: " Attention ", recent: [], found: found)
-        #expect(created.count == 2 + NewItemKind.all.count)
+        #expect(created.count == 2 + TypeCatalog.research.newItemKinds.count)
         #expect(created.suffix(5).map(\.id) == [
             "create:paper:Attention",
             "create:concept:Attention",
@@ -234,7 +234,7 @@ struct NavigationTests {
         #expect(QuickOpenSearch.results(query: "attention HEADS", recent: [], found: found).count == 2)
         #expect(QuickOpenSearch.results(query: "pipeline", recent: [], found: found).count == 2)
         #expect(QuickOpenSearch.results(query: "  ", recent: [], found: found).count == 2)
-        #expect(QuickOpenSearch.results(query: "Néw", recent: [], found: []).count == NewItemKind.all.count)
+        #expect(QuickOpenSearch.results(query: "Néw", recent: [], found: []).count == TypeCatalog.research.newItemKinds.count)
     }
 
     @Test

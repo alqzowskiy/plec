@@ -97,6 +97,18 @@ final class BoardCanvasView: NSView {
         )
     }
 
+    var typeCatalog = TypeCatalog.research {
+        didSet {
+            guard typeCatalog != oldValue else {
+                return
+            }
+            applyPalette()
+            cardImages.removeAll()
+            invalidateAllHandles()
+            syncLayers()
+        }
+    }
+
     @objc private func systemColorsDidChange(_ notification: Notification) {
         applyPalette()
         cardImages.removeAll()
@@ -210,7 +222,7 @@ final class BoardCanvasView: NSView {
     }
 
     func applyPalette() {
-        palette = CanvasPalette.resolve(for: effectiveAppearance)
+        palette = CanvasPalette.resolve(for: effectiveAppearance, catalog: typeCatalog)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layerHost.rootLayer.backgroundColor = palette.background

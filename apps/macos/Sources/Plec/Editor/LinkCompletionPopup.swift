@@ -266,9 +266,9 @@ struct LinkSuggestionRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: suggestion.objectType.symbolName)
+            Image(systemName: suggestion.shownAppearance.symbolName)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(suggestion.objectType.tint)
+                .foregroundStyle(suggestion.shownAppearance.tint)
                 .frame(width: 18)
             Text(suggestion.title)
                 .font(.system(size: 13))

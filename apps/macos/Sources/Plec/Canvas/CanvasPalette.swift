@@ -23,18 +23,20 @@ struct CanvasPalette {
     let accentNSColor: NSColor
     let labelPill: CGColor
     private let objectTints: [ObjectType: NSColor]
+    let catalog: TypeCatalog
     private let presetTints: [CanvasColorChoice: NSColor]
     let appearance: NSAppearance
 
-    static func resolve(for appearance: NSAppearance) -> CanvasPalette {
+    static func resolve(for appearance: NSAppearance, catalog: TypeCatalog = .research) -> CanvasPalette {
         var palette: CanvasPalette?
         appearance.performAsCurrentDrawingAppearance {
-            palette = CanvasPalette(resolvingIn: appearance)
+            palette = CanvasPalette(resolvingIn: appearance, catalog: catalog)
         }
-        return palette ?? CanvasPalette(resolvingIn: appearance)
+        return palette ?? CanvasPalette(resolvingIn: appearance, catalog: catalog)
     }
 
-    private init(resolvingIn appearance: NSAppearance) {
+    private init(resolvingIn appearance: NSAppearance, catalog: TypeCatalog) {
+        self.catalog = catalog
         let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         func resolved(_ color: NSColor) -> NSColor {
             NSColor(cgColor: color.cgColor) ?? color
@@ -67,8 +69,8 @@ struct CanvasPalette {
         accentFill = accentColor.withAlphaComponent(0.08).cgColor
         labelPill = cardFill
         var tints: [ObjectType: NSColor] = [:]
-        for type in ObjectType.displayOrder {
-            tints[type] = resolved(NSColor(type.tint))
+        for type in catalog.allTypes {
+            tints[type] = resolved(NSColor(catalog.tint(of: type)))
         }
         objectTints = tints
         presetTints = [
@@ -83,6 +85,10 @@ struct CanvasPalette {
 
     func objectTint(_ type: ObjectType) -> NSColor {
         objectTints[type] ?? secondaryText
+    }
+
+    func objectSymbol(_ type: ObjectType) -> String {
+        catalog.symbolName(of: type)
     }
 
     func tint(for canvasColor: String?) -> NSColor? {

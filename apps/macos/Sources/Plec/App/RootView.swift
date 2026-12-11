@@ -101,6 +101,7 @@ struct RootView: View {
                 presentFirstRunScreens()
             }
         }
+        .environment(\.typeCatalog, model.typeCatalog)
     }
 }
 

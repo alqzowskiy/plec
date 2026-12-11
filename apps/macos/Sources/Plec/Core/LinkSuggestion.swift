@@ -5,4 +5,9 @@ nonisolated struct LinkSuggestion: Identifiable, Hashable, Sendable {
     let title: String
     let linkTarget: String
     let objectType: ObjectType
+    var appearance: TypeAppearance?
+
+    var shownAppearance: TypeAppearance {
+        appearance ?? .unknown(objectType)
+    }
 }

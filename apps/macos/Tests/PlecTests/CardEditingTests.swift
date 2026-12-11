@@ -255,9 +255,9 @@ struct CardEditingTests {
 
     @Test
     func eachKindOfCardGuidesItsOwnText() throws {
-        let concept = try #require(ObjectType.concept.bodyGuidance)
-        let idea = try #require(ObjectType.idea.bodyGuidance)
-        let direction = try #require(ObjectType.direction.bodyGuidance)
+        let concept = try #require(TypeCatalog.research.appearance(of: .concept).bodyGuidance)
+        let idea = try #require(TypeCatalog.research.appearance(of: .idea).bodyGuidance)
+        let direction = try #require(TypeCatalog.research.appearance(of: .direction).bodyGuidance)
         #expect(Set([concept, idea, direction]).count == 3)
         #expect(concept.contains("example"))
         #expect(idea.contains("test"))
@@ -335,7 +335,7 @@ struct CardEditingTests {
         let controller = MarkdownEditorController()
         controller.textView.frame = NSRect(x: 0, y: 0, width: 600, height: 100)
         let oneLine = controller.textView.intrinsicContentSize.height
-        let guidance = try #require(ObjectType.idea.bodyGuidance)
+        let guidance = try #require(TypeCatalog.research.appearance(of: .idea).bodyGuidance)
 
         controller.textView.placeholder = guidance
         #expect(controller.textView.intrinsicContentSize.height >= oneLine * 2.5)

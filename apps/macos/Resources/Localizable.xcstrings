@@ -771,6 +771,16 @@
         }
       }
     },
+    "Blue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синий"
+          }
+        }
+      }
+    },
     "Board": {
       "localizations": {
         "ru": {
@@ -787,6 +797,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Доски"
+          }
+        }
+      }
+    },
+    "Brown": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коричневый"
           }
         }
       }
@@ -1281,6 +1301,16 @@
         }
       }
     },
+    "Create “%@” in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать «%1$@» в разделе «%2$@»"
+          }
+        }
+      }
+    },
     "Create “%@”?": {
       "localizations": {
         "ru": {
@@ -1671,6 +1701,16 @@
         }
       }
     },
+    "Filter %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр: %@"
+          }
+        }
+      }
+    },
     "Filter Concepts": {
       "localizations": {
         "ru": {
@@ -1937,6 +1977,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Граф: объектов %lld, связей %lld"
+          }
+        }
+      }
+    },
+    "Gray": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Серый"
+          }
+        }
+      }
+    },
+    "Green": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зелёный"
           }
         }
       }
@@ -2621,6 +2681,16 @@
         }
       }
     },
+    "Name this %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите название (%@)"
+          }
+        }
+      }
+    },
     "Name this concept": {
       "localizations": {
         "ru": {
@@ -2697,6 +2767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ещё не проверялась"
+          }
+        }
+      }
+    },
+    "New %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать: %@"
           }
         }
       }
@@ -3041,6 +3121,16 @@
         }
       }
     },
+    "Nothing in %@ yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В разделе «%@» пока пусто"
+          }
+        }
+      }
+    },
     "Nothing in this list matches the search.": {
       "localizations": {
         "ru": {
@@ -3241,6 +3331,16 @@
         }
       }
     },
+    "Orange": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оранжевый"
+          }
+        }
+      }
+    },
     "PDF": {
       "localizations": {
         "ru": {
@@ -3337,6 +3437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Выберите элемент в списке или нажмите ⌘K, чтобы перейти куда угодно."
+          }
+        }
+      }
+    },
+    "Pink": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розовый"
           }
         }
       }
@@ -3501,6 +3611,16 @@
         }
       }
     },
+    "Press ⌘N or the plus button to add the first one. Link to it from anywhere with [[double brackets]].": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите ⌘N или кнопку с плюсом, чтобы добавить первую запись. Сослаться на неё можно откуда угодно через [[двойные скобки]]."
+          }
+        }
+      }
+    },
     "Project": {
       "localizations": {
         "ru": {
@@ -3517,6 +3637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Свойства"
+          }
+        }
+      }
+    },
+    "Purple": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фиолетовый"
           }
         }
       }
@@ -3617,6 +3747,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Запоминает текущий коммит как тот, с которым сверена заметка."
+          }
+        }
+      }
+    },
+    "Red": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Красный"
           }
         }
       }
@@ -3847,6 +3987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Поиск"
+          }
+        }
+      }
+    },
+    "Search notes and boards": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск по заметкам и доскам"
           }
         }
       }
@@ -4367,6 +4517,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Теги"
+          }
+        }
+      }
+    },
+    "Teal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бирюзовый"
           }
         }
       }
@@ -5171,6 +5331,16 @@
         }
       }
     },
+    "Write anything here. Type [[ to link another note.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пишите здесь что угодно. Наберите [[, чтобы сослаться на другую заметку."
+          }
+        }
+      }
+    },
     "Write down a hypothesis while it is still rough. You can grow it, test it or drop it later.": {
       "localizations": {
         "ru": {
@@ -5187,6 +5357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Год"
+          }
+        }
+      }
+    },
+    "Yellow": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Жёлтый"
           }
         }
       }

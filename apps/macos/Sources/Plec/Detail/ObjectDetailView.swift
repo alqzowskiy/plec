@@ -29,10 +29,10 @@ struct DetailColumn: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .objects(let type):
             EmptyStateView(
-                symbol: type.symbolName,
+                symbol: model.typeCatalog.symbolName(of: type),
                 title: String(localized: "Nothing selected"),
                 message: String(localized: "Pick an item from the list, or press ⌘K to jump anywhere."),
-                actionTitle: type.newItemTitle,
+                actionTitle: model.typeCatalog.newItemTitle(of: type),
                 action: {
                     Task {
                         await model.createObject(of: type)
@@ -167,8 +167,8 @@ struct ObjectDetailView: View {
             titleVisibility: .visible,
             presenting: missingLinkTitle
         ) { title in
-            ForEach(ObjectType.creationOrder, id: \.self) { type in
-                Button(type.singularTitle) {
+            ForEach(model.typeCatalog.creatableTypes, id: \.self) { type in
+                Button(model.typeCatalog.singularTitle(of: type)) {
                     Task {
                         await model.createObject(of: type, title: title)
                     }
@@ -252,9 +252,9 @@ struct ObjectDetailView: View {
                         .padding(.leading, -6)
                     }
                     TypeGlyph(type: detail.objectType, size: 20)
-                    Text(detail.objectType.singularTitle)
+                    Text(model.typeCatalog.singularTitle(of: detail.objectType))
                         .font(.callout.weight(.medium))
-                        .foregroundStyle(detail.objectType.tint)
+                        .foregroundStyle(model.typeCatalog.tint(of: detail.objectType))
                     if let staleness = model.projectMemory.staleness(of: objectID),
                         ProjectMemoryDisplay.showsBadge(staleness)
                     {
@@ -268,7 +268,8 @@ struct ObjectDetailView: View {
                 TextField(
                     "Title",
                     text: $editor.title,
-                    prompt: Text(detail.objectType.namePrompt).foregroundStyle(Palette.textTertiary),
+                    prompt: Text(model.typeCatalog.appearance(of: detail.objectType).namePrompt)
+                        .foregroundStyle(Palette.textTertiary),
                     axis: .vertical
                 )
                 .textFieldStyle(.plain)
@@ -299,7 +300,7 @@ struct ObjectDetailView: View {
                         try? await model.client?.perform { try $0.saveAttachment(suggestedName: item.suggestedFileName, bytes: item.data) }
                     },
                     focusRequest: bodyFocusRequest,
-                    placeholder: detail.objectType.bodyGuidance,
+                    placeholder: model.typeCatalog.appearance(of: detail.objectType).bodyGuidance,
                     onLinkRelation: { targetID, type in
                         Task {
                             await editor.addRelation(to: targetID, type: type)

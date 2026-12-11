@@ -14,15 +14,15 @@ struct HomeHeader: View {
                 PresenceBar()
             }
             HStack(spacing: 6) {
-                ForEach(ObjectType.displayOrder, id: \.self) { type in
+                ForEach(model.typeCatalog.visibleAppearances, id: \.type) { appearance in
                     Button {
-                        model.select(type: type)
+                        model.select(type: appearance.type)
                     } label: {
                         CountChip(
-                            symbol: type.symbolName,
-                            tint: type.tint,
-                            title: type.pluralTitle,
-                            value: model.count(for: type)
+                            symbol: appearance.symbolName,
+                            tint: appearance.tint,
+                            title: appearance.pluralTitle,
+                            value: model.count(for: appearance.type)
                         )
                     }
                     .buttonStyle(.plain)
@@ -161,26 +161,29 @@ struct HomeCreateButtons: View {
     private let columns = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
 
     var body: some View {
+        let catalog = model.typeCatalog
         LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-            ForEach(NewItemKind.all, id: \.self) { kind in
+            ForEach(catalog.newItemKinds, id: \.self) { kind in
                 HomeCreateButton(
-                    symbol: kind.symbolName,
-                    tint: kind.tint,
-                    title: kind.title,
-                    label: kind.newItemTitle
+                    symbol: kind.symbolName(in: catalog),
+                    tint: kind.tint(in: catalog),
+                    title: kind.title(in: catalog),
+                    label: kind.newItemTitle(in: catalog)
                 ) {
                     Task {
                         await model.create(kind)
                     }
                 }
             }
-            HomeCreateButton(
-                symbol: "square.and.arrow.down",
-                tint: Palette.textSecondary,
-                title: String(localized: "Import…"),
-                label: String(localized: "Import Paper…")
-            ) {
-                model.isArxivImportPresented = true
+            if catalog.hasPapers {
+                HomeCreateButton(
+                    symbol: "square.and.arrow.down",
+                    tint: Palette.textSecondary,
+                    title: String(localized: "Import…"),
+                    label: String(localized: "Import Paper…")
+                ) {
+                    model.isArxivImportPresented = true
+                }
             }
         }
     }

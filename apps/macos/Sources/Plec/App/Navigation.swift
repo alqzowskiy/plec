@@ -21,13 +21,14 @@ struct NavigationLocation: Hashable {
 
     static let home = NavigationLocation(selection: .home)
 
-    init?(storedValue: [String: String]) {
+    init?(storedValue: [String: String], knownTypes: [ObjectType] = ObjectType.builtIns) {
         let selection: SidebarSelection
         switch storedValue["view"] {
         case "home":
             selection = .home
         case "objects":
-            guard let type = storedValue["type"].flatMap(ObjectType.init(storageName:)) else {
+            guard let type = storedValue["type"].flatMap(ObjectType.init(identifier:)), knownTypes.contains(type)
+            else {
                 return nil
             }
             selection = .objects(type)

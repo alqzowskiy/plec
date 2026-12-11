@@ -29,6 +29,9 @@ final class AppModel {
     private(set) var boards: [BoardSummary] = []
     private(set) var tags: [TagCount] = []
     private(set) var spaceTypes: [TypeDefinition] = []
+    private(set) var typeCatalog = TypeCatalog.research
+    private(set) var typeCounts: [ObjectType: UInt64] = [:]
+    private(set) var spaceStatus: SpaceStatus?
     private(set) var spaces: [Space] = []
     private(set) var objectsVersion = 0
     private(set) var boardsVersion = 0
@@ -479,33 +482,50 @@ final class AppModel {
         }
         do {
             let snapshot = try await client.perform { workspace in
-                (
-                    try workspace.counts(), try workspace.listBoards(), try workspace.listTags(),
-                    workspace.typeDefinitions()
+                SidebarSnapshot(
+                    counts: try workspace.counts(),
+                    boards: try workspace.listBoards(),
+                    tags: try workspace.listTags(),
+                    types: workspace.typeDefinitions(),
+                    typeCounts: try workspace.typeCounts(),
+                    status: workspace.space()
                 )
             }
-            counts = snapshot.0
-            boards = snapshot.1
-            tags = snapshot.2
-            if spaceTypes != snapshot.3 {
-                spaceTypes = snapshot.3
+            guard self.client?.workspace === client.workspace else {
+                return
             }
-            if case .tag(let tag) = selection, !tags.contains(where: { $0.tag == tag }) {
-                selection = .objects(.paper)
-            }
+            adopt(snapshot)
         } catch {
             alertMessage = describe(error)
         }
     }
 
-    func count(for type: ObjectType) -> UInt64 {
-        switch type {
-        case .paper: counts.papers
-        case .concept: counts.concepts
-        case .idea: counts.ideas
-        case .direction: counts.directions
-        default: 0
+    private func adopt(_ snapshot: SidebarSnapshot) {
+        counts = snapshot.counts
+        boards = snapshot.boards
+        tags = snapshot.tags
+        if spaceTypes != snapshot.types {
+            spaceTypes = snapshot.types
+            typeCatalog = TypeCatalog(definitions: snapshot.types)
         }
+        let counted = Dictionary(snapshot.typeCounts.map { ($0.objectType, $0.count) }) { first, _ in first }
+        if typeCounts != counted {
+            typeCounts = counted
+        }
+        if spaceStatus != snapshot.status {
+            spaceStatus = snapshot.status
+        }
+        if case .tag(let tag) = selection, !tags.contains(where: { $0.tag == tag }) {
+            selection = typeCatalog.visibleTypes.first.map(SidebarSelection.objects) ?? .home
+        }
+        if case .objects(let type) = selection, !typeCatalog.contains(type) {
+            selectedObjectID = nil
+            selection = .home
+        }
+    }
+
+    func count(for type: ObjectType) -> UInt64 {
+        typeCounts[type] ?? 0
     }
 
     func requestListSearchFocus() {
@@ -715,13 +735,24 @@ final class AppModel {
             return []
         }
         let found = try? await client.perform { try $0.suggest(text: query, limit: 8) }
+        let catalog = typeCatalog
         return (found ?? []).map {
             LinkSuggestion(
                 id: $0.id,
                 title: $0.title,
                 linkTarget: $0.linkTarget,
-                objectType: $0.objectType
+                objectType: $0.objectType,
+                appearance: catalog.appearance(of: $0.objectType)
             )
         }
     }
+}
+
+nonisolated struct SidebarSnapshot: Sendable {
+    let counts: VaultCounts
+    let boards: [BoardSummary]
+    let tags: [TagCount]
+    let types: [TypeDefinition]
+    let typeCounts: [TypeCount]
+    let status: SpaceStatus
 }

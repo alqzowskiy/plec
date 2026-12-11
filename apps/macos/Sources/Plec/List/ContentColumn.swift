@@ -93,7 +93,7 @@ struct ContentColumn: View {
                 FilterBar(
                     text: $list.searchText,
                     isFocused: $searchIsFocused,
-                    prompt: FilterBar.prompt(for: model.selection),
+                    prompt: FilterBar.prompt(for: model.selection, in: model.typeCatalog),
                     showsPaperSort: showsPapers
                 )
             }
@@ -106,7 +106,7 @@ struct ContentColumn: View {
 
     private var title: String {
         switch model.selection {
-        case .objects(let type): type.pluralTitle
+        case .objects(let type): model.typeCatalog.pluralTitle(of: type)
         case .tag(let tag): "#\(tag)"
         case .trash: String(localized: "Trash")
         case .home, .board, .activity, .none: ""
@@ -115,7 +115,7 @@ struct ContentColumn: View {
 
     private var newItemTitle: String {
         if case .objects(let type) = model.selection {
-            return type.newItemTitle
+            return model.typeCatalog.newItemTitle(of: type)
         }
         return String(localized: "New…")
     }
@@ -123,9 +123,11 @@ struct ContentColumn: View {
     @ViewBuilder
     private var emptyList: some View {
         switch model.selection {
+        case .objects(let type) where model.typeCatalog.appearance(of: type).hasCustomPlural:
+            customEmptyList(for: type)
         case .objects(.paper):
             EmptyStateView(
-                symbol: ObjectType.paper.symbolName,
+                symbol: model.typeCatalog.symbolName(of: .paper),
                 title: String(localized: "No papers yet"),
                 message: String(localized: "Paste an arXiv link or a DOI to import a paper with its authors and abstract, or add one by hand."),
                 actionTitle: String(localized: "Import Paper…"),
@@ -135,7 +137,7 @@ struct ContentColumn: View {
             )
         case .objects(.concept):
             EmptyStateView(
-                symbol: ObjectType.concept.symbolName,
+                symbol: model.typeCatalog.symbolName(of: .concept),
                 title: String(localized: "No concepts yet"),
                 message: String(localized: "A concept is a term you want to pin down in your own words. Link to it from anywhere with [[double brackets]]."),
                 actionTitle: String(localized: "New Concept"),
@@ -143,7 +145,7 @@ struct ContentColumn: View {
             )
         case .objects(.idea):
             EmptyStateView(
-                symbol: ObjectType.idea.symbolName,
+                symbol: model.typeCatalog.symbolName(of: .idea),
                 title: String(localized: "No ideas yet"),
                 message: String(localized: "Write down a hypothesis while it is still rough. You can grow it, test it or drop it later."),
                 actionTitle: String(localized: "New Idea"),
@@ -151,12 +153,14 @@ struct ContentColumn: View {
             )
         case .objects(.direction):
             EmptyStateView(
-                symbol: ObjectType.direction.symbolName,
+                symbol: model.typeCatalog.symbolName(of: .direction),
                 title: String(localized: "No directions yet"),
                 message: String(localized: "Directions are the research areas your papers and concepts are filed under."),
                 actionTitle: String(localized: "New Direction"),
                 action: { create(.direction) }
             )
+        case .objects(let type):
+            customEmptyList(for: type)
         default:
             EmptyStateView(
                 symbol: "number",
@@ -164,6 +168,17 @@ struct ContentColumn: View {
                 message: String(localized: "No object carries this tag any more.")
             )
         }
+    }
+
+    private func customEmptyList(for type: ObjectType) -> some View {
+        let appearance = model.typeCatalog.appearance(of: type)
+        return EmptyStateView(
+            symbol: appearance.symbolName,
+            title: String(localized: "Nothing in \(appearance.pluralTitle) yet"),
+            message: String(localized: "Press \u{2318}N or the plus button to add the first one. Link to it from anywhere with [[double brackets]]."),
+            actionTitle: appearance.newItemTitle,
+            action: { create(type) }
+        )
     }
 
     private func create(_ type: ObjectType) {
@@ -179,14 +194,11 @@ struct FilterBar: View {
     var prompt = String(localized: "Filter")
     var showsPaperSort = false
 
-    static func prompt(for selection: SidebarSelection?) -> String {
+    static func prompt(for selection: SidebarSelection?, in catalog: TypeCatalog = .research) -> String {
         switch selection {
-        case .objects(.paper): String(localized: "Filter Papers")
-        case .objects(.concept): String(localized: "Filter Concepts")
-        case .objects(.idea): String(localized: "Filter Ideas")
-        case .objects(.direction): String(localized: "Filter Directions")
+        case .objects(let type): catalog.appearance(of: type).filterPrompt
         case .tag(let tag): String(localized: "Filter #\(tag)")
-        case .objects, .home, .board, .activity, .trash, .none: String(localized: "Filter")
+        case .home, .board, .activity, .trash, .none: String(localized: "Filter")
         }
     }
 

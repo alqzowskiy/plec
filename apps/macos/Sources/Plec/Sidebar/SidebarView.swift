@@ -27,15 +27,15 @@ struct SidebarView: View {
                         model.selectedObjectID = nil
                     }
                     SidebarSectionHeader(title: String(localized: "Library"))
-                    ForEach(ObjectType.displayOrder, id: \.self) { type in
+                    ForEach(model.typeCatalog.visibleAppearances, id: \.type) { appearance in
                         SidebarRow(
-                            title: type.pluralTitle,
-                            symbol: type.symbolName,
-                            tint: type.tint,
-                            count: model.count(for: type),
-                            isSelected: model.selection == .objects(type)
+                            title: appearance.pluralTitle,
+                            symbol: appearance.symbolName,
+                            tint: appearance.tint,
+                            count: model.count(for: appearance.type),
+                            isSelected: model.selection == .objects(appearance.type)
                         ) {
-                            model.select(type: type)
+                            model.select(type: appearance.type)
                         }
                     }
                     SidebarSectionHeader(title: String(localized: "Boards")) {

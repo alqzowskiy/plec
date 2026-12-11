@@ -8,8 +8,10 @@ import Testing
 struct ObjectTypeStyleTests {
     @Test
     func everyTypeHasDistinctSymbolAndTitle() {
-        let symbols = Set(ObjectType.displayOrder.map(\.symbolName))
-        let titles = Set(ObjectType.displayOrder.map(\.pluralTitle))
+        let catalog = TypeCatalog.research
+        #expect(catalog.allTypes == ObjectType.builtIns)
+        let symbols = Set(catalog.allTypes.map { catalog.symbolName(of: $0) })
+        let titles = Set(catalog.allTypes.map { catalog.pluralTitle(of: $0) })
         #expect(symbols.count == 4)
         #expect(titles.count == 4)
     }
@@ -22,11 +24,14 @@ struct ObjectTypeStyleTests {
     @Test
     func aTypeFromTheSpaceDescriptionFallsBackToGenericStyle() {
         let task = ObjectType(id: "task")
+        let appearance = TypeCatalog.research.appearance(of: task)
         #expect(task != .paper)
-        #expect(task.symbolName == "doc.text")
-        #expect(task.pluralTitle == "task")
-        #expect(task.singularTitle == "task")
-        #expect(task.bodyGuidance == nil)
+        #expect(appearance.symbolName == "doc.text")
+        #expect(appearance.pluralTitle == "task")
+        #expect(appearance.singularTitle == "task")
+        #expect(appearance.color == .gray)
+        #expect(appearance.builtin == nil)
+        #expect(!TypeCatalog.research.contains(task))
         #expect(ObjectType.paper.id == "paper")
         #expect(ObjectType(id: "idea") == .idea)
     }
@@ -69,7 +74,6 @@ struct ObjectDragPayloadTests {
         #expect(ObjectType(identifier: "task") == ObjectType(id: "task"))
         #expect(ObjectType(identifier: "Not a type") == nil)
         #expect(ObjectType(identifier: "") == nil)
-        #expect(ObjectType(storageName: "task") == nil)
         #expect("\(ObjectType.idea)" == "idea")
     }
 }

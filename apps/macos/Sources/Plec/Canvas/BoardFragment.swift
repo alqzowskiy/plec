@@ -155,7 +155,7 @@ nonisolated extension BoardFragment.Node {
             objectId: objectId,
             stage: stage,
             card: card.map {
-                BoardCard(id: $0.id, objectType: ObjectType(storageName: $0.typeName) ?? .paper, title: $0.title, preview: $0.preview)
+                BoardCard(id: $0.id, objectType: ObjectType(identifier: $0.typeName) ?? .paper, title: $0.title, preview: $0.preview)
             }
         )
     }

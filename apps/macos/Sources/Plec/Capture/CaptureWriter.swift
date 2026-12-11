@@ -32,10 +32,11 @@ nonisolated enum CaptureWriter {
     ) throws -> CaptureResult {
         switch intent.kind {
         case .idea(let title, let body):
+            let target = noteType(in: workspace)
             let draft = ObjectDraft(
-                objectType: .idea,
+                objectType: target,
                 title: title,
-                fields: [Field(name: "status", value: .text(value: "raw"))],
+                fields: target == .idea ? [Field(name: "status", value: .text(value: "raw"))] : [],
                 tags: intent.tags,
                 body: body
             )
@@ -59,6 +60,14 @@ nonisolated enum CaptureWriter {
                 isNew: outcome.created
             )
         }
+    }
+
+    static func noteType(in workspace: Workspace) -> ObjectType {
+        let definitions = workspace.typeDefinitions().filter { !$0.hidden }
+        if definitions.contains(where: { $0.id == .idea }) {
+            return .idea
+        }
+        return definitions.first { $0.id != .paper }?.id ?? .idea
     }
 
     static func save(

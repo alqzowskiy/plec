@@ -4,17 +4,29 @@ import SwiftUI
 struct TypeGlyph: View {
     let type: ObjectType
     var size: CGFloat = 22
+    @Environment(\.typeCatalog) private var catalog
 
     var body: some View {
-        Image(systemName: type.symbolName)
+        let appearance = catalog.appearance(of: type)
+        SymbolGlyph(symbol: appearance.symbolName, tint: appearance.tint, size: size)
+            .accessibilityLabel(appearance.singularTitle)
+    }
+}
+
+struct SymbolGlyph: View {
+    let symbol: String
+    let tint: Color
+    var size: CGFloat = 22
+
+    var body: some View {
+        Image(systemName: symbol)
             .font(.system(size: size * 0.52, weight: .semibold))
-            .foregroundStyle(type.tint)
+            .foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(
-                type.tint.opacity(0.14),
+                tint.opacity(0.14),
                 in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
             )
-            .accessibilityLabel(type.singularTitle)
     }
 }
 

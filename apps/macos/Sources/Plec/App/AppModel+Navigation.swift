@@ -70,7 +70,9 @@ extension AppModel {
 
     func restoreLastLocation() async {
         var start = NavigationLocation.home
-        if let saved = navigationMemory.lastLocation(inSpace: vaultPath), await isAvailable(saved) {
+        if let saved = navigationMemory.lastLocation(inSpace: vaultPath, knownTypes: typeCatalog.allTypes),
+            await isAvailable(saved)
+        {
             start = saved
         }
         startHistory(at: start)
@@ -86,7 +88,11 @@ extension AppModel {
             guard tags.contains(where: { $0.tag == tag }) else {
                 return false
             }
-        case .home, .objects, .activity, .trash:
+        case .objects(let type):
+            guard typeCatalog.contains(type) else {
+                return false
+            }
+        case .home, .activity, .trash:
             break
         }
         guard let objectID = location.objectID else {
@@ -145,11 +151,13 @@ extension AppModel {
     private func forgetUnavailableLocations() {
         let boardPaths = Set(boards.map(\.path))
         let tagNames = Set(tags.map(\.tag))
+        let catalog = typeCatalog
         history.forget { location in
             switch location.selection {
             case .board(let path): !boardPaths.contains(path)
             case .tag(let tag): !tagNames.contains(tag)
-            case .home, .objects, .activity, .trash: false
+            case .objects(let type): !catalog.contains(type)
+            case .home, .activity, .trash: false
             }
         }
     }

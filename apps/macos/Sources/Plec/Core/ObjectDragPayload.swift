@@ -22,7 +22,7 @@ nonisolated struct ObjectDragPayload: Codable, Hashable, Sendable, Transferable 
     }
 
     var objectType: ObjectType {
-        ObjectType(storageName: typeName) ?? ObjectType(identifier: typeName) ?? .paper
+        ObjectType(identifier: typeName) ?? .paper
     }
 
     static var transferRepresentation: some TransferRepresentation {
@@ -32,23 +32,7 @@ nonisolated struct ObjectDragPayload: Codable, Hashable, Sendable, Transferable 
 
 nonisolated extension ObjectType {
     var storageName: String {
-        switch self {
-        case .paper: "paper"
-        case .concept: "concept"
-        case .idea: "idea"
-        case .direction: "direction"
-        default: id
-        }
-    }
-
-    init?(storageName: String) {
-        switch storageName {
-        case "paper": self = .paper
-        case "concept": self = .concept
-        case "idea": self = .idea
-        case "direction": self = .direction
-        default: return nil
-        }
+        id
     }
 
     init?(identifier: String) {

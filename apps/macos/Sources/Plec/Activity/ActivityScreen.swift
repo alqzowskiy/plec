@@ -263,9 +263,10 @@ struct ActivityRow: View {
     let entry: ActivityEntry
     let onUndo: () -> Void
     let onOpen: () -> Void
+    @Environment(\.typeCatalog) private var catalog
 
     private var tint: Color {
-        entry.objectType?.tint ?? .secondary
+        entry.objectType.map { catalog.tint(of: $0) } ?? .secondary
     }
 
     var body: some View {
@@ -284,7 +285,7 @@ struct ActivityRow: View {
                         Text(verbatim: entry.action.title)
                         if let type = entry.objectType {
                             Text(verbatim: "·")
-                            Text(verbatim: type.singularTitle)
+                            Text(verbatim: catalog.singularTitle(of: type))
                         }
                         Text(verbatim: "·")
                         Text(verbatim: ActivityClock.relative(entry.time))

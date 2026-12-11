@@ -36,7 +36,7 @@ struct ListViewMemoryTests {
     @Test
     func everyTabStartsAsAList() {
         let model = model()
-        for type in ObjectType.displayOrder {
+        for type in ObjectType.builtIns {
             #expect(model.defaultListView(for: type) == .list)
             #expect(model.listViewMode(for: type) == .list)
         }

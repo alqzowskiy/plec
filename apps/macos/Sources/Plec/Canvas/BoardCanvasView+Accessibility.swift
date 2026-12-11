@@ -84,7 +84,7 @@ extension BoardCanvasView {
         switch node.kind {
         case .object:
             if let card = node.card {
-                return CanvasStrings.Accessibility.object(type: card.objectType.singularTitle, title: card.title)
+                return CanvasStrings.Accessibility.object(type: palette.catalog.singularTitle(of: card.objectType), title: card.title)
             }
             return CanvasStrings.Accessibility.object(type: CanvasStrings.Content.missingObject, title: accessibilityName(for: node))
         case .text:

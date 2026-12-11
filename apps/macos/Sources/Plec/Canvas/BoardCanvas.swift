@@ -83,6 +83,7 @@ struct BoardCanvasRepresentable: NSViewRepresentable {
         view.openObjectHandler = onOpenObject
         view.controller = controller
         controller.canvasView = view
+        view.typeCatalog = context.environment.typeCatalog
         view.apply(document: document)
         return view
     }
@@ -93,6 +94,9 @@ struct BoardCanvasRepresentable: NSViewRepresentable {
         if view.controller !== controller {
             view.controller = controller
             controller.canvasView = view
+        }
+        if view.typeCatalog != context.environment.typeCatalog {
+            view.typeCatalog = context.environment.typeCatalog
         }
         view.apply(document: document)
     }

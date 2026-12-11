@@ -1,4 +1,5 @@
 import Foundation
+import PlecCore
 
 enum RecentItem: Hashable {
     case object(String)
@@ -59,11 +60,11 @@ final class NavigationMemory {
         set(items.map(\.storedValue), forKey: Self.recentKey(path))
     }
 
-    func lastLocation(inSpace path: String) -> NavigationLocation? {
+    func lastLocation(inSpace path: String, knownTypes: [ObjectType] = ObjectType.builtIns) -> NavigationLocation? {
         guard let stored = value(forKey: Self.locationKey(path)) as? [String: String] else {
             return nil
         }
-        return NavigationLocation(storedValue: stored)
+        return NavigationLocation(storedValue: stored, knownTypes: knownTypes)
     }
 
     func remember(_ location: NavigationLocation, inSpace path: String) {

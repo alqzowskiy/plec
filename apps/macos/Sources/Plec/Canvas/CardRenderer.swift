@@ -204,7 +204,7 @@ enum CardRenderer {
         switch face.content {
         case .object(let card?, _):
             return Header(
-                symbol: card.objectType.symbolName,
+                symbol: palette.objectSymbol(card.objectType),
                 tint: palette.objectTint(card.objectType),
                 title: card.title,
                 titleColor: palette.primaryText,

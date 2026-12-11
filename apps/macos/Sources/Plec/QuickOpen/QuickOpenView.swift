@@ -27,7 +27,8 @@ enum QuickOpenSearch {
     static func results(
         query: String = "",
         recent: [QuickOpenResult],
-        found: [QuickOpenResult]
+        found: [QuickOpenResult],
+        creatable: [NewItemKind] = TypeCatalog.research.newItemKinds
     ) -> [QuickOpenResult] {
         var seen: Set<String> = []
         let listed = (recent + found).filter { seen.insert($0.id).inserted }
@@ -38,7 +39,7 @@ enum QuickOpenSearch {
         guard !name.isEmpty, !matchesExactly else {
             return listed
         }
-        return listed + NewItemKind.all.map { .create($0, title: name) }
+        return listed + creatable.map { .create($0, title: name) }
     }
 }
 
@@ -75,7 +76,7 @@ struct QuickOpenOverlay: View {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("", text: $query, prompt: Text("Search papers, concepts, ideas and boards"))
+                TextField("", text: $query, prompt: Text(searchPrompt))
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($queryIsFocused)
@@ -123,6 +124,12 @@ struct QuickOpenOverlay: View {
         .frame(width: 580)
         .glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .shadow(color: .black.opacity(0.22), radius: 30, y: 14)
+    }
+
+    private var searchPrompt: String {
+        model.typeCatalog.isResearchLike
+            ? String(localized: "Search papers, concepts, ideas and boards")
+            : String(localized: "Search notes and boards")
     }
 
     private func moveHighlight(by offset: Int) {
@@ -193,7 +200,12 @@ struct QuickOpenOverlay: View {
         guard !Task.isCancelled else {
             return
         }
-        results = QuickOpenSearch.results(query: text, recent: recent, found: objects + boards)
+        results = QuickOpenSearch.results(
+            query: text,
+            recent: recent,
+            found: objects + boards,
+            creatable: model.typeCatalog.newItemKinds
+        )
         highlighted = 0
     }
 }
@@ -201,6 +213,7 @@ struct QuickOpenOverlay: View {
 struct QuickOpenRow: View {
     let result: QuickOpenResult
     let isHighlighted: Bool
+    @Environment(\.typeCatalog) private var catalog
 
     var body: some View {
         HStack(spacing: 10) {
@@ -218,7 +231,7 @@ struct QuickOpenRow: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Text(type.singularTitle)
+                Text(catalog.singularTitle(of: type))
                     .font(.callout)
                     .foregroundStyle(.tertiary)
             case .board(_, let name):
@@ -234,9 +247,9 @@ struct QuickOpenRow: View {
             case .create(let kind, let title):
                 Image(systemName: "plus")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(kind.tint)
+                    .foregroundStyle(kind.tint(in: catalog))
                     .frame(width: 22, height: 22)
-                Text(kind.createTitle(named: title))
+                Text(kind.createTitle(named: title, in: catalog))
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }

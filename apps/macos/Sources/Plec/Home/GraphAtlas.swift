@@ -63,6 +63,37 @@ struct GraphAtlas: View {
         data != nil && scene.nodes.isEmpty
     }
 
+    private var catalog: TypeCatalog {
+        model.typeCatalog
+    }
+
+    private var emptySecondaryType: ObjectType? {
+        let creatable = catalog.creatableTypes
+        if catalog.hasPapers {
+            return creatable.contains(.concept) ? .concept : creatable.first { $0 != .paper }
+        }
+        return creatable.dropFirst().first
+    }
+
+    private var emptyActionTitle: String {
+        if catalog.hasPapers {
+            return String(localized: "Import Paper…")
+        }
+        return catalog.creatableTypes.first.map { catalog.newItemTitle(of: $0) } ?? String(localized: "New…")
+    }
+
+    private func emptyAction() {
+        if catalog.hasPapers {
+            model.isArxivImportPresented = true
+        } else if let first = catalog.creatableTypes.first {
+            Task {
+                await model.createObject(of: first)
+            }
+        } else {
+            model.isNewItemChooserPresented = true
+        }
+    }
+
     var body: some View {
         GeometryReader { proxy in
             TimelineView(.animation(minimumInterval: 1 / 30, paused: isPaused && !showsAgentPulses)) { timeline in
@@ -144,12 +175,14 @@ struct GraphAtlas: View {
                         symbol: "point.3.connected.trianglepath.dotted",
                         title: String(localized: "Nothing to connect yet"),
                         message: String(localized: "Add a few objects and link them with [[double brackets]]. Their connections will show up here."),
-                        actionTitle: String(localized: "Import Paper…"),
-                        action: { model.isArxivImportPresented = true },
-                        secondaryTitle: ObjectType.concept.newItemTitle,
-                        secondaryAction: {
-                            Task {
-                                await model.createObject(of: .concept)
+                        actionTitle: emptyActionTitle,
+                        action: emptyAction,
+                        secondaryTitle: emptySecondaryType.map { model.typeCatalog.newItemTitle(of: $0) },
+                        secondaryAction: emptySecondaryType.map { type in
+                            {
+                                Task {
+                                    await model.createObject(of: type)
+                                }
                             }
                         }
                     )
@@ -370,7 +403,7 @@ struct GraphAtlas: View {
         context.stroke(focusLinks, with: .color(Color.accentColor.opacity(0.85)), lineWidth: 1.5)
 
         for index in scene.nodes.indices where !isHidden[index] {
-            let tint = scene.nodes[index].objectType.tint
+            let tint = catalog.tint(of: scene.nodes[index].objectType)
             let center = points[index]
             let radius = scene.radius(of: index) * (isExploring ? 1 : 1.25)
             let isFocus = focus == index

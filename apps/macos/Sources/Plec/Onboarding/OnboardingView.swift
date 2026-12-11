@@ -153,10 +153,10 @@ struct OnboardingView: View {
             }
         case .objects:
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(ObjectType.displayOrder, id: \.self) { type in
+                ForEach(ObjectType.builtIns, id: \.self) { type in
                     HStack(spacing: 12) {
                         TypeGlyph(type: type, size: 30)
-                        Text(type.pluralTitle)
+                        Text(TypeCatalog.research.pluralTitle(of: type))
                             .font(.title3.weight(.medium))
                     }
                 }

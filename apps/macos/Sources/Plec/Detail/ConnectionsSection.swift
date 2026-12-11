@@ -118,6 +118,7 @@ struct OutgoingConnectionRow: View {
     let open: (String) -> Void
     let create: (String, ObjectType) -> Void
     @State private var isHovered = false
+    @Environment(\.typeCatalog) private var catalog
 
     private var caption: String {
         if row.isMissing, row.isMentioned, row.relationTypes.isEmpty {
@@ -171,8 +172,8 @@ struct OutgoingConnectionRow: View {
     private var menu: some View {
         if row.target == nil, row.isMentioned, row.relationTypes.isEmpty {
             Menu {
-                ForEach(ObjectType.creationOrder, id: \.self) { type in
-                    Button(type.singularTitle) {
+                ForEach(catalog.creatableTypes, id: \.self) { type in
+                    Button(catalog.singularTitle(of: type)) {
                         create(row.name, type)
                     }
                 }

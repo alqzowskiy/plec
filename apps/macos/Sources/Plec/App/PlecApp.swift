@@ -51,6 +51,7 @@ struct PlecApp: App {
             SettingsView()
                 .environment(model)
                 .environment(updates)
+                .environment(\.typeCatalog, model.typeCatalog)
         }
     }
 }
@@ -66,7 +67,7 @@ struct PlecCommands: Commands {
 
     private var newItemTitle: String {
         switch model.selection {
-        case .objects(let type): type.newItemTitle
+        case .objects(let type): model.typeCatalog.newItemTitle(of: type)
         case .board: String(localized: "New Board")
         default: String(localized: "New…")
         }
@@ -108,10 +109,12 @@ struct PlecCommands: Commands {
                 model.isNewSpacePresented = true
             }
             Divider()
-            Button("Import Paper…") {
-                model.isArxivImportPresented = true
+            if model.typeCatalog.hasPapers {
+                Button("Import Paper…") {
+                    model.isArxivImportPresented = true
+                }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
             }
-            .keyboardShortcut("a", modifiers: [.command, .shift])
             Menu("Export") {
                 Button("Space as Web Page…") {
                     Task {
@@ -123,9 +126,11 @@ struct PlecCommands: Commands {
                         await SpaceExporter.chooseDestinationAndExport(.pdf, model: model)
                     }
                 }
-                Button("Papers as BibTeX…") {
-                    Task {
-                        await SpaceExporter.chooseDestinationAndExport(.bibtex, model: model)
+                if model.typeCatalog.hasPapers {
+                    Button("Papers as BibTeX…") {
+                        Task {
+                            await SpaceExporter.chooseDestinationAndExport(.bibtex, model: model)
+                        }
                     }
                 }
             }
@@ -183,11 +188,17 @@ struct PlecCommands: Commands {
                 model.selectedObjectID = nil
             }
             .keyboardShortcut("0", modifiers: .command)
-            ForEach(Array(ObjectType.displayOrder.enumerated()), id: \.element) { index, type in
-                Button(type.pluralTitle) {
-                    model.select(type: type)
+            ForEach(Array(model.typeCatalog.visibleAppearances.enumerated()), id: \.element.type) { index, appearance in
+                if index < 9 {
+                    Button(appearance.pluralTitle) {
+                        model.select(type: appearance.type)
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                } else {
+                    Button(appearance.pluralTitle) {
+                        model.select(type: appearance.type)
+                    }
                 }
-                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
             }
         }
     }
