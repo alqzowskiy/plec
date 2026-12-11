@@ -87,6 +87,7 @@ struct RootView: View {
             Task {
                 await model.teams.refreshInvitations()
             }
+            model.projectMemory.refresh()
         }
         .sheet(isPresented: $updates.isSheetPresented) {
             UpdateSheet(updates: updates)

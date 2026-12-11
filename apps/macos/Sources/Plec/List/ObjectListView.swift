@@ -9,7 +9,11 @@ struct ObjectListView: View {
         @Bindable var model = model
         List(selection: $model.selectedObjectID) {
             ForEach(items, id: \.id) { summary in
-                ObjectRow(summary: summary, viewers: model.sync.viewers(of: summary.id))
+                ObjectRow(
+                    summary: summary,
+                    viewers: model.sync.viewers(of: summary.id),
+                    staleness: model.projectMemory.staleness(of: summary.id)
+                )
                     .tag(summary.id)
                     .draggable(summary.dragPayload)
                     .listRowSeparatorTint(Palette.line)
@@ -30,6 +34,7 @@ struct ObjectListView: View {
 struct ObjectRow: View {
     let summary: ObjectSummary
     var viewers: [ObjectViewer] = []
+    var staleness: NoteStaleness?
 
     private var status: String? {
         summary.objectType == .idea ? summary.fields.text("status") : nil
@@ -46,6 +51,9 @@ struct ObjectRow: View {
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     ViewerAvatars(viewers: viewers)
+                    if let staleness, ProjectMemoryDisplay.showsBadge(staleness) {
+                        StaleBadge(staleness: staleness)
+                    }
                     if let status {
                         ChoiceLabel(fieldName: "status", value: status)
                             .font(.caption)

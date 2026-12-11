@@ -255,6 +255,11 @@ struct ObjectDetailView: View {
                     Text(detail.objectType.singularTitle)
                         .font(.callout.weight(.medium))
                         .foregroundStyle(detail.objectType.tint)
+                    if let staleness = model.projectMemory.staleness(of: objectID),
+                        ProjectMemoryDisplay.showsBadge(staleness)
+                    {
+                        StaleBadge(staleness: staleness)
+                    }
                     Spacer(minLength: 0)
                     ViewersLine(viewers: model.sync.viewers(of: objectID))
                     actions(for: detail)
@@ -303,6 +308,9 @@ struct ObjectDetailView: View {
                 )
                 .frame(minHeight: 160, alignment: .top)
                 if !editor.isNew {
+                    SourcesSection(objectID: objectID) {
+                        await editor.flush()
+                    }
                     ConnectionsSection(editor: editor, detail: detail) { title, type in
                         Task {
                             await editor.flush()

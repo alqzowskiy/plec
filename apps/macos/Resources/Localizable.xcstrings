@@ -399,6 +399,58 @@
         }
       }
     },
+    "%lld files changed since the last check.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file changed since the last check."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files changed since the last check."
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "С последней проверки изменились %lld файла."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "С последней проверки изменились %lld файлов."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "С последней проверки изменился %lld файл."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "С последней проверки изменились %lld файла."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "A concept is a term you want to pin down in your own words. Link to it from anywhere with [[double brackets]].": {
       "localizations": {
         "ru": {
@@ -539,6 +591,16 @@
         }
       }
     },
+    "Add paths to the Sources field so Plec can tell when this note goes out of date.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте пути в поле «Источники», чтобы Plec видел, когда заметка устаревает."
+          }
+        }
+      }
+    },
     "Add tag": {
       "localizations": {
         "ru": {
@@ -605,6 +667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Агенты"
+          }
+        }
+      }
+    },
+    "Agents connected over MCP keep notes about the code in this folder. Plec compares the sources of each note with git to tell which notes are out of date. The folder is stored relative to the space when possible.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты, подключённые через MCP, ведут в этом пространстве заметки о коде из этой папки. Plec сверяет источники каждой заметки с git и показывает, какие заметки устарели. Путь к папке хранится относительно пространства, если это возможно."
           }
         }
       }
@@ -829,6 +901,16 @@
         }
       }
     },
+    "Checked at %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверено на коммите %@"
+          }
+        }
+      }
+    },
     "Checking asks GitHub once a day whether a newer release exists. Nothing about you or your vault is sent. Besides importing papers from arXiv and doi.org, this is the only network use.": {
       "localizations": {
         "ru": {
@@ -849,12 +931,42 @@
         }
       }
     },
+    "Choose Folder…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать папку…"
+          }
+        }
+      }
+    },
     "Choose from existing": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Выбрать из существующих"
+          }
+        }
+      }
+    },
+    "Choose the code folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите папку с кодом"
+          }
+        }
+      }
+    },
+    "Choose the code folder in Settings first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала выберите папку с кодом в Настройках."
           }
         }
       }
@@ -885,6 +997,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Закрыть"
+          }
+        }
+      }
+    },
+    "Code Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка с кодом"
+          }
+        }
+      }
+    },
+    "Compared by modification time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сверяется по времени изменения файлов"
           }
         }
       }
@@ -1729,6 +1861,56 @@
         }
       }
     },
+    "Git is not installed, so the current commit is unknown.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git не установлен, поэтому текущий коммит неизвестен."
+          }
+        }
+      }
+    },
+    "Git is not installed. Notes in a git repository cannot be checked.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git не установлен, поэтому заметки о коде в репозитории git проверить нельзя."
+          }
+        }
+      }
+    },
+    "Git repository at %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий git, коммит %@"
+          }
+        }
+      }
+    },
+    "Git repository without commits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий git без коммитов"
+          }
+        }
+      }
+    },
+    "Git repository, branch %@ at %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий git, ветка %1$@, коммит %2$@"
+          }
+        }
+      }
+    },
     "Go": {
       "localizations": {
         "ru": {
@@ -2029,6 +2211,16 @@
         }
       }
     },
+    "Its sources changed since it was last checked.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источники заметки изменились после последней проверки."
+          }
+        }
+      }
+    },
     "Join “%@”": {
       "localizations": {
         "ru": {
@@ -2255,6 +2447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Свободные метки, чтобы потом находить карточки. Чтобы показать, как связаны две карточки, лучше сослаться одной на другую."
+          }
+        }
+      }
+    },
+    "Mark as Checked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметить как проверенную"
           }
         }
       }
@@ -2489,6 +2691,16 @@
         }
       }
     },
+    "Never checked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё не проверялась"
+          }
+        }
+      }
+    },
     "New Board": {
       "localizations": {
         "ru": {
@@ -2629,6 +2841,16 @@
         }
       }
     },
+    "No code folder chosen": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка с кодом не выбрана"
+          }
+        }
+      }
+    },
     "No concepts yet": {
       "localizations": {
         "ru": {
@@ -2719,6 +2941,26 @@
         }
       }
     },
+    "Not a git repository. Notes are compared with the modification times of their sources.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не репозиторий git. Заметки сверяются со временем изменения их источников."
+          }
+        }
+      }
+    },
+    "Not chosen": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не выбрана"
+          }
+        }
+      }
+    },
     "Not connected": {
       "localizations": {
         "ru": {
@@ -2735,6 +2977,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ещё не создано"
+          }
+        }
+      }
+    },
+    "Not found": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не найдено"
           }
         }
       }
@@ -3129,6 +3381,16 @@
         }
       }
     },
+    "Plec cannot find %@. Choose the folder again if it moved, or connect the disk it is on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plec не находит %@. Если папку перенесли, выберите её заново, а если она на внешнем диске, подключите его."
+          }
+        }
+      }
+    },
     "Plec cannot reach the sync server right now. Your changes are kept on this Mac and will sync when it is back online.": {
       "localizations": {
         "ru": {
@@ -3239,6 +3501,16 @@
         }
       }
     },
+    "Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект"
+          }
+        }
+      }
+    },
     "Properties": {
       "localizations": {
         "ru": {
@@ -3335,6 +3607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Недавно открытые"
+          }
+        }
+      }
+    },
+    "Records the current commit as the one this note was checked against.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запоминает текущий коммит как тот, с которым сверена заметка."
           }
         }
       }
@@ -3879,6 +4161,16 @@
         }
       }
     },
+    "Sources": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источники"
+          }
+        }
+      }
+    },
     "Space as PDF…": {
       "localizations": {
         "ru": {
@@ -3905,6 +4197,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Пространства"
+          }
+        }
+      }
+    },
+    "Stale": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устарело"
+          }
+        }
+      }
+    },
+    "Stale note": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устаревшая заметка"
+          }
+        }
+      }
+    },
+    "Stale notes: %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устаревших заметок: %1$lld из %2$lld"
           }
         }
       }
@@ -4099,12 +4421,62 @@
         }
       }
     },
+    "The code folder cannot be found.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка с кодом не найдена."
+          }
+        }
+      }
+    },
+    "The code folder is missing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка с кодом пропала"
+          }
+        }
+      }
+    },
+    "The code folder is not a git repository, so there is no commit to mark.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка с кодом не является репозиторием git, поэтому отметить коммит нельзя."
+          }
+        }
+      }
+    },
+    "The commit this note was checked at is no longer in the repository.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммита, на котором сверяли эту заметку, больше нет в репозитории."
+          }
+        }
+      }
+    },
     "The file is removed from the vault and cannot be restored.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Файл исчезнет из хранилища, восстановить его нельзя."
+          }
+        }
+      }
+    },
+    "The folder cannot be found": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка не найдена"
           }
         }
       }
@@ -4135,6 +4507,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось подготовить отчёт для PDF."
+          }
+        }
+      }
+    },
+    "The repository has no commits yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В репозитории ещё нет коммитов."
           }
         }
       }
@@ -4239,6 +4621,16 @@
         }
       }
     },
+    "There is a file at %@, not a folder. Choose the folder of the project.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По пути %@ лежит файл, а не папка. Выберите папку проекта."
+          }
+        }
+      }
+    },
     "They lose access to the spaces shared with this team. Copies already on their Mac stay there.": {
       "localizations": {
         "ru": {
@@ -4289,12 +4681,32 @@
         }
       }
     },
+    "This is a file, not a folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это файл, а не папка"
+          }
+        }
+      }
+    },
     "This is no longer there. Someone may have answered or removed it already.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Этого уже нет. Возможно, кто-то уже ответил или удалил это."
+          }
+        }
+      }
+    },
+    "This note was never checked against its sources.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эту заметку ещё ни разу не сверяли с её источниками."
           }
         }
       }
@@ -4345,6 +4757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Этим пространством поделились с командой. Войдите, чтобы оно синхронизировалось."
+          }
+        }
+      }
+    },
+    "This space keeps the memory of a code project. Choose its folder so Plec and your agents can tell which notes are out of date.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это пространство хранит память о проекте с кодом. Выберите папку проекта, чтобы Plec и ваши агенты видели, какие заметки устарели."
           }
         }
       }

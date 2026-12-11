@@ -95,6 +95,7 @@ final class AppModel {
     let navigationMemory: NavigationMemory
     let agentActivity: AgentActivityModel
     let listViews: ListViewMemory
+    let projectMemory = ProjectMemoryModel()
 
     private var changeTask: Task<Void, Never>?
 
@@ -127,6 +128,9 @@ final class AppModel {
         }
         self.teams.membershipChanged = { [weak self] in
             await self?.refreshTeamSpaces()
+        }
+        projectMemory.onFailure = { [weak self] message in
+            self?.alertMessage = message
         }
     }
 
@@ -171,6 +175,7 @@ final class AppModel {
         }
         client = nil
         pdfDownloads.use(nil)
+        projectMemory.use(nil)
         vaultPath = ""
         spaceLink = nil
         selectedObjectID = nil
@@ -260,6 +265,7 @@ final class AppModel {
         }
         client = nil
         pdfDownloads.use(nil)
+        projectMemory.use(nil)
         do {
             let workspace = try await Task.detached(priority: .userInitiated) {
                 try Workspace.open(
@@ -273,6 +279,7 @@ final class AppModel {
             let opened = VaultClient(workspace: workspace)
             client = opened
             pdfDownloads.use(opened)
+            projectMemory.use(opened)
             vaultPath = workspace.rootPath()
             spaceLink = syncLink(spacePath: vaultPath)
             refreshSpaces()
@@ -448,6 +455,7 @@ final class AppModel {
         changedObjectIDs = changedObjects
         if objectsChanged {
             objectsVersion += 1
+            projectMemory.refresh()
         }
         if boardsChanged {
             boardsVersion += 1
