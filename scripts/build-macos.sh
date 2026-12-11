@@ -15,7 +15,7 @@ staged_xcframework_dir="$staging_root/xcframework"
 derived_data_dir="$staging_root/DerivedData"
 distribution_dir="$repository_root/dist"
 
-rust_targets="aarch64-apple-darwin x86_64-apple-darwin"
+rust_targets="${PLEC_RUST_TARGETS:-aarch64-apple-darwin x86_64-apple-darwin}"
 ffi_library_file=libplec_ffi.a
 helper_binary_file=plec-mcp
 ffi_module_name=PlecFFI
