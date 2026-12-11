@@ -373,6 +373,39 @@ pub struct MoveBoardItemsParameters {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct ProjectBriefParameters {
+    #[serde(default)]
+    #[schemars(
+        description = "Size of the brief in tokens, counted as four characters each. 200 to 20000, defaults to 2000."
+    )]
+    pub max_tokens: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RecallParameters {
+    #[schemars(
+        description = "What you are about to work on, for example a module, a feature or a term. Words are matched in titles, bodies, fields and tags."
+    )]
+    pub topic: String,
+    #[serde(default)]
+    #[schemars(description = "Maximum number of notes, 1 to 20. Defaults to 5.")]
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RecordSessionParameters {
+    #[schemars(
+        description = "What this session did and learned, in a few sentences. It is appended to the Session log note under the current date and time."
+    )]
+    pub summary: String,
+    #[serde(default)]
+    #[schemars(
+        description = "Ids or titles of the notes this session created or changed. The entry lists them as [[links]]."
+    )]
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct RemoveFromBoardParameters {
     #[schemars(description = "Board name or path.")]
     pub board: String,

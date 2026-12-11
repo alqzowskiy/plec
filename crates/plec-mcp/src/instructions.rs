@@ -93,6 +93,18 @@ Use list_spaces to see the spaces and switch_space to move. Ids and revisions be
 If an answer carries `space_problems`, space.yaml has a mistake and the space uses its last valid \
 description; tell the user.";
 
+const PROJECT_MEMORY: &str = "\
+Project memory:
+This space is the memory of a code project, so you do not have to re-read the whole codebase \
+every session. Start every session with project_brief instead of reading the code. Then call \
+stale_notes: it lists the notes whose source files changed since they were last checked, with \
+the changed files. Re-read only those files, update the notes and call mark_verified on each \
+note you checked. Before reading code about a topic, call recall with that topic. Keep notes \
+small, one per module, decision or term, and give every note `sources`: paths relative to the \
+code folder, as files, folders or simple globs such as src/**/*.rs. Before you finish, call \
+record_session with a short summary and the notes you touched. When the memory is empty, follow \
+the map_project prompt.";
+
 pub fn field_summary(field: &FieldDefinition) -> String {
     let name = field.name.as_str();
     match field.kind {
@@ -166,8 +178,13 @@ revision_conflict error, read the object again and retry with current_revision."
     }
     rules.push("- There is no permanent delete. trash_object can be undone with restore_object.");
     rules.push("- Lists return at most 100 items. Use offset to page.");
+    let project = if space.project.is_some() {
+        format!("\n\n{PROJECT_MEMORY}")
+    } else {
+        String::new()
+    };
     format!(
-        "{INTRODUCTION}\n\nObject types and their fields:\n{}\n{LINKS}\n\n{BOARDS}\n\n{SPACES}\n\nRules:\n{}",
+        "{INTRODUCTION}\n\nObject types and their fields:\n{}\n{LINKS}\n\n{BOARDS}\n\n{SPACES}{project}\n\nRules:\n{}",
         lines.join("\n"),
         rules.join("\n")
     )
@@ -228,5 +245,32 @@ mod tests {
             fields.contains("decision: status (proposed | accepted | superseded)"),
             "{fields}"
         );
+    }
+
+    #[test]
+    fn only_spaces_with_a_project_section_are_told_about_project_memory() {
+        let project = SpaceDescription::preset(SpacePreset::Project, Language::English);
+        let text = instructions_for(&project);
+        for expected in [
+            "Project memory:",
+            "project_brief",
+            "stale_notes",
+            "mark_verified",
+            "recall",
+            "record_session",
+            "map_project",
+        ] {
+            assert!(text.contains(expected), "{expected}: {text}");
+        }
+        assert!(
+            text.find("project_brief") < text.find("Rules:"),
+            "the project section comes before the rules"
+        );
+        let mut without = project.clone();
+        without.project = None;
+        assert!(!instructions_for(&without).contains("project_brief"));
+        let blank = SpaceDescription::preset(SpacePreset::Blank, Language::English);
+        assert!(!instructions_for(&blank).contains("Project memory"));
+        assert!(!SERVER_INSTRUCTIONS.contains("project_brief"));
     }
 }

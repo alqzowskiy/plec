@@ -14,7 +14,7 @@ const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
 const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const CLIENT_NAME: &str = "plec-integration-test";
 const PROTOCOL_VERSION: &str = "2025-11-25";
-const EXPECTED_TOOLS: [&str; 24] = [
+const EXPECTED_TOOLS: [&str; 29] = [
     "add_to_board",
     "connect_on_board",
     "create_board",
@@ -31,10 +31,15 @@ const EXPECTED_TOOLS: [&str; 24] = [
     "list_objects",
     "list_spaces",
     "list_tags",
+    "mark_verified",
     "move_board_items",
+    "project_brief",
+    "recall",
+    "record_session",
     "remove_from_board",
     "restore_object",
     "search",
+    "stale_notes",
     "switch_space",
     "trash_object",
     "unlink_objects",
@@ -56,8 +61,17 @@ impl McpSession {
     }
 
     fn start_with(config: &Path, vault: Option<&Path>) -> (Self, Value) {
+        Self::start_in(config, vault, &[])
+    }
+
+    fn start_in(
+        config: &Path,
+        vault: Option<&Path>,
+        environment: &[(&str, &str)],
+    ) -> (Self, Value) {
         let mut command = Command::new(env!("CARGO_BIN_EXE_plec-mcp"));
         command.env(CONFIG_DIRECTORY_VARIABLE, config);
+        command.envs(environment.iter().copied());
         if let Some(vault) = vault {
             command.arg("--vault").arg(vault);
         }
@@ -611,6 +625,7 @@ fn prompts_are_listed_and_filled_with_arguments() {
             "find_connections",
             "import_reading_list",
             "literature_table",
+            "map_project",
             "triage_inbox",
             "weekly_review",
         ]
@@ -947,5 +962,390 @@ fn a_space_with_its_own_types_is_described_and_used_through_the_server() {
             .is_some_and(|text| text.contains("not valid YAML")),
         "{flagged}"
     );
+    session.finish();
+}
+
+fn git_works() -> bool {
+    let works = Command::new("git")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if !works {
+        eprintln!("git is not installed, skipping");
+    }
+    works
+}
+
+fn git(folder: &Path, arguments: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args([
+            "-c",
+            "user.name=Plec Tests",
+            "-c",
+            "user.email=tests@plec.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ])
+        .args(arguments)
+        .output()
+        .expect("git runs");
+    assert!(
+        output.status.success(),
+        "git {arguments:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+fn commit_all(repository: &Path, message: &str) -> String {
+    git(repository, &["add", "-A"]);
+    git(repository, &["commit", "-q", "-m", message]);
+    git(repository, &["rev-parse", "HEAD"])
+}
+
+fn project_space(folder: &Path, code: &Path) -> std::path::PathBuf {
+    let memory = folder.join("Memory");
+    plec_core::Workspace::create_space(
+        &memory,
+        plec_core::SpacePreset::Project,
+        plec_core::Language::English,
+        &plec_core::SpaceSetup {
+            seeds_starter_data: false,
+            project_root: Some(code.to_path_buf()),
+        },
+    )
+    .expect("project space");
+    memory
+}
+
+#[test]
+fn an_agent_keeps_the_memory_of_a_code_project() {
+    if !git_works() {
+        return;
+    }
+    let directory = tempfile::tempdir().expect("tempdir");
+    let code = directory.path().join("code");
+    std::fs::create_dir_all(code.join("src")).expect("code");
+    git(&code, &["init", "-q", "--initial-branch=main"]);
+    std::fs::write(code.join("src/sync.rs"), "pub fn sync() {}\n").expect("source");
+    std::fs::write(code.join("README.md"), "# Code\n").expect("readme");
+    let first = commit_all(&code, "first");
+    let memory = project_space(directory.path(), &code);
+    let (mut session, initialized) = McpSession::start(&memory);
+    let instructions = initialized["result"]["instructions"]
+        .as_str()
+        .expect("instructions");
+    assert!(instructions.contains("Start every session with project_brief"));
+    assert!(instructions.contains("stale_notes"));
+
+    let empty = session.succeed("project_brief", json!({}));
+    assert_eq!(empty["root"], "../code");
+    assert_eq!(empty["root_state"], "ready");
+    assert_eq!(empty["is_git"], true);
+    assert_eq!(empty["head"], first.as_str());
+    assert_eq!(empty["branch"], "main");
+    assert_eq!(empty["notes"], 0);
+    assert_eq!(empty["open_tasks"], 0);
+    assert_eq!(empty["brief"], "This project memory is empty.");
+    assert!(
+        empty["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("map_project")),
+        "{empty}"
+    );
+
+    let created = session.succeed(
+        "create_object",
+        json!({"objects": [
+            {"type": "overview", "title": "Architecture", "body": "Plec keeps notes as files.\n\nThe core is written in Rust.", "fields": {"sources": ["README.md"], "verified": first}},
+            {"type": "module", "title": "Sync", "body": "# Sync\n\nThe sync module merges edits from teammates. It retries on failure.", "fields": {"sources": ["src/sync.rs"], "verified": first}},
+            {"type": "decision", "title": "Plain files", "body": "Notes stay plain Markdown files.", "fields": {"status": "proposed", "sources": ["src"], "verified": first}},
+            {"type": "term", "title": "Space", "body": "A folder of notes.", "fields": {"aliases": ["vault"], "sources": ["README.md"], "verified": first}},
+            {"type": "task", "title": "Ship the release", "fields": {"sources": ["src"]}},
+            {"type": "task", "title": "Write the notes", "fields": {"status": "done"}}
+        ]}),
+    );
+    assert_eq!(
+        created["created"].as_array().map(Vec::len),
+        Some(6),
+        "{created}"
+    );
+    let sync_id = created["created"][1]["id"].as_str().expect("id").to_owned();
+    let task_id = created["created"][4]["id"].as_str().expect("id").to_owned();
+
+    let brief = session.succeed("project_brief", json!({}));
+    let text = brief["brief"].as_str().expect("brief");
+    assert!(
+        text.starts_with("# Architecture\nPlec keeps notes as files."),
+        "{text}"
+    );
+    assert!(
+        text.contains("## Modules\n- Sync: The sync module merges edits from teammates.\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("- Plain files [proposed]: Notes stay plain Markdown files."),
+        "{text}"
+    );
+    assert!(
+        text.contains("## Terms\n- Space: A folder of notes."),
+        "{text}"
+    );
+    assert!(!text.contains("Ship the release"), "{text}");
+    assert_eq!(brief["notes"], 4);
+    assert_eq!(brief["stale_notes"], 0);
+    assert_eq!(brief["open_tasks"], 1);
+    assert_eq!(brief["truncated"], false);
+    assert!(brief.get("hint").is_none(), "{brief}");
+
+    let small = session.succeed("project_brief", json!({"max_tokens": 1}));
+    assert!(small["brief"].as_str().expect("brief").chars().count() <= 800);
+
+    std::fs::write(code.join("src/sync.rs"), "pub fn sync() { retry() }\n").expect("edit");
+    let second = commit_all(&code, "retry");
+    let stale = session.succeed("stale_notes", json!({}));
+    assert_eq!(stale["count"], 2, "{stale}");
+    let titles: Vec<&str> = stale["notes"]
+        .as_array()
+        .expect("notes")
+        .iter()
+        .filter_map(|note| note["title"].as_str())
+        .collect();
+    assert!(
+        titles.contains(&"Sync") && titles.contains(&"Plain files"),
+        "{stale}"
+    );
+    let sync = stale["notes"]
+        .as_array()
+        .expect("notes")
+        .iter()
+        .find(|note| note["title"] == "Sync")
+        .expect("sync");
+    assert_eq!(sync["changed"], json!(["src/sync.rs"]));
+    assert_eq!(sync["sources"], json!(["src/sync.rs"]));
+    assert_eq!(sync["reason"], "sources_changed");
+    assert_eq!(sync["verified"], first.as_str());
+    assert_eq!(stale["head"], second.as_str());
+
+    let flagged = session.succeed("project_brief", json!({}));
+    assert_eq!(flagged["stale_notes"], 2);
+    assert!(
+        flagged["brief"]
+            .as_str()
+            .expect("brief")
+            .contains("- Sync (stale): ")
+    );
+    assert!(
+        flagged["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("stale_notes") && hint.contains("mark_verified")),
+        "{flagged}"
+    );
+
+    let recalled = session.succeed("recall", json!({"topic": "sync"}));
+    assert_eq!(recalled["notes"][0]["title"], "Sync", "{recalled}");
+    assert_eq!(recalled["notes"][0]["state"], "stale");
+    assert_eq!(recalled["notes"][0]["sources"], json!(["src/sync.rs"]));
+    assert_eq!(recalled["notes"][0]["changed"], json!(["src/sync.rs"]));
+    assert!(
+        recalled["notes"][0]["excerpt"]
+            .as_str()
+            .is_some_and(|excerpt| excerpt.contains("merges edits"))
+    );
+    assert!(recalled["notes"][0]["fields"].get("sources").is_none());
+    let loose = session.succeed("recall", json!({"topic": "teammates zeppelin", "limit": 2}));
+    assert_eq!(loose["notes"][0]["title"], "Sync", "{loose}");
+    assert!(loose["count"].as_u64().is_some_and(|count| count <= 2));
+    let blank = session.fail("recall", json!({"topic": "  "}));
+    assert_eq!(blank["code"], "invalid_argument");
+
+    let checked = session.succeed("mark_verified", json!({"id": sync_id}));
+    assert_eq!(checked["verified"], second.as_str());
+    assert_eq!(checked["state"], "fresh");
+    let after = session.succeed("stale_notes", json!({}));
+    assert_eq!(after["count"], 1);
+    let refused = session.fail("mark_verified", json!({"id": task_id}));
+    assert_eq!(refused["code"], "invalid_argument");
+    let missing = session.fail("mark_verified", json!({"id": "no-such-note"}));
+    assert_eq!(missing["code"], "not_found");
+
+    let logged = session.succeed(
+        "record_session",
+        json!({"summary": "Checked the sync module after the retry change.", "notes": [sync_id, "Architecture"]}),
+    );
+    assert_eq!(logged["created"], true);
+    assert_eq!(logged["title"], "Session log");
+    assert_eq!(logged["path"], "Overview/Session log.md");
+    let entry = logged["entry"].as_str().expect("entry");
+    assert!(entry.starts_with("## 20"), "{entry}");
+    assert!(entry.contains(" UTC\n\nChecked the sync module"), "{entry}");
+    assert!(
+        entry.contains("Notes: [[Sync]], [[Architecture]]"),
+        "{entry}"
+    );
+    let again = session.succeed("record_session", json!({"summary": "Second session."}));
+    assert_eq!(again["created"], false);
+    assert_eq!(again["id"], logged["id"]);
+    let log = session.succeed("get_object", json!({"id": logged["id"]}));
+    let body = log["body"].as_str().expect("body");
+    assert_eq!(body.matches("## 20").count(), 2, "{body}");
+    assert!(body.contains("Second session."));
+    let unknown = session.fail(
+        "record_session",
+        json!({"summary": "Nothing", "notes": ["No such note"]}),
+    );
+    assert_eq!(unknown["code"], "not_found");
+    let empty_summary = session.fail("record_session", json!({"summary": " "}));
+    assert_eq!(empty_summary["code"], "invalid_argument");
+
+    let latest = session.succeed("project_brief", json!({}));
+    let text = latest["brief"].as_str().expect("brief");
+    assert!(text.contains("Last session, 20"), "{text}");
+    assert!(text.contains("Second session."), "{text}");
+    assert!(!text.contains("# Session log"), "{text}");
+
+    let prompt = session.request("prompts/get", json!({"name": "map_project"}));
+    let steps = prompt["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .expect("text");
+    for expected in [
+        "project_brief",
+        "one note per module",
+        "small",
+        "`sources`",
+        "mark_verified",
+        "record_session",
+        "Start with: not given",
+    ] {
+        assert!(steps.contains(expected), "{expected}: {steps}");
+    }
+    assert!(!steps.contains('\u{2014}'));
+    let focused = session.request(
+        "prompts/get",
+        json!({"name": "map_project", "arguments": {"focus": "src"}}),
+    );
+    assert!(
+        focused["result"]["messages"][0]["content"]["text"]
+            .as_str()
+            .is_some_and(|text| text.contains("Start with: src"))
+    );
+    session.finish();
+
+    let workspace =
+        plec_core::Workspace::open(&memory, plec_core::Language::English).expect("open");
+    let actions: Vec<plec_core::ActivityAction> = workspace
+        .list_activity(20)
+        .expect("activity")
+        .iter()
+        .map(|entry| entry.action)
+        .collect();
+    assert_eq!(
+        actions[..3],
+        [
+            plec_core::ActivityAction::Updated,
+            plec_core::ActivityAction::Created,
+            plec_core::ActivityAction::Updated,
+        ]
+    );
+    let entries = workspace.list_activity(20).expect("activity");
+    assert_eq!(entries[1].subject, "Session log");
+    assert_eq!(entries[2].subject, "Sync");
+}
+
+#[test]
+fn project_tools_say_when_a_space_keeps_no_project_memory() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let (mut session, _) = McpSession::start(&directory.path().join("Vault"));
+    for (tool, arguments) in [
+        ("project_brief", json!({})),
+        ("recall", json!({"topic": "anything"})),
+        ("stale_notes", json!({})),
+        ("record_session", json!({"summary": "Nothing"})),
+    ] {
+        let refused = session.fail(tool, arguments);
+        assert_eq!(refused["code"], "invalid_argument", "{tool}");
+        assert!(
+            refused["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("no project memory")),
+            "{tool}: {refused}"
+        );
+    }
+    let idea = session.succeed(
+        "create_object",
+        json!({"objects": [{"type": "idea", "title": "An idea"}]}),
+    );
+    let refused = session.fail("mark_verified", json!({"id": idea["created"][0]["id"]}));
+    assert!(
+        refused["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("no project memory")),
+        "{refused}"
+    );
+    session.finish();
+}
+
+#[test]
+fn without_git_a_repository_leaves_staleness_unknown_and_nothing_to_mark() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let code = directory.path().join("code");
+    std::fs::create_dir_all(code.join(".git")).expect("repository marker");
+    std::fs::write(code.join("main.rs"), "fn main() {}\n").expect("source");
+    let memory = project_space(directory.path(), &code);
+    let config = memory.with_extension("config");
+    let (mut session, _) = McpSession::start_in(&config, Some(&memory), &[("PLEC_GIT", "")]);
+    let created = session.succeed(
+        "create_object",
+        json!({"objects": [{"type": "module", "title": "Main", "fields": {"sources": ["main.rs"], "verified": "c99c96f"}}]}),
+    );
+    let brief = session.succeed("project_brief", json!({}));
+    assert_eq!(brief["is_git"], false);
+    assert_eq!(brief["head"], Value::Null);
+    assert_eq!(brief["unknown_notes"], 1);
+    assert!(
+        brief["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("git is not installed")),
+        "{brief}"
+    );
+    let stale = session.succeed("stale_notes", json!({}));
+    assert_eq!(stale["count"], 0);
+    assert_eq!(stale["unknown"], 1);
+    let recalled = session.succeed("recall", json!({"topic": "main"}));
+    assert_eq!(recalled["notes"][0]["state"], "unknown");
+    assert_eq!(recalled["notes"][0]["reason"], "git_unavailable");
+    let refused = session.fail("mark_verified", json!({"id": created["created"][0]["id"]}));
+    assert_eq!(refused["code"], "invalid_argument");
+    assert!(
+        refused["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("git is not installed")),
+        "{refused}"
+    );
+    session.finish();
+}
+
+#[test]
+fn a_missing_code_folder_is_reported_without_failing() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let code = directory.path().join("code");
+    std::fs::create_dir_all(&code).expect("code");
+    let memory = project_space(directory.path(), &code);
+    std::fs::remove_dir_all(&code).expect("remove code");
+    let (mut session, _) = McpSession::start(&memory);
+    let brief = session.succeed("project_brief", json!({}));
+    assert_eq!(brief["root_state"], "missing");
+    assert!(
+        brief["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("cannot be found")),
+        "{brief}"
+    );
+    let stale = session.succeed("stale_notes", json!({}));
+    assert_eq!(stale["root_state"], "missing");
     session.finish();
 }

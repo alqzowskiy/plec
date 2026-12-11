@@ -41,7 +41,7 @@ const DEFAULT_SEARCH_LIMIT: u32 = 20;
 const DEFAULT_LIST_LIMIT: u32 = 50;
 
 #[derive(Default)]
-struct ArxivClient {
+pub(crate) struct ArxivClient {
     source: OnceLock<HttpArxivSource>,
     doi: OnceLock<HttpDoiSource>,
 }
@@ -275,7 +275,7 @@ impl PlecServer {
             arxiv: Arc::new(ArxivClient::default()),
             agent,
             notifier,
-            tool_router: Self::tool_router(),
+            tool_router: Self::tool_router() + Self::project_tools(),
             prompt_router: Self::prompt_router(),
         }
     }
@@ -289,7 +289,7 @@ impl PlecServer {
             .collect()
     }
 
-    async fn answer(
+    pub(crate) async fn answer(
         &self,
         work: impl FnOnce(&Workspace, &ArxivClient) -> PlecResult<Value> + Send + 'static,
     ) -> Result<CallToolResult, ErrorData> {

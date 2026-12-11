@@ -40,6 +40,14 @@ pub struct TopicArguments {
     pub topic: Option<String>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct MapProjectArguments {
+    #[schemars(
+        description = "A folder or an area of the code to map first, for example crates/sync. Optional."
+    )]
+    pub focus: Option<String>,
+}
+
 fn request(steps: &str) -> Vec<PromptMessage> {
     vec![PromptMessage::new_text(
         Role::User,
@@ -190,6 +198,48 @@ impl PlecServer {
              contradicts, builds_on, part_of), target, and one sentence of why.\n\
              4. Create with link_objects only the relations I confirm.",
             named("Starting point", arguments.topic.as_deref()),
+        ))
+    }
+
+    #[prompt(
+        name = "map_project",
+        description = "Read a code project once and fill the memory of this project space: Overview, Modules, Decisions and Terms, each note small, with sources and checked against the current commit."
+    )]
+    async fn map_project(
+        &self,
+        Parameters(arguments): Parameters<MapProjectArguments>,
+    ) -> Vec<PromptMessage> {
+        request(&format!(
+            "Map the code project of this Plec space into its memory, so that later sessions \
+             start from a short brief instead of re-reading the code.\n\
+             {}\n\
+             1. Call project_brief and describe_space. If the memory already has notes, extend \
+             them instead of writing duplicates, and call stale_notes to see which ones to \
+             refresh. If the brief says the code folder is not set or missing, stop and tell me.\n\
+             2. Read the project once, from the top down: the README and other docs, the build \
+             files and manifests, the folder layout, the entry points and the main modules. Open \
+             only the files you need to understand each part.\n\
+             3. Propose the notes as one list, each with a title, its type and its sources, and \
+             wait for my yes:\n\
+             - Overview: what the project is, how to build, run and test it, and its \
+             architecture in a few paragraphs.\n\
+             - Modules: one note per module, package or major folder.\n\
+             - Decisions: one note per architectural decision you can see in the code, with why \
+             it was made and its status.\n\
+             - Terms: one note per word of the project's own vocabulary, with its aliases.\n\
+             4. Create the notes with create_object, up to twenty per call. Keep every note \
+             small: a few short paragraphs about what the part does, where it lives, how it \
+             connects to the rest and what to watch out for. Write one note per module or \
+             decision, never one large note about everything. Link related notes with [[Title]]. \
+             Do not copy code into the notes; describe it and point to the files.\n\
+             5. Give every note `sources`: paths relative to the code folder, as files, folders \
+             or simple globs such as src/**/*.rs. Name the few files a note really describes. A \
+             note without sources can never be found stale.\n\
+             6. After you have checked a note against its sources, call mark_verified with its \
+             id. It records the current commit, so later sessions learn which notes went stale.\n\
+             7. Finish with record_session: two or three sentences about what you mapped, and \
+             the ids of the notes you created.",
+            named("Start with", arguments.focus.as_deref()),
         ))
     }
 
