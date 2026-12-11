@@ -778,6 +778,19 @@ fn spaces_are_created_from_presets() {
         assert!(project_root.join(folder).is_dir(), "{folder}");
     }
     assert!(!project_root.join("Ideas").exists());
+    let ideas = project
+        .add_type(TypeDraft {
+            name: "Ideas".to_owned(),
+            singular: "Idea".to_owned(),
+            icon: None,
+            color: None,
+            view: None,
+            fields: Vec::new(),
+        })
+        .expect("a tab named like a built-in one");
+    assert_eq!(ideas.id.as_str(), "idea_2");
+    assert_eq!(ideas.folder, "Ideas 2");
+    assert_eq!(ideas.builtin, None);
     assert_eq!(project.counts().expect("counts").boards, 0);
     let created = project
         .create_object(ObjectDraft::titled(

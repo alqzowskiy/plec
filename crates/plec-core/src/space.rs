@@ -364,6 +364,14 @@ fn folder_problem(folder: &str) -> Option<String> {
             return Some(format!("is reserved for {}", reserved.to_lowercase()));
         }
     }
+    for kind in BuiltinKind::ALL {
+        if folder.eq_ignore_ascii_case(kind.folder()) {
+            return Some(format!(
+                "is reserved for the built-in {} type",
+                kind.as_str()
+            ));
+        }
+    }
     None
 }
 
@@ -1244,6 +1252,12 @@ project:
         assert!(
             reserved_folder[0].contains("reserved"),
             "{reserved_folder:?}"
+        );
+        let builtin_folder =
+            problems_of("types:\n- id: note\n  name: A\n  singular: A\n  folder: ideas\n");
+        assert!(
+            builtin_folder[0].contains("built-in idea type"),
+            "{builtin_folder:?}"
         );
         let newer = problems_of("version: 2\ntypes:\n- id: idea\n");
         assert!(newer[0].contains("newer"), "{newer:?}");

@@ -340,6 +340,9 @@ fn folder_is_taken(description: &SpaceDescription, folder: &str) -> bool {
     description.type_for_folder(folder).is_some()
         || folder.eq_ignore_ascii_case(crate::vault::BOARDS_FOLDER)
         || folder.eq_ignore_ascii_case(crate::vault::ATTACHMENTS_FOLDER)
+        || crate::model::BuiltinKind::ALL
+            .iter()
+            .any(|kind| folder.eq_ignore_ascii_case(kind.folder()))
 }
 
 impl Workspace {
