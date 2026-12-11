@@ -1039,12 +1039,15 @@ mod tests {
             None
         );
         assert_eq!(SourcePattern::parse(Path::new("/project"), "  "), None);
+        let root = std::env::temp_dir().join("project");
+        let inside = root.join("src").join("a.rs");
         assert_eq!(
-            SourcePattern::parse(Path::new("/project"), "/project/src/a.rs"),
+            SourcePattern::parse(&root, &inside.to_string_lossy()),
             Some(pattern("src/a.rs"))
         );
+        let outside = std::env::temp_dir().join("elsewhere").join("a.rs");
         assert_eq!(
-            SourcePattern::parse(Path::new("/project"), "/elsewhere/a.rs"),
+            SourcePattern::parse(&root, &outside.to_string_lossy()),
             None
         );
     }
