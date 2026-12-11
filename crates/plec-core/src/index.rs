@@ -850,7 +850,43 @@ impl Index {
         object_types: &[ObjectType],
         limit: u32,
     ) -> PlecResult<Vec<SearchHit>> {
-        let Some(expression) = fts_expression(text) else {
+        self.search_matching(fts_expression(text, " "), object_types, limit)
+    }
+
+    pub fn search_any(
+        &self,
+        text: &str,
+        object_types: &[ObjectType],
+        limit: u32,
+    ) -> PlecResult<Vec<SearchHit>> {
+        self.search_matching(fts_expression(text, " OR "), object_types, limit)
+    }
+
+    pub fn link_target(&self, id: &str) -> PlecResult<Option<String>> {
+        let found: Option<(String, i64)> = self
+            .connection
+            .prepare_cached(
+                "SELECT o.path, (SELECT COUNT(*) FROM objects s WHERE s.stem_key = o.stem_key) \
+                 FROM objects o WHERE o.id = ?1",
+            )?
+            .query_row(params![id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()?;
+        Ok(found.map(|(path, sharing)| {
+            if sharing > 1 {
+                qualified_name(&path).to_owned()
+            } else {
+                stem_of(&path).to_owned()
+            }
+        }))
+    }
+
+    fn search_matching(
+        &self,
+        expression: Option<String>,
+        object_types: &[ObjectType],
+        limit: u32,
+    ) -> PlecResult<Vec<SearchHit>> {
+        let Some(expression) = expression else {
             return Ok(Vec::new());
         };
         let mut values: Vec<SqlValue> = vec![SqlValue::from(expression)];
@@ -1437,13 +1473,13 @@ fn searchable_details(document: &ObjectDocument) -> String {
     details.join("\n")
 }
 
-fn fts_expression(text: &str) -> Option<String> {
+fn fts_expression(text: &str, joiner: &str) -> Option<String> {
     let terms: Vec<String> = text
         .split(|character: char| !character.is_alphanumeric())
         .filter(|term| !term.is_empty())
         .map(|term| format!("\"{term}\"*"))
         .collect();
-    (!terms.is_empty()).then(|| terms.join(" "))
+    (!terms.is_empty()).then(|| terms.join(joiner))
 }
 
 fn escape_like(text: &str) -> String {
