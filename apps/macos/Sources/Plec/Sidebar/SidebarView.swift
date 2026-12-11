@@ -115,6 +115,7 @@ struct SidebarView: View {
                 SidebarRow(
                     title: String(localized: "Agent Activity"),
                     symbol: "clock.arrow.circlepath",
+                    unseen: model.agentActivity.unseenCount,
                     isSelected: model.selection == .activity
                 ) {
                     model.selection = .activity
@@ -189,6 +190,7 @@ struct SidebarRow: View {
     var tint: Color = Palette.textSecondary
     var count: UInt64?
     var viewers: [ObjectViewer] = []
+    var unseen = 0
     let isSelected: Bool
     let action: () -> Void
     @State private var isHovered = false
@@ -213,6 +215,9 @@ struct SidebarRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 ViewerAvatars(viewers: viewers, size: 14)
+                if unseen > 0 {
+                    UnseenBadge(count: unseen)
+                }
                 if let count, count > 0 {
                     Text(verbatim: String(count))
                         .font(.system(size: 11))
