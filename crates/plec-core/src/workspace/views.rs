@@ -15,6 +15,7 @@ pub enum VaultChange {
     TrashChanged,
     IndexRebuilt,
     ActivityChanged,
+    SpaceChanged,
 }
 
 pub trait VaultObserver: Send + Sync {

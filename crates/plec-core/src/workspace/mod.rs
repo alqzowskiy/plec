@@ -2,6 +2,7 @@ mod boards;
 mod import;
 mod journal;
 mod objects;
+mod space;
 mod sync;
 mod synced;
 mod trash;
@@ -29,17 +30,20 @@ use crate::seed::{
     HYPOTHESIS_BOARD, Language, PIPELINE_BOARD, direction_seeds, hypothesis_canvas,
     hypothesis_seed, pipeline_canvas,
 };
+use crate::space::SPACE_FILE;
 use crate::vault::{
     ATTACHMENTS_FOLDER, BOARD_EXTENSION, BOARDS_FOLDER, PLEC_FOLDER, TRASH_FOLDER, VaultPaths,
-    adopt_legacy_folder, classify, file_stem_for_title, is_effectively_empty, relative_to,
+    adopt_legacy_folder, file_stem_for_title, is_effectively_empty, relative_to,
     unique_relative_path, write_atomic,
 };
 use crate::watch::{WatchHandle, watch_folder};
 
 use import::draft_from_arxiv;
 use objects::draft_from_seed;
+use space::load_space_state;
 use sync::Inner;
 
+pub use space::{FieldDraft, FieldPatch, SpaceSetup, TypeDraft, TypePatch, identifier_from};
 pub use synced::SyncActor;
 pub use views::{
     BibtexFailure, BibtexImport, BoardItemDraft, BoardMove, BoardView, EdgeView, ImportOutcome,
@@ -102,17 +106,19 @@ impl Workspace {
         let watched_root = resolved_root(&root);
         let paths = VaultPaths::new(watched_root.clone());
         adopt_legacy_folder(paths.root())?;
-        paths.ensure_layout()?;
+        let space = load_space_state(&paths);
+        paths.ensure_layout(&space.description)?;
         let mut inner = Inner {
             index: open_index(&paths)?,
             paths,
             known: HashMap::new(),
             touched: None,
+            space,
         };
         inner.load_known()?;
         let mut unobserved = Vec::new();
         inner.reconcile(None, &mut unobserved)?;
-        if is_fresh && seeds_starter_data {
+        if is_fresh && seeds_starter_data && inner.description().is_research() {
             inner.seed(language, &mut unobserved)?;
         }
         Ok(Arc::new(Self {
@@ -278,10 +284,10 @@ impl Workspace {
     }
 
     pub fn handle_file_events(&self, paths: &[PathBuf]) {
-        let mut scoped: Vec<String> = Vec::new();
-        let mut needs_full_scan = false;
+        let mut candidates: Vec<(String, bool)> = Vec::new();
         let mut trash_changed = false;
         let mut activity_changed = false;
+        let mut space_changed = false;
         let trash_prefix = format!("{PLEC_FOLDER}/{TRASH_FOLDER}");
         for path in paths {
             let Some(relative) = self.relative_event_path(path) else {
@@ -293,13 +299,14 @@ impl Workspace {
                 activity_changed = true;
             } else if relative.split('/').any(|segment| segment.starts_with('.')) {
                 continue;
-            } else if classify(&relative).is_some() {
-                scoped.push(relative);
-            } else if is_content_folder(&relative) && (path.is_dir() || !path.exists()) {
-                needs_full_scan = true;
+            } else if relative.eq_ignore_ascii_case(SPACE_FILE) {
+                space_changed = true;
+            } else {
+                let folder_event = path.is_dir() || !path.exists();
+                candidates.push((relative, folder_event));
             }
         }
-        if scoped.is_empty() && !needs_full_scan && !trash_changed && !activity_changed {
+        if candidates.is_empty() && !trash_changed && !space_changed && !activity_changed {
             return;
         }
         let _ = self.mutate(|inner, changes| {
@@ -308,6 +315,18 @@ impl Workspace {
             }
             if activity_changed {
                 changes.push(VaultChange::ActivityChanged);
+            }
+            if space_changed {
+                inner.reload_space(changes)?;
+            }
+            let mut scoped: Vec<String> = Vec::new();
+            let mut needs_full_scan = false;
+            for (relative, folder_event) in candidates {
+                if inner.classify(&relative).is_some() {
+                    scoped.push(relative);
+                } else if folder_event && is_content_folder(inner, &relative) {
+                    needs_full_scan = true;
+                }
             }
             if needs_full_scan {
                 inner.reconcile(None, changes)
@@ -389,18 +408,34 @@ impl Workspace {
     }
 
     pub fn object_summary(&self, id: &str) -> PlecResult<Option<ObjectSummary>> {
-        self.read(|inner| inner.index.summary(id.trim()))
+        self.read(|inner| {
+            Ok(inner
+                .index
+                .summary(id.trim())?
+                .map(|summary| inner.typed(summary)))
+        })
     }
 
     pub fn object_summary_at(&self, path: &str) -> PlecResult<Option<ObjectSummary>> {
         self.read(|inner| match inner.index.locate_at(path)? {
-            Some(located) => inner.index.summary(&located.id),
+            Some(located) => Ok(inner
+                .index
+                .summary(&located.id)?
+                .map(|summary| inner.typed(summary))),
             None => Ok(None),
         })
     }
 
     pub fn list_objects(&self, query: &ListQuery) -> PlecResult<ObjectPage> {
-        self.read(|inner| inner.index.list(query))
+        self.read(|inner| {
+            let mut page = inner.index.list(query)?;
+            page.items = page
+                .items
+                .into_iter()
+                .map(|summary| inner.typed(summary))
+                .collect();
+            Ok(page)
+        })
     }
 
     pub fn search(
@@ -556,11 +591,24 @@ impl Workspace {
         })
     }
 
+    fn require_papers(&self) -> PlecResult<()> {
+        self.read(|inner| {
+            if inner.description().has_type(&ObjectType::PAPER) {
+                Ok(())
+            } else {
+                Err(PlecError::invalid(
+                    "this space has no papers, add the paper type to space.yaml to import papers",
+                ))
+            }
+        })
+    }
+
     pub fn import_arxiv(
         &self,
         source: &dyn ArxivSource,
         reference: &str,
     ) -> PlecResult<ImportOutcome> {
+        self.require_papers()?;
         let arxiv_id = parse_arxiv_reference(reference)?;
         let existing = self.read(|inner| inner.index.find_by_arxiv_id(&arxiv_id))?;
         if let Some(existing) = existing {
@@ -586,6 +634,7 @@ impl Workspace {
     }
 
     pub fn import_doi(&self, source: &dyn DoiSource, reference: &str) -> PlecResult<ImportOutcome> {
+        self.require_papers()?;
         let doi = parse_doi_reference(reference)?;
         let existing = self.read(|inner| inner.index.find_by_doi(&doi))?;
         if let Some(existing) = existing {
@@ -624,6 +673,7 @@ impl Workspace {
     }
 
     pub fn import_bibtex(&self, text: &str) -> PlecResult<BibtexImport> {
+        self.require_papers()?;
         self.mutate_as(ActivityAction::Imported, |inner, changes| {
             inner.import_bibtex(text, changes)
         })
@@ -674,7 +724,7 @@ impl Workspace {
 
     pub fn needs_pdf_download(&self, id: &str) -> PlecResult<bool> {
         let detail = self.get_object(id)?;
-        Ok(detail.object_type == ObjectType::Paper
+        Ok(detail.object_type == ObjectType::PAPER
             && text_field_of(&detail, "arxiv_id").is_some()
             && !self.has_pdf_file(&detail))
     }
@@ -717,7 +767,7 @@ impl Workspace {
     ) -> PlecResult<ObjectDetail> {
         let id = id.trim();
         let detail = self.get_object(id)?;
-        if detail.object_type != ObjectType::Paper {
+        if detail.object_type != ObjectType::PAPER {
             return Err(PlecError::invalid(format!(
                 "'{}' is not a paper, only papers have a PDF",
                 detail.title
@@ -758,12 +808,18 @@ fn pdf_file_name(suggested_name: &str, title: &str) -> String {
     format!("{stem}.pdf")
 }
 
-fn is_content_folder(relative: &str) -> bool {
+fn is_content_folder(inner: &Inner, relative: &str) -> bool {
     let first = relative.split('/').next().unwrap_or(relative);
-    first.eq_ignore_ascii_case(BOARDS_FOLDER) || ObjectType::from_folder(first).is_some()
+    inner.description().is_content_folder(first)
 }
 
 impl Inner {
+    fn typed(&self, mut summary: ObjectSummary) -> ObjectSummary {
+        self.description()
+            .conform_fields(&summary.object_type, &mut summary.fields);
+        summary
+    }
+
     fn seed(&mut self, language: Language, changes: &mut Vec<VaultChange>) -> PlecResult<()> {
         for direction in direction_seeds(language) {
             self.create_object(draft_from_seed(direction), changes)?;

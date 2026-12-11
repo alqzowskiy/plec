@@ -6,10 +6,8 @@ use crate::activity::{
 };
 use crate::clock::now_timestamp;
 use crate::error::{PlecError, PlecResult};
-use crate::model::ObjectType;
-use crate::vault::{
-    LEGACY_FOLDER, PLEC_FOLDER, VaultFileKind, classify, relative_to, stem_of, write_atomic,
-};
+use crate::model::{BuiltinKind, ObjectType};
+use crate::vault::{LEGACY_FOLDER, PLEC_FOLDER, VaultFileKind, relative_to, stem_of, write_atomic};
 
 use super::Actor;
 use super::sync::{Inner, Touched};
@@ -39,12 +37,13 @@ fn current_path(relative: &str) -> String {
     }
 }
 
-fn subject_kind_of(object_type: ObjectType) -> SubjectKind {
-    match object_type {
-        ObjectType::Paper => SubjectKind::Paper,
-        ObjectType::Concept => SubjectKind::Concept,
-        ObjectType::Idea => SubjectKind::Idea,
-        ObjectType::Direction => SubjectKind::Direction,
+fn subject_kind_of(object_type: &ObjectType) -> (SubjectKind, Option<ObjectType>) {
+    match object_type.builtin() {
+        Some(BuiltinKind::Paper) => (SubjectKind::Paper, None),
+        Some(BuiltinKind::Concept) => (SubjectKind::Concept, None),
+        Some(BuiltinKind::Idea) => (SubjectKind::Idea, None),
+        Some(BuiltinKind::Direction) => (SubjectKind::Direction, None),
+        None => (SubjectKind::Object, Some(object_type.clone())),
     }
 }
 
@@ -102,12 +101,16 @@ impl Inner {
         else {
             return Ok(());
         };
-        let Some(kind) = classify(&primary.path) else {
+        let Some(kind) = self.classify(&primary.path) else {
             return Ok(());
         };
-        let located = match (kind, primary.after.is_some()) {
+        let located = match (&kind, primary.after.is_some()) {
             (VaultFileKind::Object(_), true) => self.index.locate_at(&primary.path)?,
             _ => None,
+        };
+        let (subject_kind, subject_type) = match &kind {
+            VaultFileKind::Object(object_type) => subject_kind_of(object_type),
+            VaultFileKind::Board => (SubjectKind::Board, None),
         };
         let entry = ActivityEntry {
             id: uuid::Uuid::new_v4().to_string(),
@@ -119,10 +122,8 @@ impl Inner {
                 || stem_of(&primary.path).to_owned(),
                 |found| found.title.clone(),
             ),
-            subject_kind: match kind {
-                VaultFileKind::Object(object_type) => subject_kind_of(object_type),
-                VaultFileKind::Board => SubjectKind::Board,
-            },
+            subject_kind,
+            subject_type,
             object_id: located.map(|found| found.id),
             path: primary.path.clone(),
             file_count: u32::try_from(files.len()).unwrap_or(u32::MAX),

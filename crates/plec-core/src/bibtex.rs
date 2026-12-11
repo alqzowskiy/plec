@@ -630,7 +630,7 @@ Some stray text between entries.
         }
         ObjectDocument {
             id: "id".into(),
-            object_type: ObjectType::Paper,
+            object_type: ObjectType::PAPER,
             title: title.into(),
             tags: Vec::new(),
             created: String::new(),

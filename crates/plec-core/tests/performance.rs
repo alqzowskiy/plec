@@ -78,7 +78,7 @@ fn ten_thousand_objects_stay_within_budget() {
     let list = fastest_of_three(|| {
         let page = workspace
             .list_objects(&ListQuery {
-                object_type: Some(ObjectType::Paper),
+                object_type: Some(ObjectType::PAPER),
                 tag: Some("shared".into()),
                 sort: SortKey::Updated,
                 descending: true,
@@ -93,7 +93,7 @@ fn ten_thousand_objects_stay_within_budget() {
     let whole_list = fastest_of_three(|| {
         let page = workspace
             .list_objects(&ListQuery {
-                object_type: Some(ObjectType::Paper),
+                object_type: Some(ObjectType::PAPER),
                 ..ListQuery::default()
             })
             .expect("list");

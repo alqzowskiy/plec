@@ -3,11 +3,9 @@ use std::fs;
 use crate::activity::ActivityAction;
 use crate::board::{Canvas, render_canvas};
 use crate::error::{PlecError, PlecResult};
-use crate::frontmatter::{parse_object, render_object};
+use crate::frontmatter::{parse_object_in, render_object_in};
 use crate::model::{ObjectDocument, ObjectType};
-use crate::vault::{
-    VaultFileKind, classify, extension_of, folder_of, stem_of, unique_relative_path,
-};
+use crate::vault::{VaultFileKind, extension_of, folder_of, stem_of, unique_relative_path};
 
 use super::Workspace;
 use super::sync::Inner;
@@ -31,8 +29,8 @@ fn found<T>(result: PlecResult<T>) -> PlecResult<Option<T>> {
     }
 }
 
-fn require_object_path(relative: &str) -> PlecResult<()> {
-    match classify(relative) {
+fn require_object_path(kind: Option<VaultFileKind>, relative: &str) -> PlecResult<()> {
+    match kind {
         Some(VaultFileKind::Object(_)) => Ok(()),
         _ => Err(PlecError::invalid(format!(
             "'{relative}' is not an object path"
@@ -40,8 +38,8 @@ fn require_object_path(relative: &str) -> PlecResult<()> {
     }
 }
 
-fn require_board_path(relative: &str) -> PlecResult<()> {
-    match classify(relative) {
+fn require_board_path(kind: Option<VaultFileKind>, relative: &str) -> PlecResult<()> {
+    match kind {
         Some(VaultFileKind::Board) => Ok(()),
         _ => Err(PlecError::invalid(format!(
             "'{relative}' is not a board path"
@@ -55,7 +53,12 @@ impl Inner {
             return Some(located.id);
         }
         let text = fs::read_to_string(self.paths.absolute(relative)).ok()?;
-        let parsed = parse_object(&text, ObjectType::Idea, stem_of(relative)).ok()?;
+        let fallback = match self.classify(relative) {
+            Some(VaultFileKind::Object(object_type)) => object_type,
+            _ => ObjectType::IDEA,
+        };
+        let parsed =
+            parse_object_in(self.description(), &text, fallback, stem_of(relative)).ok()?;
         parsed.has_id.then_some(parsed.document.id)
     }
 
@@ -153,8 +156,13 @@ impl Workspace {
         document: &ObjectDocument,
         actor: &SyncActor,
     ) -> PlecResult<String> {
-        require_object_path(relative_path)?;
-        let text = render_object(document)?;
+        require_object_path(self.classify_path(relative_path), relative_path)?;
+        let text = {
+            let space = self.space_description();
+            let mut conformed = document.clone();
+            space.conform_fields(&conformed.object_type, &mut conformed.fields);
+            render_object_in(&space, &conformed)?
+        };
         let exists = self.read(|inner| Ok(inner.index.locate(&document.id)?.is_some()))?;
         let action = if exists {
             ActivityAction::Updated
@@ -179,7 +187,7 @@ impl Workspace {
         canvas: &Canvas,
         actor: &SyncActor,
     ) -> PlecResult<String> {
-        require_board_path(relative_path)?;
+        require_board_path(self.classify_path(relative_path), relative_path)?;
         let text = render_canvas(canvas)?;
         let existing = fs::read(self.absolute_path(relative_path)).ok();
         if existing.as_deref() == Some(text.as_bytes()) {
@@ -197,7 +205,7 @@ impl Workspace {
     }
 
     pub fn move_synced_file(&self, from: &str, to: &str, actor: &SyncActor) -> PlecResult<String> {
-        let action = match (classify(from), classify(to)) {
+        let action = match (self.classify_path(from), self.classify_path(to)) {
             (Some(VaultFileKind::Board), Some(VaultFileKind::Board)) => {
                 ActivityAction::BoardRenamed
             }
@@ -249,7 +257,7 @@ impl Workspace {
     }
 
     pub fn trash_synced_board(&self, relative_path: &str, actor: &SyncActor) -> PlecResult<()> {
-        require_board_path(relative_path)?;
+        require_board_path(self.classify_path(relative_path), relative_path)?;
         if !self.absolute_path(relative_path).exists() {
             return Ok(());
         }

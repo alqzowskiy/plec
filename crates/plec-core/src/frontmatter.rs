@@ -2,10 +2,11 @@ use serde_yaml::{Mapping, Value};
 
 use crate::clock::now_timestamp;
 use crate::error::{PlecError, PlecResult};
-use crate::model::{FieldMap, FieldValue, ObjectDocument, ObjectType, Relation, RelationType};
+use crate::model::{FieldMap, ObjectDocument, ObjectType, Relation, RelationType};
 use crate::schema::{
-    FieldKind, FieldSpec, apply_default_choices, clean_list, field_specs, normalize_field,
+    apply_defaults, clean_list, conform_value, lenient_value, scalar_text, text_list, value_to_yaml,
 };
+use crate::space::{SpaceDescription, research_description};
 
 const FENCE: &str = "---";
 const DOCUMENT_END: &str = "...";
@@ -101,6 +102,15 @@ pub fn parse_object(
     fallback_type: ObjectType,
     fallback_title: &str,
 ) -> PlecResult<ParsedObject> {
+    parse_object_in(research_description(), text, fallback_type, fallback_title)
+}
+
+pub fn parse_object_in(
+    space: &SpaceDescription,
+    text: &str,
+    fallback_type: ObjectType,
+    fallback_title: &str,
+) -> PlecResult<ParsedObject> {
     let raw = split_document(text)?;
     let mut mapping = raw.frontmatter.unwrap_or_default();
     let mut complete = true;
@@ -110,7 +120,7 @@ pub fn parse_object(
     complete &= has_id;
     let id = id.map_or_else(new_object_id, |id| id.trim().to_owned());
 
-    let declared_type = take_text(&mut mapping, "type").and_then(|text| ObjectType::parse(&text));
+    let declared_type = take_text(&mut mapping, "type").and_then(|text| space.resolve_type(&text));
     complete &= declared_type.is_some();
     let object_type = declared_type.unwrap_or(fallback_type);
 
@@ -120,7 +130,7 @@ pub fn parse_object(
     complete &= title.is_some();
     let title = title.unwrap_or_else(|| fallback_title.to_owned());
 
-    let fields = take_fields(&mut mapping, object_type);
+    let fields = take_fields(&mut mapping, space, &object_type);
     let tags = mapping
         .shift_remove("tags")
         .map(|value| clean_tags(text_list(&value)))
@@ -167,22 +177,6 @@ fn take_text(mapping: &mut Mapping, key: &str) -> Option<String> {
         .and_then(|value| scalar_text(&value))
 }
 
-fn scalar_text(value: &Value) -> Option<String> {
-    match value {
-        Value::String(text) => Some(text.clone()),
-        Value::Number(number) => Some(number.to_string()),
-        Value::Bool(flag) => Some(flag.to_string()),
-        _ => None,
-    }
-}
-
-fn text_list(value: &Value) -> Vec<String> {
-    match value {
-        Value::Sequence(items) => items.iter().filter_map(scalar_text).collect(),
-        other => scalar_text(other).into_iter().collect(),
-    }
-}
-
 fn clean_tags(raw: Vec<String>) -> Vec<String> {
     let split = raw
         .iter()
@@ -214,48 +208,48 @@ fn parse_relations(value: &Value) -> Vec<Relation> {
         .collect()
 }
 
-fn take_fields(mapping: &mut Mapping, object_type: ObjectType) -> FieldMap {
+fn take_fields(
+    mapping: &mut Mapping,
+    space: &SpaceDescription,
+    object_type: &ObjectType,
+) -> FieldMap {
+    let definitions = space.fields_of(object_type);
     let mut fields = FieldMap::new();
-    for spec in field_specs(object_type) {
-        let Some(value) = mapping.shift_remove(spec.name) else {
+    for definition in definitions {
+        let Some(value) = mapping.shift_remove(definition.name.as_str()) else {
             continue;
         };
-        let normalized = lenient_field_value(spec, &value)
-            .and_then(|value| normalize_field(object_type, spec.name, value).ok())
-            .flatten();
-        if let Some(value) = normalized {
-            fields.insert(spec.name.to_owned(), value);
+        if let Some(value) = lenient_value(definition, &value) {
+            fields.insert(definition.name.clone(), value);
         }
     }
-    apply_default_choices(object_type, &mut fields);
+    apply_defaults(definitions, &mut fields);
     fields
 }
 
-fn lenient_field_value(spec: &FieldSpec, value: &Value) -> Option<FieldValue> {
-    match spec.kind {
-        FieldKind::List => Some(FieldValue::List(text_list(value))),
-        FieldKind::Integer => match value {
-            Value::Number(number) => number
-                .as_i64()
-                .or_else(|| number.as_f64().map(|float| float.round() as i64))
-                .map(FieldValue::Integer),
-            other => scalar_text(other).map(FieldValue::Text),
-        },
-        FieldKind::Text | FieldKind::LongText | FieldKind::Choice => match value {
-            Value::Sequence(_) => Some(FieldValue::Text(text_list(value).join(", "))),
-            other => scalar_text(other).map(FieldValue::Text),
-        },
-    }
+pub fn render_object(document: &ObjectDocument) -> PlecResult<String> {
+    render_object_in(research_description(), document)
 }
 
-pub fn render_object(document: &ObjectDocument) -> PlecResult<String> {
+pub fn render_object_in(space: &SpaceDescription, document: &ObjectDocument) -> PlecResult<String> {
     let mut mapping = Mapping::new();
     insert_text(&mut mapping, "id", &document.id);
     insert_text(&mut mapping, "type", document.object_type.as_str());
     insert_text(&mut mapping, "title", &document.title);
-    for spec in field_specs(document.object_type) {
-        if let Some(value) = document.fields.get(spec.name) {
-            mapping.insert(Value::from(spec.name), field_to_yaml(value));
+    let definitions = space.fields_of(&document.object_type);
+    for definition in definitions {
+        if let Some(value) = document.fields.get(&definition.name)
+            && let Some(value) = conform_value(definition, value.clone())
+        {
+            mapping.insert(Value::from(definition.name.as_str()), value_to_yaml(&value));
+        }
+    }
+    for (name, value) in &document.fields {
+        if !definitions
+            .iter()
+            .any(|definition| definition.name == *name)
+        {
+            mapping.insert(Value::from(name.as_str()), value_to_yaml(value));
         }
     }
     if !document.tags.is_empty() {
@@ -279,14 +273,6 @@ pub fn render_object(document: &ObjectDocument) -> PlecResult<String> {
 
 fn insert_text(mapping: &mut Mapping, key: &str, text: &str) {
     mapping.insert(Value::from(key), Value::from(text));
-}
-
-fn field_to_yaml(value: &FieldValue) -> Value {
-    match value {
-        FieldValue::Text(text) => Value::from(text.as_str()),
-        FieldValue::Integer(number) => Value::from(*number),
-        FieldValue::List(items) => strings_to_yaml(items),
-    }
 }
 
 fn strings_to_yaml(items: &[String]) -> Value {
@@ -315,6 +301,7 @@ fn relations_to_yaml(relations: &[Relation]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::FieldValue;
 
     fn sample_paper() -> ObjectDocument {
         let mut fields = FieldMap::new();
@@ -341,7 +328,7 @@ mod tests {
         );
         ObjectDocument {
             id: "0b0f3a52-5a43-4a43-9d0c-6f1f8f1d2a11".into(),
-            object_type: ObjectType::Paper,
+            object_type: ObjectType::PAPER,
             title: "Mode collapse: a survey".into(),
             tags: vec!["diversity".into(), "обзор".into()],
             created: "2026-12-06T10:00:00Z".into(),
@@ -360,7 +347,7 @@ mod tests {
     fn object_round_trips_without_loss() {
         let document = sample_paper();
         let text = render_object(&document).expect("render");
-        let parsed = parse_object(&text, ObjectType::Concept, "fallback").expect("parse");
+        let parsed = parse_object(&text, ObjectType::CONCEPT, "fallback").expect("parse");
         assert!(parsed.complete);
         assert_eq!(parsed.document, document);
     }
@@ -368,7 +355,7 @@ mod tests {
     #[test]
     fn rendering_is_stable_across_round_trips() {
         let first = render_object(&sample_paper()).expect("render");
-        let parsed = parse_object(&first, ObjectType::Paper, "fallback").expect("parse");
+        let parsed = parse_object(&first, ObjectType::PAPER, "fallback").expect("parse");
         let second = render_object(&parsed.document).expect("render again");
         assert_eq!(first, second);
     }
@@ -376,7 +363,7 @@ mod tests {
     #[test]
     fn ambiguous_scalars_stay_text() {
         let text = render_object(&sample_paper()).expect("render");
-        let parsed = parse_object(&text, ObjectType::Paper, "fallback").expect("parse");
+        let parsed = parse_object(&text, ObjectType::PAPER, "fallback").expect("parse");
         assert_eq!(parsed.document.text_field("arxiv_id"), Some("2301.10000"));
         assert_eq!(parsed.document.text_field("venue"), Some("yes"));
     }
@@ -384,7 +371,7 @@ mod tests {
     #[test]
     fn unknown_keys_survive_in_original_order() {
         let text = "---\nid: abc\ntype: concept\ntitle: Entropy\nzeta: 1\nalpha: [x, y]\ncreated: 2026-01-01T00:00:00Z\nupdated: 2026-01-01T00:00:00Z\n---\nBody\n";
-        let parsed = parse_object(text, ObjectType::Concept, "fallback").expect("parse");
+        let parsed = parse_object(text, ObjectType::CONCEPT, "fallback").expect("parse");
         let keys: Vec<&str> = parsed
             .document
             .extra
@@ -400,9 +387,9 @@ mod tests {
 
     #[test]
     fn file_without_frontmatter_is_incomplete_and_gets_fallbacks() {
-        let parsed = parse_object("Just a note\n", ObjectType::Idea, "Loose note").expect("parse");
+        let parsed = parse_object("Just a note\n", ObjectType::IDEA, "Loose note").expect("parse");
         assert!(!parsed.complete);
-        assert_eq!(parsed.document.object_type, ObjectType::Idea);
+        assert_eq!(parsed.document.object_type, ObjectType::IDEA);
         assert_eq!(parsed.document.title, "Loose note");
         assert_eq!(parsed.document.body, "Just a note\n");
         assert_eq!(parsed.document.text_field("status"), Some("raw"));
@@ -412,7 +399,7 @@ mod tests {
     #[test]
     fn lenient_values_are_accepted() {
         let text = "---\nid: abc\ntype: paper\ntitle: T\nyear: \"2021\"\nauthors: Solo Author\ntags: \"one, #two\"\nstance: nonsense\ncreated: x\nupdated: y\n---\n";
-        let parsed = parse_object(text, ObjectType::Paper, "fallback").expect("parse");
+        let parsed = parse_object(text, ObjectType::PAPER, "fallback").expect("parse");
         let document = parsed.document;
         assert_eq!(document.integer_field("year"), Some(2021));
         assert_eq!(document.list_field("authors"), ["Solo Author".to_owned()]);
@@ -422,7 +409,7 @@ mod tests {
 
     #[test]
     fn malformed_yaml_is_a_parse_error() {
-        let result = parse_object("---\ntitle: [unclosed\n---\n", ObjectType::Paper, "x");
+        let result = parse_object("---\ntitle: [unclosed\n---\n", ObjectType::PAPER, "x");
         assert!(matches!(result, Err(PlecError::Parse(_))));
     }
 

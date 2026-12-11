@@ -99,7 +99,7 @@ pub fn direction_seeds(language: Language) -> Vec<SeedObject> {
                 Language::Russian => russian,
             };
             SeedObject {
-                object_type: ObjectType::Direction,
+                object_type: ObjectType::DIRECTION,
                 title: (*title).to_owned(),
                 fields: FieldMap::new(),
                 body: format!("{description}\n"),
@@ -119,7 +119,7 @@ pub fn hypothesis_seed(language: Language) -> SeedObject {
         FieldValue::Text("developing".to_owned()),
     );
     SeedObject {
-        object_type: ObjectType::Idea,
+        object_type: ObjectType::IDEA,
         title: title.to_owned(),
         fields,
         body: format!("{body}\n"),

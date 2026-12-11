@@ -192,7 +192,7 @@ fn starter_boards_are_valid_json_canvas() {
 #[test]
 fn boards_stay_valid_json_canvas_after_edits() {
     let (_directory, workspace) = open_vault(Language::English);
-    let paper = create(&workspace, ObjectType::Paper, "Edited board paper", "");
+    let paper = create(&workspace, ObjectType::PAPER, "Edited board paper", "");
     let draft = BoardItemDraft {
         object_id: Some(paper.id.clone()),
         section: Some("Training".into()),
@@ -238,7 +238,7 @@ fn existing_folder_is_indexed_without_seeding_or_rewriting() {
     assert_eq!(detail.links[0].target, "Entropy");
     assert_eq!(read_file(&workspace, "Papers/Mine.md"), original);
 
-    let concept = create(&workspace, ObjectType::Concept, "Entropy", "");
+    let concept = create(&workspace, ObjectType::CONCEPT, "Entropy", "");
     workspace
         .link_objects(&concept.id, &detail.id, RelationType::RelatesTo)
         .expect("link");
@@ -287,20 +287,20 @@ fn an_object_can_be_created_under_an_id_chosen_beforehand() {
     let (_directory, workspace) = open_vault(Language::English);
     let id = "5f0c2b1e-8d4a-4c55-9a1e-2b7c3d4e5f60";
     let created = workspace
-        .create_object_with_id(id, ObjectDraft::titled(ObjectType::Concept, "Entropy"))
+        .create_object_with_id(id, ObjectDraft::titled(ObjectType::CONCEPT, "Entropy"))
         .expect("create");
     assert_eq!(created.id, id);
     assert!(read_file(&workspace, &created.path).contains(id));
     assert_eq!(workspace.get_object(id).expect("get").title, "Entropy");
 
-    let taken = workspace.create_object_with_id(id, ObjectDraft::titled(ObjectType::Idea, "Other"));
+    let taken = workspace.create_object_with_id(id, ObjectDraft::titled(ObjectType::IDEA, "Other"));
     assert!(matches!(taken, Err(PlecError::InvalidArgument(_))));
     let malformed = workspace
-        .create_object_with_id("not an id", ObjectDraft::titled(ObjectType::Idea, "Other"));
+        .create_object_with_id("not an id", ObjectDraft::titled(ObjectType::IDEA, "Other"));
     assert!(matches!(malformed, Err(PlecError::InvalidArgument(_))));
-    assert_eq!(list_of(&workspace, ObjectType::Concept), vec!["Entropy"]);
+    assert_eq!(list_of(&workspace, ObjectType::CONCEPT), vec!["Entropy"]);
     assert!(
-        list_of(&workspace, ObjectType::Idea)
+        list_of(&workspace, ObjectType::IDEA)
             .iter()
             .all(|title| title != "Other")
     );
@@ -309,7 +309,7 @@ fn an_object_can_be_created_under_an_id_chosen_beforehand() {
 #[test]
 fn objects_are_created_read_and_updated_with_revisions() {
     let (_directory, workspace) = open_vault(Language::English);
-    let mut draft = ObjectDraft::titled(ObjectType::Paper, "  Mode collapse:   a survey ");
+    let mut draft = ObjectDraft::titled(ObjectType::PAPER, "  Mode collapse:   a survey ");
     draft.fields.insert(
         "authors".into(),
         FieldValue::List(vec!["Ada Lovelace".into()]),
@@ -362,10 +362,10 @@ fn objects_are_created_read_and_updated_with_revisions() {
 #[test]
 fn invalid_input_is_rejected_with_clear_errors() {
     let (_directory, workspace) = open_vault(Language::English);
-    let empty_title = workspace.create_object(ObjectDraft::titled(ObjectType::Idea, "   "));
+    let empty_title = workspace.create_object(ObjectDraft::titled(ObjectType::IDEA, "   "));
     assert!(matches!(empty_title, Err(PlecError::InvalidArgument(_))));
 
-    let mut wrong_field = ObjectDraft::titled(ObjectType::Concept, "Entropy");
+    let mut wrong_field = ObjectDraft::titled(ObjectType::CONCEPT, "Entropy");
     wrong_field
         .fields
         .insert("year".into(), FieldValue::Integer(1948));
@@ -374,7 +374,7 @@ fn invalid_input_is_rejected_with_clear_errors() {
         Err(PlecError::InvalidArgument(_))
     ));
 
-    let idea = create(&workspace, ObjectType::Idea, "An idea", "");
+    let idea = create(&workspace, ObjectType::IDEA, "An idea", "");
     let mut bad_choice = ObjectPatch::default();
     bad_choice
         .fields
@@ -396,7 +396,7 @@ fn invalid_input_is_rejected_with_clear_errors() {
 #[test]
 fn wikilinks_become_backlinks() {
     let (_directory, workspace) = open_vault(Language::English);
-    let mut entropy = ObjectDraft::titled(ObjectType::Concept, "Entropy");
+    let mut entropy = ObjectDraft::titled(ObjectType::CONCEPT, "Entropy");
     entropy.fields.insert(
         "aliases".into(),
         FieldValue::List(vec!["Shannon entropy".into()]),
@@ -404,7 +404,7 @@ fn wikilinks_become_backlinks() {
     let entropy = workspace.create_object(entropy).expect("create");
     let paper = create(
         &workspace,
-        ObjectType::Paper,
+        ObjectType::PAPER,
         "Measuring diversity",
         "Uses [[Entropy]] and also [[shannon entropy|H]], see [[Main hypothesis]] and [[Not written yet]].",
     );
@@ -457,13 +457,13 @@ fn renaming_keeps_links_and_boards_working() {
     let (_directory, workspace) = open_vault(Language::English);
     let concept = create(
         &workspace,
-        ObjectType::Concept,
+        ObjectType::CONCEPT,
         "Posterior Collapse",
         "Self link [[Posterior Collapse]].",
     );
     let paper = create(
         &workspace,
-        ObjectType::Paper,
+        ObjectType::PAPER,
         "A paper",
         "About [[posterior collapse#Causes|collapse]] and [[Entropy]].",
     );
@@ -524,7 +524,7 @@ fn renaming_keeps_links_and_boards_working() {
 #[test]
 fn objects_sharing_a_name_are_told_apart_by_folder() {
     let (_directory, workspace) = open_vault(Language::English);
-    let concept = create(&workspace, ObjectType::Concept, "Mode Collapse", "");
+    let concept = create(&workspace, ObjectType::CONCEPT, "Mode Collapse", "");
     assert_eq!(concept.path, "Concepts/Mode Collapse.md");
     let suggestions = workspace.suggest("mode coll", 10).expect("suggest");
     let targets: Vec<&str> = suggestions
@@ -536,16 +536,20 @@ fn objects_sharing_a_name_are_told_apart_by_folder() {
 
     let paper = create(
         &workspace,
-        ObjectType::Paper,
+        ObjectType::PAPER,
         "Ambiguity",
         "Concept [[Concepts/Mode Collapse|the concept]], direction [[Directions/Mode Collapse]].",
     );
     let resolved: Vec<ObjectType> = paper
         .links
         .iter()
-        .filter_map(|link| link.resolved.as_ref().map(|found| found.object_type))
+        .filter_map(|link| {
+            link.resolved
+                .as_ref()
+                .map(|found| found.object_type.clone())
+        })
         .collect();
-    assert_eq!(resolved, vec![ObjectType::Concept, ObjectType::Direction]);
+    assert_eq!(resolved, vec![ObjectType::CONCEPT, ObjectType::DIRECTION]);
     assert_eq!(
         workspace
             .get_object(&concept.id)
@@ -579,7 +583,7 @@ fn objects_sharing_a_name_are_told_apart_by_folder() {
 #[test]
 fn renaming_a_direction_updates_its_members() {
     let (_directory, workspace) = open_vault(Language::English);
-    let mut draft = ObjectDraft::titled(ObjectType::Paper, "Member paper");
+    let mut draft = ObjectDraft::titled(ObjectType::PAPER, "Member paper");
     draft.fields.insert(
         "directions".into(),
         FieldValue::List(vec!["Mode Collapse".into(), "Generalization".into()]),
@@ -587,7 +591,7 @@ fn renaming_a_direction_updates_its_members() {
     let paper = workspace.create_object(draft).expect("create");
     let directions = workspace
         .list_objects(&ListQuery {
-            object_type: Some(ObjectType::Direction),
+            object_type: Some(ObjectType::DIRECTION),
             ..ListQuery::default()
         })
         .expect("list");
@@ -624,7 +628,7 @@ fn renaming_a_direction_updates_its_members() {
 #[test]
 fn ideas_are_filed_under_directions_like_papers() {
     let (_directory, workspace) = open_vault(Language::English);
-    let mut draft = ObjectDraft::titled(ObjectType::Idea, "Reward rare strategies");
+    let mut draft = ObjectDraft::titled(ObjectType::IDEA, "Reward rare strategies");
     draft.fields.insert(
         "directions".into(),
         FieldValue::List(vec!["Mode Collapse".into()]),
@@ -643,7 +647,7 @@ fn ideas_are_filed_under_directions_like_papers() {
 
     let direction = workspace
         .list_objects(&ListQuery {
-            object_type: Some(ObjectType::Direction),
+            object_type: Some(ObjectType::DIRECTION),
             ..ListQuery::default()
         })
         .expect("list")
@@ -672,7 +676,7 @@ fn ideas_are_filed_under_directions_like_papers() {
     );
     let filed = workspace
         .list_objects(&ListQuery {
-            object_type: Some(ObjectType::Idea),
+            object_type: Some(ObjectType::IDEA),
             direction: Some("diversity loss".into()),
             ..ListQuery::default()
         })
@@ -703,8 +707,8 @@ fn an_idea_file_from_another_editor_keeps_its_directions() {
 #[test]
 fn duplicate_titles_get_distinct_files() {
     let (_directory, workspace) = open_vault(Language::English);
-    let first = create(&workspace, ObjectType::Idea, "Same title", "");
-    let second = create(&workspace, ObjectType::Idea, "same TITLE", "");
+    let first = create(&workspace, ObjectType::IDEA, "Same title", "");
+    let second = create(&workspace, ObjectType::IDEA, "same TITLE", "");
     assert_eq!(first.path, "Ideas/Same title.md");
     assert_eq!(second.path, "Ideas/same TITLE 2.md");
     assert_ne!(first.id, second.id);
@@ -713,7 +717,7 @@ fn duplicate_titles_get_distinct_files() {
 #[test]
 fn copied_file_gets_its_own_identity() {
     let (_directory, workspace) = open_vault(Language::English);
-    let original = create(&workspace, ObjectType::Concept, "Original", "Text");
+    let original = create(&workspace, ObjectType::CONCEPT, "Original", "Text");
     fs::copy(
         workspace.absolute_path("Concepts/Original.md"),
         workspace.absolute_path("Concepts/Original copy.md"),
@@ -722,7 +726,7 @@ fn copied_file_gets_its_own_identity() {
     workspace.refresh().expect("refresh");
     let concepts = workspace
         .list_objects(&ListQuery {
-            object_type: Some(ObjectType::Concept),
+            object_type: Some(ObjectType::CONCEPT),
             ..ListQuery::default()
         })
         .expect("list");
@@ -743,7 +747,7 @@ fn copied_file_gets_its_own_identity() {
 #[test]
 fn trash_keeps_objects_restorable() {
     let (_directory, workspace) = open_vault(Language::English);
-    let idea = create(&workspace, ObjectType::Idea, "Disposable", "Body");
+    let idea = create(&workspace, ObjectType::IDEA, "Disposable", "Body");
     let entry = workspace.trash_object(&idea.id).expect("trash");
     assert_eq!(entry.trash_path, "Ideas/Disposable.md");
     assert_eq!(entry.id.as_deref(), Some(idea.id.as_str()));
@@ -817,8 +821,8 @@ fn boards_can_be_trashed_and_restored() {
 #[test]
 fn typed_relations_are_stored_and_reported_both_ways() {
     let (_directory, workspace) = open_vault(Language::English);
-    let paper = create(&workspace, ObjectType::Paper, "Evidence", "");
-    let idea = create(&workspace, ObjectType::Idea, "Claim", "");
+    let paper = create(&workspace, ObjectType::PAPER, "Evidence", "");
+    let idea = create(&workspace, ObjectType::IDEA, "Claim", "");
     let linked = workspace
         .link_objects(&paper.id, &idea.id, RelationType::Supports)
         .expect("link");
@@ -881,7 +885,7 @@ fn board_items_are_placed_connected_moved_and_removed() {
         .map(|number| {
             create(
                 &workspace,
-                ObjectType::Paper,
+                ObjectType::PAPER,
                 &format!("Paper {number}"),
                 "",
             )
@@ -1026,7 +1030,7 @@ fn lists_filter_sort_and_search() {
         ("Alpha", 2023, "contradicts"),
         ("Gamma", 2019, "supports"),
     ] {
-        let mut draft = ObjectDraft::titled(ObjectType::Paper, title);
+        let mut draft = ObjectDraft::titled(ObjectType::PAPER, title);
         draft
             .fields
             .insert("year".into(), FieldValue::Integer(year));
@@ -1038,12 +1042,12 @@ fn lists_filter_sort_and_search() {
         workspace.create_object(draft).expect("create");
     }
     assert_eq!(
-        list_of(&workspace, ObjectType::Paper),
+        list_of(&workspace, ObjectType::PAPER),
         vec!["Alpha", "Beta", "Gamma"]
     );
     let newest_first = workspace
         .list_objects(&ListQuery {
-            object_type: Some(ObjectType::Paper),
+            object_type: Some(ObjectType::PAPER),
             sort: SortKey::Year,
             descending: true,
             limit: 2,
@@ -1082,8 +1086,8 @@ fn index_is_rebuilt_from_files() {
     let (paper_id, concept_id) = {
         let workspace =
             Workspace::open_with_starter_data(&root, Language::English, true).expect("open");
-        let concept = create(&workspace, ObjectType::Concept, "Entropy", "");
-        let paper = create(&workspace, ObjectType::Paper, "Reader", "See [[Entropy]].");
+        let concept = create(&workspace, ObjectType::CONCEPT, "Entropy", "");
+        let paper = create(&workspace, ObjectType::PAPER, "Reader", "See [[Entropy]].");
         (paper.id, concept.id)
     };
     for suffix in ["", "-wal", "-shm"] {
@@ -1125,8 +1129,8 @@ fn a_space_from_before_the_rename_keeps_its_index_trash_and_history() {
     let (kept_id, trashed_id) = {
         let workspace = Workspace::open(&root, Language::English).expect("open");
         workspace.set_actor("Claude Desktop", "session-1");
-        let kept = create(&workspace, ObjectType::Idea, "Kept", "Body");
-        let trashed = create(&workspace, ObjectType::Idea, "Disposable", "Body");
+        let kept = create(&workspace, ObjectType::IDEA, "Kept", "Body");
+        let trashed = create(&workspace, ObjectType::IDEA, "Disposable", "Body");
         workspace.trash_object(&trashed.id).expect("trash");
         (kept.id, trashed.id)
     };
@@ -1276,7 +1280,7 @@ fn vault_files_are_plain_markdown_for_other_editors() {
     let (_directory, workspace) = open_vault(Language::English);
     let paper = create(
         &workspace,
-        ObjectType::Paper,
+        ObjectType::PAPER,
         "Readable elsewhere",
         "# Heading\n\nLink to [[Main hypothesis]] and math $x^2$.\n",
     );
@@ -1367,16 +1371,16 @@ fn local_graph_keeps_the_neighbours_of_a_rarely_linked_object() {
         .collect::<Vec<_>>()
         .join(" ");
     for title in &hub_titles {
-        create(&workspace, ObjectType::Concept, title, &all_links);
+        create(&workspace, ObjectType::CONCEPT, title, &all_links);
     }
     let quiet = create(
         &workspace,
-        ObjectType::Idea,
+        ObjectType::IDEA,
         "Quiet idea",
         "See [[Quiet source]].",
     );
-    let source = create(&workspace, ObjectType::Paper, "Quiet source", "");
-    let lonely = create(&workspace, ObjectType::Idea, "Lonely idea", "");
+    let source = create(&workspace, ObjectType::PAPER, "Quiet source", "");
+    let lonely = create(&workspace, ObjectType::IDEA, "Lonely idea", "");
 
     let truncated = workspace.graph(6).expect("graph");
     assert!(truncated.nodes.iter().all(|node| node.id != quiet.id));

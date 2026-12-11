@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{PlecError, PlecResult};
+use crate::model::ObjectType;
 use crate::vault::write_atomic;
 
 pub(crate) const LOG_FILE_NAME: &str = "log.jsonl";
@@ -36,6 +37,7 @@ pub enum SubjectKind {
     Idea,
     Direction,
     Board,
+    Object,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,11 +49,26 @@ pub struct ActivityEntry {
     pub action: ActivityAction,
     pub subject: String,
     pub subject_kind: SubjectKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject_type: Option<ObjectType>,
     pub object_id: Option<String>,
     pub path: String,
     pub file_count: u32,
     #[serde(default)]
     pub undone: bool,
+}
+
+impl ActivityEntry {
+    pub fn object_type(&self) -> Option<ObjectType> {
+        match self.subject_kind {
+            SubjectKind::Paper => Some(ObjectType::PAPER),
+            SubjectKind::Concept => Some(ObjectType::CONCEPT),
+            SubjectKind::Idea => Some(ObjectType::IDEA),
+            SubjectKind::Direction => Some(ObjectType::DIRECTION),
+            SubjectKind::Board => None,
+            SubjectKind::Object => self.subject_type.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -228,6 +245,7 @@ mod tests {
             action: ActivityAction::Created,
             subject: "A paper".to_owned(),
             subject_kind: SubjectKind::Paper,
+            subject_type: None,
             object_id: Some("object".to_owned()),
             path: "Papers/A paper.md".to_owned(),
             file_count: 1,

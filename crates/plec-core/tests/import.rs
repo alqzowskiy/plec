@@ -70,7 +70,7 @@ fn doi_import_creates_a_paper_once() {
         .expect("import");
     assert!(first.created);
     let paper = &first.object;
-    assert_eq!(paper.object_type, ObjectType::Paper);
+    assert_eq!(paper.object_type, ObjectType::PAPER);
     assert_eq!(
         paper.title,
         "Homogenization Effects of Large Language Models on Human Creative Ideation"
@@ -159,7 +159,7 @@ fn bibtex_import_skips_what_is_already_there() {
         .import_arxiv(&sources, "1706.03762")
         .expect("arxiv");
     workspace
-        .create_object(ObjectDraft::titled(ObjectType::Paper, "Known By Title"))
+        .create_object(ObjectDraft::titled(ObjectType::PAPER, "Known By Title"))
         .expect("paper");
 
     let library = r#"
@@ -218,7 +218,7 @@ fn papers_are_exported_as_bibtex_and_citations() {
         .import_doi(&sources, "10.1145/3635636.3656204")
         .expect("doi");
     let idea = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "Not a paper"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "Not a paper"))
         .expect("idea");
 
     let everything = workspace.export_bibtex(None).expect("export");
@@ -257,7 +257,7 @@ fn the_whole_space_is_exported_as_one_page() {
     let paper = workspace
         .import_arxiv(&sources, "1706.03762")
         .expect("arxiv");
-    let mut concept = ObjectDraft::titled(ObjectType::Concept, "Self attention");
+    let mut concept = ObjectDraft::titled(ObjectType::CONCEPT, "Self attention");
     concept.body = "Introduced in [[Attention Is All You Need]].".to_owned();
     workspace.create_object(concept).expect("concept");
 

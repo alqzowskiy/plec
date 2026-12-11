@@ -6,6 +6,7 @@ use std::time::UNIX_EPOCH;
 use sha2::{Digest, Sha256};
 
 use crate::model::ObjectType;
+use crate::space::{SPACE_CACHE_FILE, SPACE_FILE, SpaceDescription, research_description};
 
 pub const BOARDS_FOLDER: &str = "Boards";
 pub const ATTACHMENTS_FOLDER: &str = "Attachments";
@@ -35,7 +36,7 @@ pub fn adopt_legacy_folder(root: &Path) -> io::Result<()> {
     Ok(())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VaultFileKind {
     Object(ObjectType),
     Board,
@@ -61,8 +62,12 @@ impl VaultPaths {
         &self.root
     }
 
-    pub fn object_folder(&self, object_type: ObjectType) -> PathBuf {
-        self.root.join(object_type.folder())
+    pub fn space_file(&self) -> PathBuf {
+        self.root.join(SPACE_FILE)
+    }
+
+    pub fn space_cache_file(&self) -> PathBuf {
+        self.plec_folder().join(SPACE_CACHE_FILE)
     }
 
     pub fn boards_folder(&self) -> PathBuf {
@@ -111,9 +116,9 @@ impl VaultPaths {
         relative_to(&self.root, absolute)
     }
 
-    pub fn ensure_layout(&self) -> io::Result<()> {
-        for object_type in ObjectType::ALL {
-            fs::create_dir_all(self.object_folder(object_type))?;
+    pub fn ensure_layout(&self, space: &SpaceDescription) -> io::Result<()> {
+        for definition in &space.types {
+            fs::create_dir_all(self.root.join(&definition.folder))?;
         }
         fs::create_dir_all(self.boards_folder())?;
         fs::create_dir_all(self.attachments_folder())?;
@@ -124,12 +129,12 @@ impl VaultPaths {
         Ok(())
     }
 
-    pub fn scan(&self) -> io::Result<Vec<(String, FileStamp)>> {
+    pub fn scan(&self, space: &SpaceDescription) -> io::Result<Vec<(String, FileStamp)>> {
         let mut found = Vec::new();
-        for object_type in ObjectType::ALL {
+        for definition in &space.types {
             collect_files(
                 &self.root,
-                &self.object_folder(object_type),
+                &self.root.join(&definition.folder),
                 OBJECT_EXTENSION,
                 &mut found,
             )?;
@@ -210,16 +215,7 @@ pub fn stamp_of(path: &Path) -> io::Result<FileStamp> {
 }
 
 pub fn classify(relative: &str) -> Option<VaultFileKind> {
-    let segments: Vec<&str> = relative.split('/').collect();
-    if segments.len() < 2 || segments.iter().any(|segment| segment.starts_with('.')) {
-        return None;
-    }
-    let file_name = Path::new(segments.last()?);
-    if segments[0].eq_ignore_ascii_case(BOARDS_FOLDER) {
-        return has_extension(file_name, BOARD_EXTENSION).then_some(VaultFileKind::Board);
-    }
-    let object_type = ObjectType::from_folder(segments[0])?;
-    has_extension(file_name, OBJECT_EXTENSION).then_some(VaultFileKind::Object(object_type))
+    research_description().classify(relative)
 }
 
 pub fn stem_of(relative: &str) -> &str {
@@ -415,11 +411,11 @@ mod tests {
     fn classification_follows_folders_and_extensions() {
         assert_eq!(
             classify("Papers/A.md"),
-            Some(VaultFileKind::Object(ObjectType::Paper))
+            Some(VaultFileKind::Object(ObjectType::PAPER))
         );
         assert_eq!(
             classify("Concepts/sub/B.MD"),
-            Some(VaultFileKind::Object(ObjectType::Concept))
+            Some(VaultFileKind::Object(ObjectType::CONCEPT))
         );
         assert_eq!(classify("Boards/P.canvas"), Some(VaultFileKind::Board));
         assert_eq!(classify("Boards/readme.md"), None);
@@ -439,13 +435,14 @@ mod tests {
     fn scan_finds_objects_and_boards_recursively() {
         let directory = tempfile::tempdir().expect("tempdir");
         let paths = VaultPaths::new(directory.path());
-        paths.ensure_layout().expect("layout");
+        let space = research_description();
+        paths.ensure_layout(space).expect("layout");
         write_atomic(&paths.absolute("Papers/A.md"), b"a").expect("write");
         write_atomic(&paths.absolute("Papers/deep/B.md"), b"b").expect("write");
         write_atomic(&paths.absolute("Boards/P.canvas"), b"{}").expect("write");
         write_atomic(&paths.absolute("Attachments/x.pdf"), b"x").expect("write");
         let mut found: Vec<String> = paths
-            .scan()
+            .scan(space)
             .expect("scan")
             .into_iter()
             .map(|(relative, _)| relative)

@@ -7,8 +7,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::PlecResult;
 use crate::links::{extract_wikilinks, normalize_key, plain_text_preview, truncate_characters};
-use crate::model::{FieldMap, FieldValue, ObjectDocument, ObjectRef, ObjectType};
-use crate::schema::{FieldKind, field_specs};
+use crate::model::{
+    BuiltinKind, FieldMap, FieldValue, ObjectDocument, ObjectRef, ObjectType, is_identifier,
+};
+use crate::schema::{FieldDefinition, FieldKind};
 use crate::vault::{FileStamp, stem_of};
 
 const SCHEMA_VERSION: &str = "1";
@@ -170,6 +172,12 @@ impl SortKey {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldFilter {
+    pub name: String,
+    pub value: FieldValue,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListQuery {
     pub object_type: Option<ObjectType>,
@@ -181,6 +189,15 @@ pub struct ListQuery {
     pub descending: bool,
     pub limit: u32,
     pub offset: u32,
+    pub field_filters: Vec<FieldFilter>,
+    pub sort_field: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct TypeCount {
+    #[serde(rename = "type")]
+    pub object_type: ObjectType,
+    pub count: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -421,8 +438,9 @@ impl Index {
         revision: &str,
         stamp: FileStamp,
         document: &ObjectDocument,
+        definitions: &[FieldDefinition],
     ) -> PlecResult<()> {
-        self.atomically(|| self.write_object_rows(path, revision, stamp, document))
+        self.atomically(|| self.write_object_rows(path, revision, stamp, document, definitions))
     }
 
     fn write_object_rows(
@@ -431,6 +449,7 @@ impl Index {
         revision: &str,
         stamp: FileStamp,
         document: &ObjectDocument,
+        definitions: &[FieldDefinition],
     ) -> PlecResult<()> {
         let path_key = path.to_lowercase();
         let stale_rows = self.rows_blocking_upsert(&document.id, &path_key)?;
@@ -441,7 +460,7 @@ impl Index {
         for (row_id, _) in stale_rows {
             self.delete_row(row_id)?;
         }
-        let summary_fields = summary_fields(document);
+        let summary_fields = summary_fields(document, definitions);
         let directions = document.list_field("directions");
         self.connection
             .prepare_cached(
@@ -470,7 +489,7 @@ impl Index {
                 normalize_key(&directions.join(", ")),
                 serde_json::to_string(&summary_fields)?,
                 serde_json::to_string(&document.tags)?,
-                preview_of(document),
+                preview_of(document, definitions),
                 stamp.size,
                 stamp.modified,
             ])?;
@@ -687,7 +706,7 @@ impl Index {
             .optional()?)
     }
 
-    pub fn ids_by_title(&self, object_type: ObjectType) -> PlecResult<Vec<String>> {
+    pub fn ids_by_title(&self, object_type: &ObjectType) -> PlecResult<Vec<String>> {
         let mut statement = self.connection.prepare_cached(
             "SELECT id FROM objects WHERE object_type = ?1 ORDER BY title_key, row_id",
         )?;
@@ -700,7 +719,7 @@ impl Index {
     pub fn list(&self, query: &ListQuery) -> PlecResult<ObjectPage> {
         let mut conditions: Vec<&str> = Vec::new();
         let mut values: Vec<SqlValue> = Vec::new();
-        if let Some(object_type) = query.object_type {
+        if let Some(object_type) = &query.object_type {
             conditions.push("o.object_type = ?");
             values.push(SqlValue::from(object_type.as_str().to_owned()));
         }
@@ -728,6 +747,50 @@ impl Index {
             values.push(SqlValue::from(normalize_key(direction)));
             values.push(SqlValue::from(direction.trim().to_owned()));
         }
+        for filter in &query.field_filters {
+            if !is_identifier(&filter.name) {
+                return Err(crate::error::PlecError::invalid(format!(
+                    "'{}' is not a field name",
+                    filter.name
+                )));
+            }
+            let path = field_path(&filter.name);
+            match &filter.value {
+                FieldValue::List(items) => {
+                    for item in items {
+                        conditions.push(
+                            "EXISTS (SELECT 1 FROM json_each(o.fields_json, ?) j \
+                             WHERE lower(j.value) = lower(?))",
+                        );
+                        values.push(SqlValue::from(path.clone()));
+                        values.push(SqlValue::from(item.trim().to_owned()));
+                    }
+                }
+                FieldValue::Text(text) | FieldValue::Date(text) => {
+                    conditions.push(
+                        "EXISTS (SELECT 1 FROM json_each(o.fields_json, ?) j \
+                         WHERE j.type = 'text' AND lower(j.value) = lower(?))",
+                    );
+                    values.push(SqlValue::from(path));
+                    values.push(SqlValue::from(text.trim().to_owned()));
+                }
+                FieldValue::Bool(flag) => {
+                    conditions.push("coalesce(json_extract(o.fields_json, ?), 0) = ?");
+                    values.push(SqlValue::from(path));
+                    values.push(SqlValue::from(i64::from(*flag)));
+                }
+                FieldValue::Integer(number) => {
+                    conditions.push("json_extract(o.fields_json, ?) = ?");
+                    values.push(SqlValue::from(path));
+                    values.push(SqlValue::from(*number));
+                }
+                FieldValue::Number(number) => {
+                    conditions.push("json_extract(o.fields_json, ?) = ?");
+                    values.push(SqlValue::from(path));
+                    values.push(SqlValue::from(*number));
+                }
+            }
+        }
         let filter = if conditions.is_empty() {
             String::new()
         } else {
@@ -744,11 +807,23 @@ impl Index {
         } else {
             i64::from(query.limit)
         };
+        let sort_column = match &query.sort_field {
+            Some(name) if is_identifier(name) => {
+                values.push(SqlValue::from(field_path(name)));
+                values.push(SqlValue::from(field_path(name)));
+                "json_extract(o.fields_json, ?)"
+            }
+            Some(name) => {
+                return Err(crate::error::PlecError::invalid(format!(
+                    "'{name}' is not a field name"
+                )));
+            }
+            None => query.sort.column(),
+        };
         let sql = format!(
             "SELECT {SUMMARY_COLUMNS} FROM objects o {filter} \
-             ORDER BY {} IS NULL, {} {direction}, o.title_key ASC, o.row_id ASC LIMIT ? OFFSET ?",
-            query.sort.column(),
-            query.sort.column(),
+             ORDER BY {sort_column} IS NULL, {sort_column} {direction}, o.title_key ASC, \
+             o.row_id ASC LIMIT ? OFFSET ?",
         );
         values.push(SqlValue::from(limit));
         values.push(SqlValue::from(i64::from(query.offset)));
@@ -918,7 +993,7 @@ impl Index {
              WHERE r.target_id = ?1 ORDER BY s.title_key",
             params![id],
         )?);
-        if object_type == ObjectType::Direction.as_str() {
+        if object_type == ObjectType::DIRECTION.as_str() {
             backlinks.extend(self.collect_backlinks(
                 "SELECT DISTINCT s.id, s.object_type, s.title, 'direction' FROM directions d \
                  JOIN objects s ON s.row_id = d.object_row \
@@ -1138,11 +1213,11 @@ impl Index {
         })?;
         for row in rows {
             let (object_type, count) = row?;
-            match ObjectType::parse(&object_type) {
-                Some(ObjectType::Paper) => counts.papers = count,
-                Some(ObjectType::Concept) => counts.concepts = count,
-                Some(ObjectType::Idea) => counts.ideas = count,
-                Some(ObjectType::Direction) => counts.directions = count,
+            match ObjectType::parse(&object_type).and_then(|parsed| parsed.builtin()) {
+                Some(BuiltinKind::Paper) => counts.papers = count,
+                Some(BuiltinKind::Concept) => counts.concepts = count,
+                Some(BuiltinKind::Idea) => counts.ideas = count,
+                Some(BuiltinKind::Direction) => counts.directions = count,
                 None => {}
             }
         }
@@ -1150,6 +1225,19 @@ impl Index {
             .connection
             .query_row("SELECT COUNT(*) FROM boards", [], |row| count_from(row, 0))?;
         Ok(counts)
+    }
+
+    pub fn type_counts(&self) -> PlecResult<Vec<TypeCount>> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT object_type, COUNT(*) FROM objects GROUP BY object_type ORDER BY object_type",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(TypeCount {
+                object_type: object_type_from(row, 0)?,
+                count: count_from(row, 1)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     pub fn upsert_board(
@@ -1304,28 +1392,32 @@ fn summary_from(row: &Row<'_>) -> rusqlite::Result<ObjectSummary> {
     })
 }
 
-fn summary_fields(document: &ObjectDocument) -> FieldMap {
-    field_specs(document.object_type)
+fn field_path(name: &str) -> String {
+    format!("$.\"{name}\"")
+}
+
+fn summary_fields(document: &ObjectDocument, definitions: &[FieldDefinition]) -> FieldMap {
+    definitions
         .iter()
-        .filter(|spec| spec.kind != FieldKind::LongText)
-        .filter_map(|spec| {
+        .filter(|definition| definition.kind != FieldKind::LongText)
+        .filter_map(|definition| {
             document
                 .fields
-                .get(spec.name)
-                .map(|value| (spec.name.to_owned(), value.clone()))
+                .get(&definition.name)
+                .map(|value| (definition.name.clone(), value.clone()))
         })
         .collect()
 }
 
-fn preview_of(document: &ObjectDocument) -> String {
+fn preview_of(document: &ObjectDocument, definitions: &[FieldDefinition]) -> String {
     let from_body = plain_text_preview(&document.body, PREVIEW_CHARACTERS);
     if !from_body.is_empty() {
         return from_body;
     }
-    field_specs(document.object_type)
+    definitions
         .iter()
-        .filter(|spec| spec.kind == FieldKind::LongText)
-        .find_map(|spec| document.text_field(spec.name))
+        .filter(|definition| definition.kind == FieldKind::LongText)
+        .find_map(|definition| document.text_field(&definition.name))
         .map(|text| {
             truncate_characters(
                 &text.split_whitespace().collect::<Vec<_>>().join(" "),
@@ -1372,7 +1464,7 @@ mod tests {
 
     fn document(id: &str, object_type: ObjectType, title: &str, body: &str) -> ObjectDocument {
         let mut fields = FieldMap::new();
-        crate::schema::apply_default_choices(object_type, &mut fields);
+        crate::schema::apply_default_choices(&object_type, &mut fields);
         ObjectDocument {
             id: id.to_owned(),
             object_type,
@@ -1388,9 +1480,17 @@ mod tests {
     }
 
     fn insert(index: &Index, document: &ObjectDocument) {
-        let path = format!("{}/{}.md", document.object_type.folder(), document.title);
+        let space = crate::space::research_description();
+        let folder = space.folder_of(&document.object_type).expect("folder");
+        let path = format!("{folder}/{}.md", document.title);
         index
-            .upsert_object(&path, "rev", FileStamp::default(), document)
+            .upsert_object(
+                &path,
+                "rev",
+                FileStamp::default(),
+                document,
+                space.fields_of(&document.object_type),
+            )
             .expect("upsert");
     }
 
@@ -1398,7 +1498,7 @@ mod tests {
         let index = Index::open_in_memory().expect("open");
         let mut collapse = document(
             "c1",
-            ObjectType::Concept,
+            ObjectType::CONCEPT,
             "Mode Collapse",
             "Loss of diversity in generated samples.",
         );
@@ -1410,7 +1510,7 @@ mod tests {
 
         let mut paper = document(
             "p1",
-            ObjectType::Paper,
+            ObjectType::PAPER,
             "Homogenization in LLM outputs",
             "Builds on [[Mode Collapse]] and [[collapse|the alias]]. Mentions [[Unknown Thing]].",
         );
@@ -1435,7 +1535,7 @@ mod tests {
         }];
         insert(&index, &paper);
 
-        let mut older = document("p2", ObjectType::Paper, "Active learning survey", "");
+        let mut older = document("p2", ObjectType::PAPER, "Active learning survey", "");
         older
             .fields
             .insert("year".into(), FieldValue::Integer(2019));
@@ -1445,14 +1545,14 @@ mod tests {
             &index,
             &document(
                 "i1",
-                ObjectType::Idea,
+                ObjectType::IDEA,
                 "Main hypothesis",
                 "Collect rare strategies.",
             ),
         );
         insert(
             &index,
-            &document("d1", ObjectType::Direction, "AI Homogenization", ""),
+            &document("d1", ObjectType::DIRECTION, "AI Homogenization", ""),
         );
         index
     }
@@ -1464,7 +1564,7 @@ mod tests {
         let title_hits: Vec<&str> = by_title.iter().map(|hit| hit.id.as_str()).collect();
         assert!(title_hits.contains(&"p1") && title_hits.contains(&"d1"));
         let papers_only = index
-            .search("homogeniz", &[ObjectType::Paper], 10)
+            .search("homogeniz", &[ObjectType::PAPER], 10)
             .expect("search");
         assert_eq!(papers_only[0].id, "p1");
         let by_body = index.search("rare strategies", &[], 10).expect("search");
@@ -1480,7 +1580,7 @@ mod tests {
     fn search_respects_type_filter_and_odd_input() {
         let index = sample_index();
         let concepts = index
-            .search("collapse", &[ObjectType::Concept], 10)
+            .search("collapse", &[ObjectType::CONCEPT], 10)
             .expect("search");
         assert_eq!(concepts.len(), 1);
         assert_eq!(concepts[0].id, "c1");
@@ -1498,7 +1598,7 @@ mod tests {
         let index = sample_index();
         let papers = index
             .list(&ListQuery {
-                object_type: Some(ObjectType::Paper),
+                object_type: Some(ObjectType::PAPER),
                 sort: SortKey::Year,
                 descending: true,
                 limit: 1,
@@ -1576,13 +1676,14 @@ mod tests {
     #[test]
     fn file_name_wins_over_title_when_names_clash() {
         let index = sample_index();
-        let impostor = document("c2", ObjectType::Concept, "Mode Collapse", "");
+        let impostor = document("c2", ObjectType::CONCEPT, "Mode Collapse", "");
         index
             .upsert_object(
                 "Concepts/Mode Collapse 2.md",
                 "rev",
                 FileStamp::default(),
                 &impostor,
+                crate::space::research_description().fields_of(&ObjectType::CONCEPT),
             )
             .expect("upsert");
         let resolved = index.resolve_name("mode collapse").expect("resolve");
@@ -1593,13 +1694,14 @@ mod tests {
     #[test]
     fn upsert_replaces_previous_state_of_the_same_object() {
         let index = sample_index();
-        let renamed = document("c1", ObjectType::Concept, "Diversity Collapse", "New text");
+        let renamed = document("c1", ObjectType::CONCEPT, "Diversity Collapse", "New text");
         index
             .upsert_object(
                 "Concepts/Diversity Collapse.md",
                 "rev2",
                 FileStamp::default(),
                 &renamed,
+                crate::space::research_description().fields_of(&ObjectType::CONCEPT),
             )
             .expect("upsert");
         assert!(
@@ -1754,7 +1856,7 @@ mod tests {
     #[test]
     fn arxiv_lookup_finds_existing_paper() {
         let index = sample_index();
-        let mut paper = document("p3", ObjectType::Paper, "With arxiv", "");
+        let mut paper = document("p3", ObjectType::PAPER, "With arxiv", "");
         paper
             .fields
             .insert("arxiv_id".into(), FieldValue::Text("2301.12345".into()));

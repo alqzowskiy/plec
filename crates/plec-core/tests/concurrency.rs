@@ -102,7 +102,7 @@ fn changes_from_a_second_process_appear_without_restart() {
 
     let paper = server
         .create_object(ObjectDraft::titled(
-            ObjectType::Paper,
+            ObjectType::PAPER,
             "Imported by the server",
         ))
         .expect("create");
@@ -167,7 +167,7 @@ fn stale_revision_is_rejected_after_another_writer_wins() {
     let first = Workspace::open(&root, Language::English).expect("open");
     let second = Workspace::open(&root, Language::English).expect("second open");
     let idea = first
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "Contended"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "Contended"))
         .expect("create");
     second.refresh().expect("refresh");
 
@@ -214,7 +214,7 @@ fn external_edit_invalidates_a_revision_even_before_the_watcher_runs() {
     let workspace =
         Workspace::open(directory.path().join("Vault"), Language::English).expect("open");
     let idea = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "Edited outside"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "Edited outside"))
         .expect("create");
     let file = workspace.absolute_path(&idea.path);
     let mut text = fs::read_to_string(&file).expect("read");

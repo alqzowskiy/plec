@@ -2,9 +2,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::error::{PlecError, PlecResult};
-use crate::frontmatter::parse_object;
+use crate::frontmatter::parse_object_in;
 use crate::vault::{
-    VaultFileKind, classify, extension_of, folder_of, relative_to, stem_of, unique_relative_path,
+    VaultFileKind, extension_of, folder_of, relative_to, stem_of, unique_relative_path,
     visible_files_under,
 };
 
@@ -34,7 +34,7 @@ impl Inner {
     }
 
     fn describe_trash_entry(&self, trash_path: &str) -> Option<TrashEntry> {
-        let kind = classify(trash_path)?;
+        let kind = self.classify(trash_path)?;
         let stem = stem_of(trash_path).to_owned();
         let VaultFileKind::Object(folder_type) = kind else {
             return Some(TrashEntry {
@@ -46,9 +46,9 @@ impl Inner {
             });
         };
         let absolute = self.trash_absolute(trash_path).ok()?;
-        let parsed = fs::read_to_string(absolute)
-            .ok()
-            .and_then(|text| parse_object(&text, folder_type, &stem).ok());
+        let parsed = fs::read_to_string(absolute).ok().and_then(|text| {
+            parse_object_in(self.description(), &text, folder_type.clone(), &stem).ok()
+        });
         Some(match parsed {
             Some(parsed) => TrashEntry {
                 trash_path: trash_path.to_owned(),
@@ -130,7 +130,7 @@ impl Inner {
         if !source.is_file() {
             return Err(PlecError::not_found(format!("trash entry '{trash_path}'")));
         }
-        if classify(trash_path).is_none() {
+        if self.classify(trash_path).is_none() {
             return Err(PlecError::invalid(format!(
                 "'{trash_path}' is not an object or a board"
             )));

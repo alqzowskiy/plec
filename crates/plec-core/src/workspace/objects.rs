@@ -7,8 +7,10 @@ use crate::error::{PlecError, PlecResult};
 use crate::frontmatter::new_object_id;
 use crate::index::{qualified_name, qualified_name_key};
 use crate::links::{normalize_key, rewrite_wikilinks};
-use crate::model::{FieldMap, FieldValue, ObjectDocument, ObjectType, Relation, RelationType};
-use crate::schema::{apply_default_choices, clean_list, field_spec, normalize_field};
+use crate::model::{
+    BuiltinKind, FieldMap, FieldValue, ObjectDocument, ObjectType, Relation, RelationType,
+};
+use crate::schema::{apply_defaults, clean_list, normalize_named, unknown_field};
 use crate::seed::SeedObject;
 use crate::vault::{
     OBJECT_EXTENSION, file_stem_for_title, folder_of, stem_of, unique_relative_path,
@@ -57,6 +59,22 @@ pub(crate) fn draft_from_seed(seed: SeedObject) -> ObjectDraft {
 }
 
 impl Inner {
+    pub fn require_type(&self, object_type: &ObjectType) -> PlecResult<String> {
+        if let Some(folder) = self.description().folder_of(object_type) {
+            return Ok(folder.to_owned());
+        }
+        let known: Vec<String> = self
+            .description()
+            .types
+            .iter()
+            .map(|definition| definition.id.to_string())
+            .collect();
+        Err(PlecError::invalid(format!(
+            "this space has no type '{object_type}', its types are: {}",
+            known.join(", ")
+        )))
+    }
+
     fn require_object(&self, id: &str) -> PlecResult<()> {
         self.index
             .locate(id)?
@@ -127,14 +145,16 @@ impl Inner {
         draft: ObjectDraft,
         changes: &mut Vec<VaultChange>,
     ) -> PlecResult<String> {
+        let folder = self.require_type(&draft.object_type)?;
         let title = clean_title(&draft.title)?;
+        let definitions = self.description().fields_of(&draft.object_type).to_vec();
         let mut fields = FieldMap::new();
         for (name, value) in draft.fields {
-            if let Some(value) = normalize_field(draft.object_type, &name, value)? {
+            if let Some(value) = normalize_named(&draft.object_type, &definitions, &name, value)? {
                 fields.insert(name, value);
             }
         }
-        apply_default_choices(draft.object_type, &mut fields);
+        apply_defaults(&definitions, &mut fields);
         let mut relations: Vec<Relation> = Vec::new();
         for relation in draft.relations {
             self.require_object(&relation.target_id)?;
@@ -146,7 +166,7 @@ impl Inner {
         let now = now_timestamp();
         let document = ObjectDocument {
             id,
-            object_type: draft.object_type,
+            object_type: draft.object_type.clone(),
             title,
             tags: clean_tags(draft.tags),
             created: now.clone(),
@@ -157,7 +177,7 @@ impl Inner {
             body: draft.body,
         };
         let path = unique_relative_path(
-            draft.object_type.folder(),
+            &folder,
             &file_stem_for_title(&document.title),
             OBJECT_EXTENSION,
             |candidate| self.is_taken(candidate),
@@ -184,16 +204,14 @@ impl Inner {
         if let Some(title) = patch.title {
             document.title = clean_title(&title)?;
         }
+        let definitions = self.description().fields_of(&document.object_type).to_vec();
         for (name, value) in patch.fields {
             let normalized = match value {
-                Some(value) => normalize_field(document.object_type, &name, value)?,
+                Some(value) => normalize_named(&document.object_type, &definitions, &name, value)?,
                 None => {
-                    field_spec(document.object_type, &name).ok_or_else(|| {
-                        PlecError::invalid(format!(
-                            "unknown field '{name}' for {}",
-                            document.object_type.as_str()
-                        ))
-                    })?;
+                    if !definitions.iter().any(|definition| definition.name == name) {
+                        return Err(unknown_field(&document.object_type, &definitions, &name));
+                    }
                     None
                 }
             };
@@ -202,7 +220,7 @@ impl Inner {
                 None => document.fields.remove(&name),
             };
         }
-        apply_default_choices(document.object_type, &mut document.fields);
+        apply_defaults(&definitions, &mut document.fields);
         if let Some(tags) = patch.tags {
             document.tags = clean_tags(tags);
         }
@@ -292,7 +310,7 @@ impl Inner {
                 self.rewrite_links_in(&source.id, &replacements, changes);
             }
         }
-        if document.object_type == ObjectType::Direction {
+        if document.object_type.is(BuiltinKind::Direction) {
             for source in self.index.sources_in_directions(&stale_names)? {
                 if source.id != document.id {
                     self.rename_direction_in(&source.id, &stale_names, &document.title, changes);

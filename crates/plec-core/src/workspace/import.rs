@@ -14,7 +14,7 @@ const DEFAULT_ARXIV_VENUE: &str = "arXiv";
 
 fn paper_draft(title: &str, fields: FieldMap) -> ObjectDraft {
     ObjectDraft {
-        object_type: ObjectType::Paper,
+        object_type: ObjectType::PAPER,
         title: title.to_owned(),
         fields,
         tags: Vec::new(),
@@ -165,7 +165,7 @@ impl Inner {
 
     fn paper_document(&self, id: &str) -> PlecResult<ObjectDocument> {
         let loaded = self.load_object(id.trim())?;
-        if loaded.document.object_type != ObjectType::Paper {
+        if loaded.document.object_type != ObjectType::PAPER {
             return Err(PlecError::invalid(format!(
                 "'{}' is not a paper",
                 loaded.document.title
@@ -177,7 +177,7 @@ impl Inner {
     pub fn export_bibtex(&self, ids: Option<&[String]>) -> PlecResult<String> {
         let ids = match ids {
             Some(ids) => ids.to_vec(),
-            None => self.index.ids_by_title(ObjectType::Paper)?,
+            None => self.index.ids_by_title(&ObjectType::PAPER)?,
         };
         let documents = ids
             .iter()
@@ -188,12 +188,18 @@ impl Inner {
 
     pub fn export_html(&self, title: &str, language: Language) -> PlecResult<String> {
         let mut documents: Vec<ObjectDocument> = Vec::new();
-        for object_type in [
-            ObjectType::Direction,
-            ObjectType::Paper,
-            ObjectType::Concept,
-            ObjectType::Idea,
-        ] {
+        let mut order: Vec<ObjectType> = vec![
+            ObjectType::DIRECTION,
+            ObjectType::PAPER,
+            ObjectType::CONCEPT,
+            ObjectType::IDEA,
+        ];
+        for definition in &self.description().types {
+            if !order.contains(&definition.id) {
+                order.push(definition.id.clone());
+            }
+        }
+        for object_type in &order {
             for id in self.index.ids_by_title(object_type)? {
                 documents.push(self.load_object(&id)?.document);
             }
@@ -214,6 +220,7 @@ impl Inner {
             language,
             documents: &documents,
             boards: &boards,
+            space: self.description(),
         }))
     }
 

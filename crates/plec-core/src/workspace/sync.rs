@@ -8,11 +8,12 @@ use crate::activity::FileState;
 use crate::board::{NODE_FILE, parse_canvas};
 use crate::clock::timestamp_from_unix_nanoseconds;
 use crate::error::{PlecError, PlecResult};
-use crate::frontmatter::{parse_object, render_object};
+use crate::frontmatter::{parse_object_in, render_object_in};
 use crate::index::{BoardItemRecord, Index};
 use crate::model::{ObjectDocument, ObjectType};
+use crate::space::{SpaceDescription, SpaceState};
 use crate::vault::{
-    FileStamp, VaultFileKind, VaultPaths, classify, revision_of, stamp_of, stem_of, write_atomic,
+    FileStamp, VaultFileKind, VaultPaths, revision_of, stamp_of, stem_of, write_atomic,
 };
 
 use super::views::VaultChange;
@@ -41,6 +42,7 @@ pub(crate) struct Inner {
     pub index: Index,
     pub known: HashMap<String, KnownEntry>,
     pub touched: Option<Vec<Touched>>,
+    pub space: SpaceState,
 }
 
 pub(crate) fn path_based_id(relative: &str) -> String {
@@ -57,6 +59,14 @@ fn same_path(first: &str, second: &str) -> bool {
 }
 
 impl Inner {
+    pub fn description(&self) -> &SpaceDescription {
+        &self.space.description
+    }
+
+    pub fn classify(&self, relative: &str) -> Option<VaultFileKind> {
+        self.space.description.classify(relative)
+    }
+
     pub fn load_known(&mut self) -> PlecResult<()> {
         self.known = self
             .index
@@ -108,7 +118,7 @@ impl Inner {
     }
 
     fn every_candidate(&self) -> PlecResult<Vec<(String, Option<FileStamp>)>> {
-        let scanned = self.paths.scan()?;
+        let scanned = self.paths.scan(&self.space.description)?;
         let present: HashSet<&str> = scanned.iter().map(|(path, _)| path.as_str()).collect();
         let vanished: Vec<(String, Option<FileStamp>)> = self
             .known
@@ -151,7 +161,7 @@ impl Inner {
         relative: &str,
         changes: &mut Vec<VaultChange>,
     ) -> PlecResult<()> {
-        let Some(kind) = classify(relative) else {
+        let Some(kind) = self.classify(relative) else {
             return Ok(());
         };
         let absolute = self.paths.absolute(relative);
@@ -197,8 +207,9 @@ impl Inner {
         {
             document.id = path_based_id(relative);
         }
+        let definitions = self.space.description.fields_of(&document.object_type);
         self.index
-            .upsert_object(relative, &revision, stamp, &document)?;
+            .upsert_object(relative, &revision, stamp, &document, definitions)?;
         self.known.insert(
             relative.to_owned(),
             KnownEntry {
@@ -220,7 +231,12 @@ impl Inner {
     ) -> PlecResult<(ObjectDocument, bool)> {
         let text = std::str::from_utf8(bytes)
             .map_err(|_| PlecError::Parse(format!("'{relative}' is not UTF-8 text")))?;
-        let parsed = parse_object(text, fallback_type, stem_of(relative))?;
+        let parsed = parse_object_in(
+            &self.space.description,
+            text,
+            fallback_type,
+            stem_of(relative),
+        )?;
         let mut document = parsed.document;
         if !parsed.has_id {
             document.id = path_based_id(relative);
@@ -297,7 +313,7 @@ impl Inner {
         changes: &mut Vec<VaultChange>,
     ) -> PlecResult<()> {
         let entry = self.known.remove(relative);
-        match classify(relative) {
+        match self.classify(relative) {
             Some(VaultFileKind::Board) => {
                 let indexed_here = self
                     .index
@@ -343,7 +359,7 @@ impl Inner {
         })?;
         let stamp = stamp_of(&absolute).unwrap_or_default();
         let (mut document, complete) =
-            self.document_from_bytes(&located.path, located.object_type, &bytes, stamp)?;
+            self.document_from_bytes(&located.path, located.object_type.clone(), &bytes, stamp)?;
         let persisted = complete && document.id == id;
         document.id = id.to_owned();
         Ok(LoadedObject {
@@ -360,14 +376,20 @@ impl Inner {
         document: &ObjectDocument,
         changes: &mut Vec<VaultChange>,
     ) -> PlecResult<String> {
-        let text = render_object(document)?;
+        let mut document = document.clone();
+        self.space
+            .description
+            .conform_fields(&document.object_type, &mut document.fields);
+        let document = &document;
+        let text = render_object_in(&self.space.description, document)?;
         let absolute = self.paths.absolute(relative);
         self.note(&absolute);
         write_atomic(&absolute, text.as_bytes())?;
         let revision = revision_of(text.as_bytes());
         let stamp = stamp_of(&absolute).unwrap_or_default();
+        let definitions = self.space.description.fields_of(&document.object_type);
         self.index
-            .upsert_object(relative, &revision, stamp, document)?;
+            .upsert_object(relative, &revision, stamp, document, definitions)?;
         self.known.insert(
             relative.to_owned(),
             KnownEntry {

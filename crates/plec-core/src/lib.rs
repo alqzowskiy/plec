@@ -15,6 +15,7 @@ pub mod model;
 pub mod schema;
 pub mod seed;
 pub mod settings;
+pub mod space;
 pub mod update;
 pub mod vault;
 pub mod watch;
@@ -23,16 +24,24 @@ pub mod workspace;
 pub use activity::{ActivityAction, ActivityEntry, SubjectKind, UndoSummary};
 pub use error::{PlecError, PlecResult};
 pub use index::{
-    Backlink, BoardRef, BoardSummary, GraphData, GraphEdge, GraphNode, ListQuery, ObjectPage,
-    ObjectSummary, OutgoingLink, SearchHit, SortKey, Suggestion, TagCount, VaultCounts,
+    Backlink, BoardRef, BoardSummary, FieldFilter, GraphData, GraphEdge, GraphNode, ListQuery,
+    ObjectPage, ObjectSummary, OutgoingLink, SearchHit, SortKey, Suggestion, TagCount, TypeCount,
+    VaultCounts,
 };
 pub use model::{
-    FieldMap, FieldValue, ObjectDocument, ObjectRef, ObjectType, Relation, RelationType,
+    BuiltinKind, FieldMap, FieldValue, ObjectDocument, ObjectRef, ObjectType, Relation,
+    RelationType,
 };
+pub use schema::{FieldDefinition, FieldKind, FieldPlacement};
 pub use seed::Language;
+pub use space::{
+    DescriptionSource, ProjectSettings, SpaceDescription, SpacePreset, SpaceState, TypeColor,
+    TypeDefinition, TypeView,
+};
 pub use workspace::{
-    BibtexFailure, BibtexImport, BoardItemDraft, BoardMove, BoardView, ImportOutcome, ObjectDetail,
-    ObjectDraft, ObjectPatch, SyncActor, TrashEntry, VaultChange, VaultObserver, Workspace,
+    BibtexFailure, BibtexImport, BoardItemDraft, BoardMove, BoardView, FieldDraft, FieldPatch,
+    ImportOutcome, ObjectDetail, ObjectDraft, ObjectPatch, SpaceSetup, SyncActor, TrashEntry,
+    TypeDraft, TypePatch, VaultChange, VaultObserver, Workspace,
 };
 
 pub fn version() -> &'static str {

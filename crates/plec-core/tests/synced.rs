@@ -49,7 +49,7 @@ fn read(workspace: &Workspace, relative: &str) -> String {
 
 fn remote_document(workspace: &Workspace, title: &str) -> plec_core::ObjectDocument {
     let created = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, title))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, title))
         .expect("template");
     let (path, mut document) = workspace
         .object_document(&created.id)
@@ -122,7 +122,7 @@ fn a_synced_object_is_created_updated_and_recorded_under_its_actor() {
 fn a_path_owned_by_another_object_gets_a_suffix() {
     let (_directory, workspace) = open_space();
     let local = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "Same name"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "Same name"))
         .expect("local object");
     let local_text = read(&workspace, &local.path);
     let remote = remote_document(&workspace, "Same name");
@@ -145,7 +145,7 @@ fn a_path_owned_by_another_object_gets_a_suffix() {
 fn writing_an_object_that_lives_elsewhere_moves_it() {
     let (_directory, workspace) = open_space();
     let created = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "Wanderer"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "Wanderer"))
         .expect("object");
     let (_, document) = workspace
         .object_document(&created.id)
@@ -173,7 +173,7 @@ fn files_are_moved_and_reindexed() {
     let recorder = Arc::new(Recorder::default());
     workspace.subscribe(recorder.clone());
     let created = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Concept, "Entropy"))
+        .create_object(ObjectDraft::titled(ObjectType::CONCEPT, "Entropy"))
         .expect("object");
     recorder.take();
     let moved = workspace
@@ -194,7 +194,7 @@ fn files_are_moved_and_reindexed() {
     }));
 
     let other = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Concept, "Other"))
+        .create_object(ObjectDraft::titled(ObjectType::CONCEPT, "Other"))
         .expect("other");
     let blocked = workspace
         .move_synced_file(&other.path, &moved, &ann())
@@ -260,7 +260,7 @@ fn synced_boards_are_written_read_and_trashed() {
 fn objects_are_trashed_and_restored_by_id() {
     let (_directory, workspace) = open_space();
     let created = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Paper, "Going away"))
+        .create_object(ObjectDraft::titled(ObjectType::PAPER, "Going away"))
         .expect("object");
     workspace
         .set_synced_trashed(&created.id, true, &ann())
@@ -306,7 +306,7 @@ fn object_documents_are_read_by_id() {
     let (_directory, workspace) = open_space();
     assert_eq!(workspace.object_document("nope").expect("missing"), None);
     let created = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "Readable"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "Readable"))
         .expect("object");
     let (path, document) = workspace
         .object_document(&created.id)
@@ -326,7 +326,7 @@ fn the_global_actor_is_left_alone() {
         .write_synced_object("Ideas/Remote.md", &document, &ann())
         .expect("write");
     let local = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "Local"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "Local"))
         .expect("local");
     workspace
         .update_object(

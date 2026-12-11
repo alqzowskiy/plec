@@ -36,7 +36,7 @@ fn object(
 fn arxiv_paper(workspace: &Workspace) -> ObjectDetail {
     object(
         workspace,
-        ObjectType::Paper,
+        ObjectType::PAPER,
         "Attention Is All You Need",
         &[("arxiv_id", ARXIV_ID)],
     )
@@ -101,8 +101,8 @@ impl ArxivSource for CountingSource {
 fn only_an_arxiv_paper_without_its_file_needs_a_download() {
     let (_directory, workspace) = open_vault();
     let paper = arxiv_paper(&workspace);
-    let plain = object(&workspace, ObjectType::Paper, "A book chapter", &[]);
-    let concept = object(&workspace, ObjectType::Concept, "Attention", &[]);
+    let plain = object(&workspace, ObjectType::PAPER, "A book chapter", &[]);
+    let concept = object(&workspace, ObjectType::CONCEPT, "Attention", &[]);
 
     assert!(workspace.needs_pdf_download(&paper.id).expect("paper"));
     assert!(!workspace.needs_pdf_download(&plain.id).expect("plain"));
@@ -149,7 +149,7 @@ fn a_pdf_whose_file_is_gone_is_downloaded_again() {
     let (_directory, workspace) = open_vault();
     let paper = object(
         &workspace,
-        ObjectType::Paper,
+        ObjectType::PAPER,
         "Attention Is All You Need",
         &[
             ("arxiv_id", ARXIV_ID),
@@ -214,7 +214,7 @@ fn a_failed_download_leaves_the_paper_as_it_was() {
 #[test]
 fn an_attached_pdf_is_copied_into_attachments() {
     let (_directory, workspace) = open_vault();
-    let paper = object(&workspace, ObjectType::Paper, "A book chapter", &[]);
+    let paper = object(&workspace, ObjectType::PAPER, "A book chapter", &[]);
 
     let first = workspace
         .attach_pdf(
@@ -244,8 +244,8 @@ fn an_attached_pdf_is_copied_into_attachments() {
 #[test]
 fn only_pdf_files_can_be_attached_and_only_to_papers() {
     let (_directory, workspace) = open_vault();
-    let paper = object(&workspace, ObjectType::Paper, "A book chapter", &[]);
-    let idea = object(&workspace, ObjectType::Idea, "An idea", &[]);
+    let paper = object(&workspace, ObjectType::PAPER, "A book chapter", &[]);
+    let idea = object(&workspace, ObjectType::IDEA, "An idea", &[]);
 
     let not_pdf = workspace
         .attach_pdf(&paper.id, "notes.pdf", b"<html>not a pdf</html>")

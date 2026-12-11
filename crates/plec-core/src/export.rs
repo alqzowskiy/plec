@@ -5,8 +5,10 @@ use pulldown_cmark::{CowStr, Event, LinkType, Parser, Tag, html};
 
 use crate::board::{Canvas, CanvasNode, NODE_FILE, NODE_LINK};
 use crate::links::parser_options;
-use crate::model::{ObjectDocument, ObjectRef, ObjectType};
+use crate::model::{BuiltinKind, ObjectDocument, ObjectRef, ObjectType};
+use crate::schema::{FieldKind, display_value};
 use crate::seed::Language;
+use crate::space::SpaceDescription;
 use crate::vault::stem_of;
 
 pub struct ExportedBoard {
@@ -20,6 +22,7 @@ pub struct SpaceExport<'a> {
     pub language: Language,
     pub documents: &'a [ObjectDocument],
     pub boards: &'a [ExportedBoard],
+    pub space: &'a SpaceDescription,
 }
 
 struct Labels {
@@ -259,12 +262,45 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    fn of_type(&self, object_type: ObjectType) -> Vec<&'a ObjectDocument> {
+    fn of_type(&self, object_type: &ObjectType) -> Vec<&'a ObjectDocument> {
         self.export
             .documents
             .iter()
-            .filter(|document| document.object_type == object_type)
+            .filter(|document| document.object_type == *object_type)
             .collect()
+    }
+
+    fn custom_facts(&self, html: &mut String, document: &ObjectDocument) {
+        for field in self.export.space.fields_of(&document.object_type) {
+            if field.kind == FieldKind::LongText {
+                continue;
+            }
+            if let Some(value) = document.fields.get(&field.name) {
+                fact(html, &field.display_label(), &display_value(value));
+            }
+        }
+    }
+
+    fn custom_paragraphs(&self, html: &mut String, document: &ObjectDocument) {
+        if document.object_type.builtin().is_some() {
+            return;
+        }
+        for field in self.export.space.fields_of(&document.object_type) {
+            if field.kind != FieldKind::LongText {
+                continue;
+            }
+            if let Some(text) = document
+                .text_field(&field.name)
+                .filter(|text| !text.is_empty())
+            {
+                let _ = write!(
+                    html,
+                    "<p class=\"abstract\">{}. {}</p>",
+                    escape_html(&field.display_label()),
+                    escape_html(text)
+                );
+            }
+        }
     }
 
     fn resolve(&self, target: &str) -> Option<ObjectRef> {
@@ -273,7 +309,7 @@ impl<'a> Renderer<'a> {
             .get(&name.to_lowercase())
             .map(|document| ObjectRef {
                 id: document.id.clone(),
-                object_type: document.object_type,
+                object_type: document.object_type.clone(),
                 title: document.title.clone(),
             })
     }
@@ -296,8 +332,8 @@ impl<'a> Renderer<'a> {
             anchor(&document.id),
             escape_html(&document.title)
         );
-        match document.object_type {
-            ObjectType::Paper => {
+        match document.object_type.builtin() {
+            Some(BuiltinKind::Paper) => {
                 fact(html, labels.authors, &list_value(document, "authors"));
                 let year = document
                     .integer_field("year")
@@ -330,10 +366,10 @@ impl<'a> Renderer<'a> {
                     choice_label(language, document.text_field("status").unwrap_or("")),
                 );
             }
-            ObjectType::Concept => {
+            Some(BuiltinKind::Concept) => {
                 fact(html, labels.aliases, &list_value(document, "aliases"));
             }
-            ObjectType::Idea => {
+            Some(BuiltinKind::Idea) => {
                 fact(
                     html,
                     labels.status,
@@ -348,7 +384,8 @@ impl<'a> Renderer<'a> {
                     ),
                 );
             }
-            ObjectType::Direction => {}
+            Some(BuiltinKind::Direction) => {}
+            None => self.custom_facts(html, document),
         }
         html.push_str("</p>");
         if let Some(url) = document.text_field("url").filter(|url| !url.is_empty()) {
@@ -381,6 +418,7 @@ impl<'a> Renderer<'a> {
                 );
             }
         }
+        self.custom_paragraphs(html, document);
         let relations: Vec<String> = document
             .relations
             .iter()
@@ -454,7 +492,7 @@ impl<'a> Renderer<'a> {
         html.push_str("</tbody></table>");
     }
 
-    fn filed_under(&self, direction: &str, object_type: ObjectType) -> Vec<&'a ObjectDocument> {
+    fn filed_under(&self, direction: &str, object_type: &ObjectType) -> Vec<&'a ObjectDocument> {
         let wanted = direction.to_lowercase();
         self.of_type(object_type)
             .into_iter()
@@ -469,7 +507,7 @@ impl<'a> Renderer<'a> {
 
     fn directions(&self, html: &mut String) {
         let labels = self.labels;
-        let directions = self.of_type(ObjectType::Direction);
+        let directions = self.of_type(&ObjectType::DIRECTION);
         let _ = write!(
             html,
             "<h2 id=\"directions\">{}</h2>",
@@ -484,9 +522,9 @@ impl<'a> Renderer<'a> {
         }
         for direction in &directions {
             self.object(html, direction);
-            let papers = self.filed_under(&direction.title, ObjectType::Paper);
+            let papers = self.filed_under(&direction.title, &ObjectType::PAPER);
             self.paper_table(html, &papers);
-            let concepts = self.filed_under(&direction.title, ObjectType::Concept);
+            let concepts = self.filed_under(&direction.title, &ObjectType::CONCEPT);
             if !concepts.is_empty() {
                 let links: Vec<String> = concepts
                     .iter()
@@ -505,7 +543,7 @@ impl<'a> Renderer<'a> {
             .map(|direction| direction.title.to_lowercase())
             .collect();
         let unfiled: Vec<&ObjectDocument> = self
-            .of_type(ObjectType::Paper)
+            .of_type(&ObjectType::PAPER)
             .into_iter()
             .filter(|paper| {
                 !paper
@@ -520,7 +558,7 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    fn section(&self, html: &mut String, id: &str, heading: &str, object_type: ObjectType) {
+    fn section(&self, html: &mut String, id: &str, heading: &str, object_type: &ObjectType) {
         let documents = self.of_type(object_type);
         let _ = write!(html, "<h2 id=\"{id}\">{}</h2>", escape_html(heading));
         if documents.is_empty() {
@@ -656,13 +694,25 @@ impl<'a> Renderer<'a> {
             escape_html(labels.generated),
             escape_html(export.generated),
         );
-        let sections = [
-            ("directions", labels.directions, ObjectType::Direction),
-            ("papers", labels.papers, ObjectType::Paper),
-            ("concepts", labels.concepts, ObjectType::Concept),
-            ("ideas", labels.ideas, ObjectType::Idea),
-        ];
-        for (_, heading, object_type) in sections {
+        let space = export.space;
+        let mut sections: Vec<(String, String, ObjectType)> = [
+            ("directions", labels.directions, ObjectType::DIRECTION),
+            ("papers", labels.papers, ObjectType::PAPER),
+            ("concepts", labels.concepts, ObjectType::CONCEPT),
+            ("ideas", labels.ideas, ObjectType::IDEA),
+        ]
+        .into_iter()
+        .filter(|(_, _, object_type)| space.has_type(object_type))
+        .map(|(id, heading, object_type)| (id.to_owned(), heading.to_owned(), object_type))
+        .collect();
+        for definition in space.types.iter().filter(|kind| kind.builtin.is_none()) {
+            sections.push((
+                format!("type-{}", definition.id),
+                definition.display_name(export.language),
+                definition.id.clone(),
+            ));
+        }
+        for (_, heading, object_type) in &sections {
             let _ = write!(
                 html,
                 "<li><b>{}</b>{}</li>",
@@ -676,7 +726,7 @@ impl<'a> Renderer<'a> {
             export.boards.len(),
             escape_html(labels.boards)
         );
-        for (id, heading, _) in sections {
+        for (id, heading, _) in &sections {
             let _ = write!(
                 html,
                 "<li><a href=\"#{id}\">{}</a></li>",
@@ -688,10 +738,13 @@ impl<'a> Renderer<'a> {
             "<li><a href=\"#boards\">{}</a></li></ul></header>",
             escape_html(labels.boards)
         );
-        self.directions(&mut html);
-        self.section(&mut html, "papers", labels.papers, ObjectType::Paper);
-        self.section(&mut html, "concepts", labels.concepts, ObjectType::Concept);
-        self.section(&mut html, "ideas", labels.ideas, ObjectType::Idea);
+        for (id, heading, object_type) in &sections {
+            if object_type.is(BuiltinKind::Direction) {
+                self.directions(&mut html);
+            } else {
+                self.section(&mut html, id, heading, object_type);
+            }
+        }
         let _ = write!(
             html,
             "<h2 id=\"boards\">{}</h2>",
@@ -752,14 +805,14 @@ mod tests {
     fn sample() -> (Vec<ObjectDocument>, Vec<ExportedBoard>) {
         let direction = document(
             "d1",
-            ObjectType::Direction,
+            ObjectType::DIRECTION,
             "Mode Collapse",
             "",
             &[("description", text("When outputs converge."))],
         );
         let mut paper = document(
             "p1",
-            ObjectType::Paper,
+            ObjectType::PAPER,
             "Homogenization <effects> & more",
             "See [[Output diversity]] and [[Missing note]].\n\n<script>alert(1)</script>",
             &[
@@ -780,17 +833,17 @@ mod tests {
             relation_type: RelationType::BuildsOn,
             target_id: "c1".into(),
         }];
-        let loose = document("p2", ObjectType::Paper, "Unfiled paper", "", &[]);
+        let loose = document("p2", ObjectType::PAPER, "Unfiled paper", "", &[]);
         let concept = document(
             "c1",
-            ObjectType::Concept,
+            ObjectType::CONCEPT,
             "Output diversity",
             "A **bold** idea with `code`.",
             &[("directions", FieldValue::List(vec!["Mode Collapse".into()]))],
         );
         let idea = document(
             "i1",
-            ObjectType::Idea,
+            ObjectType::IDEA,
             "Measure it",
             "",
             &[("status", text("raw")), ("pipeline_stage", text("measure"))],
@@ -837,6 +890,7 @@ mod tests {
             language,
             documents: &documents,
             boards: &boards,
+            space: crate::space::research_description(),
         })
     }
 

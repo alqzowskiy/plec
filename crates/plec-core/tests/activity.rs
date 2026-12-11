@@ -22,7 +22,7 @@ fn read_file(workspace: &Workspace, relative: &str) -> String {
 fn idea_titles(workspace: &Workspace) -> Vec<String> {
     workspace
         .list_objects(&ListQuery {
-            object_type: Some(ObjectType::Idea),
+            object_type: Some(ObjectType::IDEA),
             ..ListQuery::default()
         })
         .expect("list")
@@ -36,7 +36,7 @@ fn idea_titles(workspace: &Workspace) -> Vec<String> {
 fn nothing_is_recorded_without_an_actor() {
     let (_directory, workspace) = open_vault();
     workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "Mine"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "Mine"))
         .expect("create");
     assert!(workspace.list_activity(50).expect("list").is_empty());
 }
@@ -47,7 +47,7 @@ fn a_created_object_is_recorded_and_undone() {
     let before = idea_titles(&workspace);
     workspace.set_actor("Claude Desktop", "session-1");
     let created = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "From the agent"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "From the agent"))
         .expect("create");
 
     let listed = workspace.list_activity(50).expect("list");
@@ -82,9 +82,9 @@ fn a_created_object_is_recorded_and_undone() {
 fn an_update_with_a_rename_is_undone_together_with_rewritten_links() {
     let (_directory, workspace) = open_vault();
     let concept = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Concept, "Entropy collapse"))
+        .create_object(ObjectDraft::titled(ObjectType::CONCEPT, "Entropy collapse"))
         .expect("concept");
-    let mut referring = ObjectDraft::titled(ObjectType::Idea, "Referring idea");
+    let mut referring = ObjectDraft::titled(ObjectType::IDEA, "Referring idea");
     referring.body = "See [[Entropy collapse]] for details.".to_owned();
     let referring = workspace.create_object(referring).expect("idea");
     let concept_text = read_file(&workspace, &concept.path);
@@ -129,7 +129,7 @@ fn undo_is_refused_when_the_file_changed_afterwards() {
     let (_directory, workspace) = open_vault();
     workspace.set_actor("Cursor", "session-3");
     let created = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "Edited later"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "Edited later"))
         .expect("create");
     let first = workspace.list_activity(50).expect("list")[0].clone();
     let updated = workspace
@@ -173,10 +173,10 @@ fn undo_is_refused_when_the_file_changed_afterwards() {
 fn trash_links_and_board_changes_are_recorded_and_undone() {
     let (_directory, workspace) = open_vault();
     let paper = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Paper, "A paper"))
+        .create_object(ObjectDraft::titled(ObjectType::PAPER, "A paper"))
         .expect("paper");
     let idea = workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "An idea"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "An idea"))
         .expect("idea");
     let board_before = read_file(&workspace, "Boards/Pipeline.canvas");
     let trash_before = workspace.list_trash().expect("trash").len();
