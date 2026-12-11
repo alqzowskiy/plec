@@ -366,7 +366,7 @@ struct TabDetailView: View {
                     FieldDefinitionRow(
                         label: fieldLabel(field),
                         kind: FieldKindName.title(field.kind),
-                        choices: field.kind == .choice ? field.choices : [],
+                        choices: field.kind == .choice ? field.choices.map { field.builtin ? DisplayText.choice($0) : $0 } : [],
                         isFixed: field.builtin,
                         onRename: {
                             label = fieldLabel(field)
