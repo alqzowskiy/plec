@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Agent work shows up while it happens. When an agent connected through MCP creates or changes a note, its node pulses softly for a few seconds in the graph on Home and in the local graph next to an open note. With Reduce Motion on, the node gets a still ring that fades instead.
+- A small notice at the bottom of the window says what the agent did, for example "Claude Code changed 3 notes" or "An agent created “Entropy”", and Show opens Agent Activity. Changes that arrive within two seconds of each other share one notice. It fades after a few seconds, stays while the pointer is on it, never takes keyboard focus and never appears for your own edits.
+- Agent Activity in the sidebar shows how many agent changes arrived since you last opened it in this space, including changes made while Plec was closed. Opening it clears the count, and a restart does not bring it back. Changes synced from teammates are not counted.
+
 ## [0.5.0] - 2026-12-11
 
 ### Added
