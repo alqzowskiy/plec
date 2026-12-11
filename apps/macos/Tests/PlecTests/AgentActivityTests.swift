@@ -301,6 +301,28 @@ struct AgentActivityTests {
     }
 
     @Test
+    func switchingSpacesDoesNotCountTheNextSpaceAsSeen() async {
+        let first = FakeJournal()
+        let second = FakeJournal()
+        let marks = ActivitySeenMarks(defaults: nil)
+        let clock = TestClock()
+        let activity = model(clock: clock, marks: marks)
+        await activity.open(space: "/spaces/a", journal: first.read)
+        activity.isActivityOpen = true
+
+        await activity.open(space: "/spaces/b", journal: second.read)
+        #expect(!activity.isActivityOpen)
+        second.append(journalEntry("arrived"))
+        await activity.refresh()
+        #expect(activity.unseenCount == 1)
+        #expect(activity.notice != nil)
+
+        activity.isActivityOpen = true
+        #expect(activity.unseenCount == 0)
+        #expect(marks.mark(inSpace: "/spaces/b")?.entryID == "arrived")
+    }
+
+    @Test
     func theLastSeenPointIsStoredPerSpaceInUserDefaults() throws {
         let suite = "plec.tests.agent-activity.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

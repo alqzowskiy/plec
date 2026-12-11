@@ -79,6 +79,7 @@ final class AgentActivityModel {
         entries = []
         known = nil
         seen = nil
+        isActivityOpen = false
         isNoticeHovered = false
         unseenCount = 0
         notice = nil
