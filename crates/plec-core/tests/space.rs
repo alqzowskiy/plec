@@ -906,3 +906,63 @@ fn built_in_types_can_gain_fields_in_a_description() {
     let rating_at = text.find("rating:").expect("rating");
     assert!(year_at < status_at && status_at < rating_at, "{text}");
 }
+
+#[test]
+fn renaming_or_hiding_a_tab_keeps_the_index_and_new_fields_rebuild_it() {
+    let (_directory, root) = space_with(PROJECT_YAML);
+    let workspace = open(&root);
+    workspace
+        .create_object(draft(task(), "Indexed once", Vec::new()))
+        .expect("task");
+    let recorder = Arc::new(Recorder::default());
+    workspace.subscribe(recorder.clone());
+    let take = || std::mem::take(&mut *recorder.changes.lock().expect("lock"));
+
+    workspace
+        .update_type(
+            &task(),
+            TypePatch {
+                name: Some("Chores".to_owned()),
+                hidden: Some(true),
+                ..TypePatch::default()
+            },
+        )
+        .expect("rename");
+    workspace.move_type(&module(), 0).expect("move");
+    let cosmetic = take();
+    assert!(
+        cosmetic.contains(&VaultChange::SpaceChanged),
+        "{cosmetic:?}"
+    );
+    assert!(
+        !cosmetic.contains(&VaultChange::IndexRebuilt),
+        "{cosmetic:?}"
+    );
+
+    workspace
+        .add_field(
+            &task(),
+            FieldDraft {
+                label: "Owner".to_owned(),
+                kind: FieldKind::Text,
+                choices: Vec::new(),
+                default_choice: None,
+            },
+        )
+        .expect("field");
+    let structural = take();
+    assert!(
+        structural.contains(&VaultChange::IndexRebuilt),
+        "{structural:?}"
+    );
+    assert_eq!(
+        titles(
+            &workspace,
+            ListQuery {
+                object_type: Some(task()),
+                ..ListQuery::default()
+            }
+        ),
+        vec!["Indexed once"]
+    );
+}

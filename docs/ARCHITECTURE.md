@@ -72,7 +72,7 @@ Plec is a small Rust core with thin shells around it. The core owns every rule a
 
 `Workspace` is what callers hold. It keeps one mutex around the index, the loaded space description and an in-memory map of every file it has seen, with its revision. All operations go through that lock, so a multi-step change such as a rename can not interleave with a reindex.
 
-Folder lookup, field validation, the index, export, the activity journal, trash and sync all ask the loaded description which folder belongs to which type and which fields a type has. When `space.yaml` changes, by hand, through the app or through sync, the workspace reloads it under the lock, creates the folders of new types and rebuilds the index from the files. A `space.yaml` with a mistake leaves the last valid description, cached in `.plec/space.cache.yaml`, in place and is reported instead.
+Folder lookup, field validation, the index, export, the activity journal, trash and sync all ask the loaded description which folder belongs to which type and which fields a type has. When `space.yaml` changes, by hand, through the app or through sync, the workspace reloads it under the lock. When types, folders or fields changed, it creates the folders of new types and rebuilds the index from the files; a renamed, hidden or moved tab needs no rebuild. A `space.yaml` with a mistake leaves the last valid description, cached in `.plec/space.cache.yaml`, in place and is reported instead.
 
 A write goes like this:
 

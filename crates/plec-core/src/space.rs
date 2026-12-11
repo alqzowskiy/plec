@@ -835,6 +835,38 @@ impl SpaceDescription {
         }
     }
 
+    pub fn indexes_like(&self, other: &SpaceDescription) -> bool {
+        let structure = |description: &SpaceDescription| {
+            type Field = (String, FieldKind, Vec<String>, Option<String>);
+            let mut types: Vec<(String, String, Vec<Field>)> = description
+                .types
+                .iter()
+                .map(|definition| {
+                    let fields = definition
+                        .fields
+                        .iter()
+                        .map(|field| {
+                            (
+                                field.name.clone(),
+                                field.kind,
+                                field.choices.clone(),
+                                field.default_choice.clone(),
+                            )
+                        })
+                        .collect();
+                    (
+                        definition.id.to_string(),
+                        definition.folder.to_lowercase(),
+                        fields,
+                    )
+                })
+                .collect();
+            types.sort_by(|first, second| first.0.cmp(&second.0));
+            types
+        };
+        structure(self) == structure(other)
+    }
+
     pub fn is_research(&self) -> bool {
         let research = research_description();
         self.types == research.types && self.project.is_none()

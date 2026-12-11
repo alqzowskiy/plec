@@ -248,7 +248,7 @@ impl Inner {
         if state == self.space {
             return Ok(());
         }
-        let rebuild = state.description != self.space.description;
+        let rebuild = !state.description.indexes_like(&self.space.description);
         self.space = state;
         changes.push(VaultChange::SpaceChanged);
         if rebuild {
