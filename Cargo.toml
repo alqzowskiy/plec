@@ -16,7 +16,7 @@ license = "MIT"
 repository = "https://github.com/alqzowskiy/plec"
 
 [workspace.dependencies]
-uniffi = "=0.32.2"
+uniffi = "=0.33.0"
 
 [profile.release]
 lto = "thin"
