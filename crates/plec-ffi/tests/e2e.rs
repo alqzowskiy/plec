@@ -293,7 +293,7 @@ fn two_members_edit_one_space_through_a_running_server() {
     });
 
     let idea = ada_space
-        .create_object(draft(ObjectType::Idea, "Shared idea", "Written by Ada"))
+        .create_object(draft(ObjectType::IDEA, "Shared idea", "Written by Ada"))
         .expect("create");
     eventually("Ada's idea to reach Bob", || {
         bob_space
@@ -323,10 +323,10 @@ fn two_members_edit_one_space_through_a_running_server() {
     });
 
     let concept = ada_space
-        .create_object(draft(ObjectType::Concept, "Ada at the same time", "One"))
+        .create_object(draft(ObjectType::CONCEPT, "Ada at the same time", "One"))
         .expect("Ada creates");
     let direction = bob_space
-        .create_object(draft(ObjectType::Direction, "Bob at the same time", "Two"))
+        .create_object(draft(ObjectType::DIRECTION, "Bob at the same time", "Two"))
         .expect("Bob creates");
     eventually("both spaces to hold the same files", || {
         let left = space_files(&ada_space.root_path());

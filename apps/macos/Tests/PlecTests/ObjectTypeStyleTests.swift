@@ -18,6 +18,18 @@ struct ObjectTypeStyleTests {
     func hostApplicationKnowsItIsUnderTest() {
         #expect(AppEnvironment.isRunningTests)
     }
+
+    @Test
+    func aTypeFromTheSpaceDescriptionFallsBackToGenericStyle() {
+        let task = ObjectType(id: "task")
+        #expect(task != .paper)
+        #expect(task.symbolName == "doc.text")
+        #expect(task.pluralTitle == "task")
+        #expect(task.singularTitle == "task")
+        #expect(task.bodyGuidance == nil)
+        #expect(ObjectType.paper.id == "paper")
+        #expect(ObjectType(id: "idea") == .idea)
+    }
 }
 
 @Suite
@@ -37,5 +49,27 @@ struct ObjectDragPayloadTests {
         )
         #expect(decoded == payload)
         #expect(decoded.objectType == .idea)
+    }
+
+    @Test
+    func payloadKeepsATypeFromTheSpaceDescription() throws {
+        let payload = ObjectDragPayload(
+            id: "task-id",
+            path: "Tasks/Ship it.md",
+            title: "Ship it",
+            objectType: ObjectType(id: "task"),
+            preview: ""
+        )
+        let decoded = try JSONDecoder().decode(
+            ObjectDragPayload.self,
+            from: JSONEncoder().encode(payload)
+        )
+        #expect(decoded.objectType == ObjectType(id: "task"))
+        #expect(decoded.typeName == "task")
+        #expect(ObjectType(identifier: "task") == ObjectType(id: "task"))
+        #expect(ObjectType(identifier: "Not a type") == nil)
+        #expect(ObjectType(identifier: "") == nil)
+        #expect(ObjectType(storageName: "task") == nil)
+        #expect("\(ObjectType.idea)" == "idea")
     }
 }

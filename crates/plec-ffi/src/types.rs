@@ -1,40 +1,17 @@
+use std::hash::{Hash, Hasher};
+
 use plec_core as core;
 use plec_core::agents;
 use plec_core::schema;
 
-macro_rules! mirror_enum {
-    ($mirror:ident, $origin:ty, [$($variant:ident),+ $(,)?]) => {
-        impl From<$origin> for $mirror {
-            fn from(value: $origin) -> Self {
-                match value {
-                    $(<$origin>::$variant => $mirror::$variant,)+
-                }
-            }
-        }
+pub use plec_core::ObjectType;
 
-        impl From<$mirror> for $origin {
-            fn from(value: $mirror) -> Self {
-                match value {
-                    $($mirror::$variant => <$origin>::$variant,)+
-                }
-            }
-        }
-    };
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
-pub enum ObjectType {
-    Paper,
-    Concept,
-    Idea,
-    Direction,
-}
-
-mirror_enum!(
-    ObjectType,
-    core::ObjectType,
-    [Paper, Concept, Idea, Direction]
-);
+uniffi::custom_type!(ObjectType, String, {
+    remote,
+    lower: |object_type| object_type.as_str().to_owned(),
+    try_lift: |id| ObjectType::new(&id)
+        .map_err(|error| uniffi::deps::anyhow::anyhow!(error.to_string())),
+});
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum RelationType {
@@ -83,12 +60,18 @@ pub enum FieldKind {
     Integer,
     List,
     Choice,
+    Number,
+    Date,
+    Checkbox,
+    Url,
 }
 
 mirror_enum!(
     FieldKind,
     schema::FieldKind,
-    [Text, LongText, Integer, List, Choice]
+    [
+        Text, LongText, Integer, List, Choice, Number, Date, Checkbox, Url
+    ]
 );
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
@@ -162,11 +145,28 @@ mirror_enum!(
     [Unchanged, Added, Removed, Skipped]
 );
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Enum)]
+#[derive(Debug, Clone, uniffi::Enum)]
 pub enum FieldValue {
     Text { value: String },
     Integer { value: i64 },
     List { values: Vec<String> },
+    Number { value: f64 },
+    Bool { value: bool },
+    Date { value: String },
+}
+
+impl PartialEq for FieldValue {
+    fn eq(&self, other: &Self) -> bool {
+        core::FieldValue::from(self.clone()) == core::FieldValue::from(other.clone())
+    }
+}
+
+impl Eq for FieldValue {}
+
+impl Hash for FieldValue {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        core::FieldValue::from(self.clone()).hash(state);
+    }
 }
 
 impl From<core::FieldValue> for FieldValue {
@@ -175,6 +175,9 @@ impl From<core::FieldValue> for FieldValue {
             core::FieldValue::Text(value) => FieldValue::Text { value },
             core::FieldValue::Integer(value) => FieldValue::Integer { value },
             core::FieldValue::List(values) => FieldValue::List { values },
+            core::FieldValue::Number(value) => FieldValue::Number { value },
+            core::FieldValue::Bool(value) => FieldValue::Bool { value },
+            core::FieldValue::Date(value) => FieldValue::Date { value },
         }
     }
 }
@@ -185,6 +188,9 @@ impl From<FieldValue> for core::FieldValue {
             FieldValue::Text { value } => core::FieldValue::Text(value),
             FieldValue::Integer { value } => core::FieldValue::Integer(value),
             FieldValue::List { values } => core::FieldValue::List(values),
+            FieldValue::Number { value } => core::FieldValue::Number(value),
+            FieldValue::Bool { value } => core::FieldValue::Bool(value),
+            FieldValue::Date { value } => core::FieldValue::Date(value),
         }
     }
 }
@@ -299,6 +305,12 @@ impl From<core::ObjectPage> for ObjectPage {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
+pub struct FieldFilter {
+    pub name: String,
+    pub value: FieldValue,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ListQuery {
     pub object_type: Option<ObjectType>,
@@ -310,12 +322,16 @@ pub struct ListQuery {
     pub descending: bool,
     pub limit: u32,
     pub offset: u32,
+    #[uniffi(default = [])]
+    pub field_filters: Vec<FieldFilter>,
+    #[uniffi(default = None)]
+    pub sort_field: Option<String>,
 }
 
 impl From<ListQuery> for core::ListQuery {
     fn from(query: ListQuery) -> Self {
         Self {
-            object_type: query.object_type.map(Into::into),
+            object_type: query.object_type,
             direction: query.direction,
             tag: query.tag,
             status: query.status,
@@ -324,6 +340,15 @@ impl From<ListQuery> for core::ListQuery {
             descending: query.descending,
             limit: query.limit,
             offset: query.offset,
+            field_filters: query
+                .field_filters
+                .into_iter()
+                .map(|filter| core::FieldFilter {
+                    name: filter.name,
+                    value: filter.value.into(),
+                })
+                .collect(),
+            sort_field: query.sort_field,
         }
     }
 }
@@ -604,13 +629,7 @@ pub struct ActivityEntry {
 impl From<core::ActivityEntry> for ActivityEntry {
     fn from(entry: core::ActivityEntry) -> Self {
         Self {
-            object_type: match entry.subject_kind {
-                core::SubjectKind::Paper => Some(ObjectType::Paper),
-                core::SubjectKind::Concept => Some(ObjectType::Concept),
-                core::SubjectKind::Idea => Some(ObjectType::Idea),
-                core::SubjectKind::Direction => Some(ObjectType::Direction),
-                core::SubjectKind::Board => None,
-            },
+            object_type: entry.object_type(),
             id: entry.id,
             time: entry.time,
             actor: entry.actor,
@@ -691,6 +710,7 @@ pub enum VaultChange {
     TrashChanged,
     IndexRebuilt,
     ActivityChanged,
+    SpaceChanged,
 }
 
 impl From<core::VaultChange> for VaultChange {
@@ -703,6 +723,7 @@ impl From<core::VaultChange> for VaultChange {
             core::VaultChange::TrashChanged => VaultChange::TrashChanged,
             core::VaultChange::IndexRebuilt => VaultChange::IndexRebuilt,
             core::VaultChange::ActivityChanged => VaultChange::ActivityChanged,
+            core::VaultChange::SpaceChanged => VaultChange::SpaceChanged,
         }
     }
 }

@@ -885,7 +885,7 @@ fn a_session_carries_edits_between_members_and_shows_who_is_online() {
 
     let created = ada_space
         .create_object(ObjectDraft {
-            object_type: ObjectType::Idea,
+            object_type: ObjectType::IDEA,
             title: "Shared idea".to_owned(),
             fields: Vec::new(),
             tags: Vec::new(),
@@ -1004,7 +1004,7 @@ fn a_note_edited_while_plec_was_closed_keeps_the_edit_after_a_teammate_changed_i
     });
     let idea = ada_space
         .create_object(ObjectDraft {
-            object_type: ObjectType::Idea,
+            object_type: ObjectType::IDEA,
             title: "Shared idea".to_owned(),
             fields: Vec::new(),
             tags: Vec::new(),

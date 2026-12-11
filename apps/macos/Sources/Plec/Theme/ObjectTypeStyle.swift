@@ -10,6 +10,7 @@ extension ObjectType {
         case .concept: "book.closed"
         case .idea: "lightbulb"
         case .direction: "signpost.right"
+        default: "doc.text"
         }
     }
 
@@ -19,6 +20,7 @@ extension ObjectType {
         case .concept: Color("TypeConcept")
         case .idea: Color("TypeIdea")
         case .direction: Color("TypeDirection")
+        default: Color.gray
         }
     }
 
@@ -28,6 +30,7 @@ extension ObjectType {
         case .concept: String(localized: "Concepts")
         case .idea: String(localized: "Ideas")
         case .direction: String(localized: "Directions")
+        default: id
         }
     }
 
@@ -37,6 +40,7 @@ extension ObjectType {
         case .concept: String(localized: "New Concept")
         case .idea: String(localized: "New Idea")
         case .direction: String(localized: "New Direction")
+        default: String(localized: "New object")
         }
     }
 
@@ -46,6 +50,7 @@ extension ObjectType {
         case .concept: String(localized: "Concept")
         case .idea: String(localized: "Idea")
         case .direction: String(localized: "Direction")
+        default: id
         }
     }
 }

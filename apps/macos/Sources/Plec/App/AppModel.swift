@@ -433,7 +433,7 @@ final class AppModel {
                 forgetLocations(ofBoard: path)
             case .trashChanged:
                 trashChanged = true
-            case .indexRebuilt:
+            case .indexRebuilt, .spaceChanged:
                 objectsChanged = true
                 boardsChanged = true
                 trashChanged = true
@@ -486,6 +486,7 @@ final class AppModel {
         case .concept: counts.concepts
         case .idea: counts.ideas
         case .direction: counts.directions
+        default: 0
         }
     }
 

@@ -71,6 +71,14 @@ impl Workspace {
         &self.inner
     }
 
+    pub(crate) fn wrapping(inner: Arc<core::Workspace>) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            arxiv: OnceLock::new(),
+            doi: OnceLock::new(),
+        })
+    }
+
     fn arxiv_source(&self) -> PlecOutcome<&HttpArxivSource> {
         if let Some(source) = self.arxiv.get() {
             return Ok(source);
@@ -103,11 +111,7 @@ impl Workspace {
     ) -> PlecOutcome<Arc<Self>> {
         let inner =
             core::Workspace::open_with_starter_data(path, language.into(), seeds_starter_data)?;
-        Ok(Arc::new(Self {
-            inner,
-            arxiv: OnceLock::new(),
-            doi: OnceLock::new(),
-        }))
+        Ok(Self::wrapping(inner))
     }
 
     pub fn root_path(&self) -> String {
@@ -170,8 +174,6 @@ impl Workspace {
         object_types: Vec<ObjectType>,
         limit: u32,
     ) -> PlecOutcome<Vec<SearchHit>> {
-        let object_types: Vec<core::ObjectType> =
-            object_types.into_iter().map(Into::into).collect();
         let hits = self.inner.search(&text, &object_types, limit)?;
         Ok(hits.into_iter().map(Into::into).collect())
     }

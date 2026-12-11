@@ -110,7 +110,7 @@ struct PropertyListView: View {
                 axis: .vertical
             )
             .lineLimit(1...10)
-        case .text:
+        case .text, .url, .number, .date, .checkbox:
             HStack(spacing: 6) {
                 ValueField(
                     label: DisplayText.fieldName(spec.name),

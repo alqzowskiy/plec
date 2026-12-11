@@ -1,3 +1,7 @@
 [bindings.swift]
 module_name = "PlecCore"
 ffi_module_name = "PlecFFI"
+
+[bindings.swift.custom_types.ObjectType]
+lift = "ObjectType(id: {})"
+lower = "{}.id"

@@ -179,7 +179,7 @@ struct FilterBar: View {
         case .objects(.idea): String(localized: "Filter Ideas")
         case .objects(.direction): String(localized: "Filter Directions")
         case .tag(let tag): String(localized: "Filter #\(tag)")
-        case .home, .board, .activity, .trash, .none: String(localized: "Filter")
+        case .objects, .home, .board, .activity, .trash, .none: String(localized: "Filter")
         }
     }
 

@@ -22,7 +22,7 @@ pub fn system_language() -> Language {
 
 #[uniffi::export]
 pub fn field_specs(object_type: ObjectType) -> Vec<FieldSpec> {
-    core::schema::field_specs(object_type.into())
+    core::schema::field_specs(&object_type)
         .iter()
         .map(Into::into)
         .collect()

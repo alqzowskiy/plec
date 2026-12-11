@@ -48,6 +48,7 @@ enum NewItemKind: Hashable {
         case .object(.concept): String(localized: "Create Concept named “\(name)”")
         case .object(.idea): String(localized: "Create Idea named “\(name)”")
         case .object(.direction): String(localized: "Create Direction named “\(name)”")
+        case .object: String(localized: "Create “\(name)”?")
         case .board: String(localized: "Create Board named “\(name)”")
         }
     }

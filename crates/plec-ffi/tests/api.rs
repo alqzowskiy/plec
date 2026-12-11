@@ -27,12 +27,14 @@ fn everything() -> ListQuery {
         descending: false,
         limit: 0,
         offset: 0,
+        field_filters: Vec::new(),
+        sort_field: None,
     }
 }
 
 fn paper_draft(title: &str) -> ObjectDraft {
     ObjectDraft {
-        object_type: ObjectType::Paper,
+        object_type: ObjectType::PAPER,
         title: title.to_owned(),
         fields: vec![Field {
             name: "year".into(),
@@ -71,7 +73,7 @@ fn objects_round_trip_through_the_binding_types() {
     let created = workspace
         .create_object(paper_draft("Bound paper"))
         .expect("create");
-    assert_eq!(created.object_type, ObjectType::Paper);
+    assert_eq!(created.object_type, ObjectType::PAPER);
     assert!(created.fields.contains(&Field {
         name: "year".into(),
         value: FieldValue::Integer { value: 2024 },
@@ -119,7 +121,7 @@ fn objects_round_trip_through_the_binding_types() {
 
     let papers = workspace
         .list_objects(ListQuery {
-            object_type: Some(ObjectType::Paper),
+            object_type: Some(ObjectType::PAPER),
             ..everything()
         })
         .expect("list");
@@ -280,7 +282,7 @@ fn a_new_card_is_written_under_the_id_the_app_gave_it() {
 #[test]
 fn schema_and_helpers_are_exposed() {
     assert_eq!(core_version(), env!("CARGO_PKG_VERSION"));
-    let paper_fields = field_specs(ObjectType::Paper);
+    let paper_fields = field_specs(ObjectType::PAPER);
     let stance = paper_fields
         .iter()
         .find(|spec| spec.name == "stance")
@@ -292,10 +294,10 @@ fn schema_and_helpers_are_exposed() {
     );
     assert_eq!(stance.default_choice.as_deref(), Some("unknown"));
     assert_eq!(
-        field_specs(ObjectType::Direction)[0].kind,
+        field_specs(ObjectType::DIRECTION)[0].kind,
         FieldKind::LongText
     );
-    let idea_fields = field_specs(ObjectType::Idea);
+    let idea_fields = field_specs(ObjectType::IDEA);
     let stage = idea_fields
         .iter()
         .find(|spec| spec.name == "pipeline_stage")
@@ -303,7 +305,7 @@ fn schema_and_helpers_are_exposed() {
     assert_eq!(stage.placement, FieldPlacement::WhenSet);
     assert_eq!(stance.placement, FieldPlacement::Property);
     assert_eq!(
-        field_specs(ObjectType::Direction)[0].placement,
+        field_specs(ObjectType::DIRECTION)[0].placement,
         FieldPlacement::Body
     );
     assert_eq!(

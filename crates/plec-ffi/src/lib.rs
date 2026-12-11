@@ -1,6 +1,27 @@
+macro_rules! mirror_enum {
+    ($mirror:ident, $origin:ty, [$($variant:ident),+ $(,)?]) => {
+        impl From<$origin> for $mirror {
+            fn from(value: $origin) -> Self {
+                match value {
+                    $(<$origin>::$variant => $mirror::$variant,)+
+                }
+            }
+        }
+
+        impl From<$mirror> for $origin {
+            fn from(value: $mirror) -> Self {
+                match value {
+                    $($mirror::$variant => <$origin>::$variant,)+
+                }
+            }
+        }
+    };
+}
+
 mod board;
 mod error;
 mod functions;
+mod space;
 mod sync;
 mod types;
 mod updates;
@@ -15,6 +36,11 @@ pub use functions::{
     agent_configuration_snippet, agent_statuses, apply_agent_connection, core_version, field_specs,
     fold_into_body, forget_space, found_space_folders, list_spaces, new_space_folder,
     plan_agent_connection, register_space, save_vault_path, saved_vault_path, system_language,
+};
+pub use space::{
+    BuiltinKind, DescriptionSource, FieldDefinition, FieldDraft, FieldPatch, SpaceDescription,
+    SpacePreset, SpaceStatus, TypeColor, TypeCount, TypeDefinition, TypeDraft, TypePatch, TypeView,
+    humanized_field_name, preset_space_description,
 };
 pub use sync::{
     InvitationRecord, LinkRecord, MeRecord, MemberRecord, PresenceRecord, SharedSpaceRecord,

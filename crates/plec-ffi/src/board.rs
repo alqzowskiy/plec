@@ -2,7 +2,7 @@ use plec_core as core;
 use plec_core::board::{
     Canvas, CanvasEdge, CanvasNode, NODE_FILE, NODE_GROUP, NODE_LINK, NODE_TEXT,
 };
-use plec_core::vault::{VaultFileKind, classify};
+use plec_core::vault::VaultFileKind;
 
 use crate::types::ObjectType;
 
@@ -74,7 +74,7 @@ pub struct BoardMetrics {
     pub card_gap: i64,
 }
 
-fn kind_of(node: &CanvasNode) -> BoardNodeKind {
+fn kind_of(workspace: &core::Workspace, node: &CanvasNode) -> BoardNodeKind {
     match node.node_type.as_str() {
         NODE_GROUP => BoardNodeKind::Section,
         NODE_TEXT => BoardNodeKind::Text,
@@ -83,7 +83,7 @@ fn kind_of(node: &CanvasNode) -> BoardNodeKind {
             let points_to_object = node
                 .file
                 .as_deref()
-                .and_then(classify)
+                .and_then(|file| workspace.classify_path(file))
                 .is_some_and(|kind| matches!(kind, VaultFileKind::Object(_)));
             if node.plec_object_id.is_some() || points_to_object {
                 BoardNodeKind::Object
@@ -132,7 +132,7 @@ pub fn document_from(
         .nodes
         .iter()
         .map(|node| {
-            let kind = kind_of(node);
+            let kind = kind_of(workspace, node);
             let card = (kind == BoardNodeKind::Object)
                 .then(|| card_for(workspace, node))
                 .flatten();

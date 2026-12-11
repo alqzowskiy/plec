@@ -22,6 +22,7 @@ extension ObjectType {
         case .concept: String(localized: "Name this concept")
         case .idea: String(localized: "Name this idea")
         case .direction: String(localized: "Name this direction")
+        default: String(localized: "Title")
         }
     }
 
@@ -35,6 +36,8 @@ extension ObjectType {
             String(localized: "State the claim in one sentence.\nWhy might it be true? Link the papers and concepts behind it with [[.\nHow would you test it?")
         case .direction:
             String(localized: "What does this direction cover, and what does it leave out?\nWhich questions are still open?")
+        default:
+            nil
         }
     }
 }

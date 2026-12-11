@@ -22,6 +22,7 @@ targets:
     platform: macOS
     sources:
       - path: Generated
+      - path: Sources/PlecCore
     dependencies:
       - framework: Frameworks/PlecFFI.xcframework
         embed: false
