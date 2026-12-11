@@ -471,22 +471,22 @@
         }
       }
     },
-    "A space is a folder for one project: its papers, concepts, ideas and boards. Everything in Plec lives inside a space, and you can have as many as you like.": {
+    "A space is a folder for one project: its tabs, notes and boards. Everything in Plec lives inside a space, and you can have as many as you like.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пространство: папка одного проекта со статьями, понятиями, идеями и досками. Всё в Plec живёт внутри пространства, а самих пространств может быть сколько угодно."
+            "value": "Пространство: папка одного проекта с его вкладками, заметками и досками. Всё в Plec живёт внутри пространства, а самих пространств может быть сколько угодно."
           }
         }
       }
     },
-    "A space is a separate folder with its own papers, concepts, ideas and boards. Use one per project.": {
+    "A space is a separate folder with its own tabs, notes and boards. Use one per project.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пространство: отдельная папка со своими статьями, понятиями, идеями и досками. Заведите по одному на каждый проект."
+            "value": "Пространство: отдельная папка со своими вкладками, заметками и досками. Заведите по одному на каждый проект."
           }
         }
       }
@@ -681,6 +681,16 @@
         }
       }
     },
+    "Agents read this folder to keep the notes about it current. You can skip it and set it later in Settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты читают эту папку, чтобы заметки о проекте оставались актуальными. Этот шаг можно пропустить и выбрать папку позже в Настройках."
+          }
+        }
+      }
+    },
     "Aliases": {
       "localizations": {
         "ru": {
@@ -767,6 +777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Файл BibTeX…"
+          }
+        }
+      }
+    },
+    "Blank": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пустое"
           }
         }
       }
@@ -891,6 +911,16 @@
         }
       }
     },
+    "Change…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить…"
+          }
+        }
+      }
+    },
     "Check Now": {
       "localizations": {
         "ru": {
@@ -951,6 +981,16 @@
         }
       }
     },
+    "Choose Code Folder…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать папку с кодом…"
+          }
+        }
+      }
+    },
     "Choose Folder…": {
       "localizations": {
         "ru": {
@@ -991,12 +1031,32 @@
         }
       }
     },
+    "Choose the folder with the project’s code.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите папку с кодом проекта."
+          }
+        }
+      }
+    },
     "Choose…": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Выбрать…"
+          }
+        }
+      }
+    },
+    "Clear": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить"
           }
         }
       }
@@ -2561,6 +2621,16 @@
         }
       }
     },
+    "Memory about a code project that your agents keep current.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Память о проекте с кодом, которую ваши агенты держат в актуальном состоянии."
+          }
+        }
+      }
+    },
     "Mentioned in the text": {
       "localizations": {
         "ru": {
@@ -2941,6 +3011,16 @@
         }
       }
     },
+    "No code folder yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка с кодом пока не выбрана"
+          }
+        }
+      }
+    },
     "No concepts yet": {
       "localizations": {
         "ru": {
@@ -3251,6 +3331,16 @@
         }
       }
     },
+    "One tab of notes. Add your own tabs later in Settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одна вкладка для заметок. Свои вкладки можно добавить позже в Настройках."
+          }
+        }
+      }
+    },
     "Only a team admin can do that.": {
       "localizations": {
         "ru": {
@@ -3397,6 +3487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Статьи как BibTeX…"
+          }
+        }
+      }
+    },
+    "Papers, concepts, ideas and directions for reading and thinking.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статьи, понятия, идеи и направления для чтения и размышлений."
           }
         }
       }
@@ -3927,6 +4027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Переименовать…"
+          }
+        }
+      }
+    },
+    "Research": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исследование"
           }
         }
       }
@@ -4537,6 +4647,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Таблица"
+          }
+        }
+      }
+    },
+    "Tabs in this space": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вкладки этого пространства"
           }
         }
       }

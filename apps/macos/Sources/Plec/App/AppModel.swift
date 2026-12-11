@@ -212,22 +212,43 @@ final class AppModel {
         await chooseVault(at: space.path)
     }
 
-    func createSpace(named name: String, withStarterData: Bool = false) async {
+    @ObservationIgnored var spaceRegistry = SpaceRegistry.live
+
+    func createSpace(
+        named name: String,
+        preset: SpacePreset = .research,
+        withStarterData: Bool = false,
+        projectRoot: String? = nil
+    ) async {
         let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else {
             return
         }
+        let registry = spaceRegistry
         let folder = await Task.detached(priority: .userInitiated) {
-            newSpaceFolder(name: cleaned)
+            registry.newFolder(cleaned)
         }.value
         do {
-            try registerSpace(name: cleaned, path: folder)
-            try saveVaultPath(path: folder)
+            try registry.register(cleaned, folder)
+            try registry.saveCurrent(folder)
         } catch {
             alertMessage = describe(error)
             return
         }
-        await openVault(at: folder, seedsStarterData: withStarterData)
+        guard preset != .research else {
+            await openVault(at: folder, seedsStarterData: withStarterData)
+            return
+        }
+        let root = projectRoot?.trimmingCharacters(in: .whitespacesAndNewlines)
+        await openVault(at: folder) {
+            try Workspace.create(
+                path: folder,
+                preset: preset,
+                language: systemLanguage(),
+                seedsStarterData: false,
+                projectRoot: root?.isEmpty == false ? root : nil
+            )
+        }
     }
 
     func addExistingSpace(at folder: String) async {
@@ -257,6 +278,16 @@ final class AppModel {
     }
 
     func openVault(at path: String, seedsStarterData: Bool = false) async {
+        await openVault(at: path) {
+            try Workspace.open(
+                path: path,
+                language: systemLanguage(),
+                seedsStarterData: seedsStarterData
+            )
+        }
+    }
+
+    private func openVault(at path: String, opening: @escaping @Sendable () throws -> Workspace) async {
         commitPendingLocation()
         phase = .loading
         changeTask?.cancel()
@@ -271,11 +302,7 @@ final class AppModel {
         projectMemory.use(nil)
         do {
             let workspace = try await Task.detached(priority: .userInitiated) {
-                try Workspace.open(
-                    path: path,
-                    language: systemLanguage(),
-                    seedsStarterData: seedsStarterData
-                )
+                try opening()
             }.value
             let changes = VaultChangeRelay.subscribe(to: workspace)
             try? workspace.startWatching()
@@ -755,4 +782,16 @@ nonisolated struct SidebarSnapshot: Sendable {
     let types: [TypeDefinition]
     let typeCounts: [TypeCount]
     let status: SpaceStatus
+}
+
+nonisolated struct SpaceRegistry: Sendable {
+    var newFolder: @Sendable (String) -> String
+    var register: @Sendable (String, String) throws -> Void
+    var saveCurrent: @Sendable (String) throws -> Void
+
+    static let live = SpaceRegistry(
+        newFolder: { newSpaceFolder(name: $0) },
+        register: { try registerSpace(name: $0, path: $1) },
+        saveCurrent: { try saveVaultPath(path: $0) }
+    )
 }

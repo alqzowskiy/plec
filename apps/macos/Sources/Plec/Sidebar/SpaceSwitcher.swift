@@ -157,7 +157,9 @@ final class SpaceFolderPreview {
 
 struct SpaceCreationForm: View {
     @Binding var name: String
+    @Binding var preset: SpacePreset
     @Binding var includesStarterData: Bool
+    @Binding var projectRoot: String?
     var nameIsFocused: FocusState<Bool>.Binding
     let onSubmit: () -> Void
     @State private var folderPreview = SpaceFolderPreview()
@@ -173,14 +175,23 @@ struct SpaceCreationForm: View {
                 .controlSize(.large)
                 .focused(nameIsFocused)
                 .onSubmit(onSubmit)
-            Toggle(isOn: $includesStarterData) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Start with example research notes")
-                    Text("Seven research directions, a main hypothesis and two boards. Leave it off for an empty space.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            SpacePresetPicker(preset: $preset)
+            PresetTabsPreview(preset: preset)
+            switch preset {
+            case .research:
+                Toggle(isOn: $includesStarterData) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Start with example research notes")
+                        Text("Seven research directions, a main hypothesis and two boards. Leave it off for an empty space.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+            case .project:
+                ProjectFolderRow(projectRoot: $projectRoot)
+            case .blank:
+                EmptyView()
             }
             Text(verbatim: cleanedName.isEmpty || folderPreview.path.isEmpty ? " " : folderPreview.path)
                 .font(.caption)
@@ -198,8 +209,14 @@ struct NewSpaceSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var preset: SpacePreset
     @State private var includesStarterData = false
+    @State private var projectRoot: String?
     @FocusState private var nameIsFocused: Bool
+
+    init(preset: SpacePreset = .research) {
+        _preset = State(initialValue: preset)
+    }
 
     private var cleanedName: String {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -214,7 +231,7 @@ struct NewSpaceSheet: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("New Space")
                         .font(.headline)
-                    Text("A space is a separate folder with its own papers, concepts, ideas and boards. Use one per project.")
+                    Text("A space is a separate folder with its own tabs, notes and boards. Use one per project.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -222,7 +239,9 @@ struct NewSpaceSheet: View {
             }
             SpaceCreationForm(
                 name: $name,
+                preset: $preset,
                 includesStarterData: $includesStarterData,
+                projectRoot: $projectRoot,
                 nameIsFocused: $nameIsFocused,
                 onSubmit: create
             )
@@ -238,7 +257,7 @@ struct NewSpaceSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 460)
+        .frame(width: 520)
         .onAppear {
             nameIsFocused = true
         }
@@ -250,9 +269,16 @@ struct NewSpaceSheet: View {
         }
         let chosen = cleanedName
         let starter = includesStarterData
+        let preset = preset
+        let root = preset == .project ? projectRoot : nil
         dismiss()
         Task {
-            await model.createSpace(named: chosen, withStarterData: starter)
+            await model.createSpace(
+                named: chosen,
+                preset: preset,
+                withStarterData: starter && preset == .research,
+                projectRoot: root
+            )
         }
     }
 }
@@ -260,7 +286,9 @@ struct NewSpaceSheet: View {
 struct FirstSpaceView: View {
     @Environment(AppModel.self) private var model
     @State private var name = ""
+    @State private var preset = SpacePreset.research
     @State private var includesStarterData = false
+    @State private var projectRoot: String?
     @FocusState private var nameIsFocused: Bool
 
     private var cleanedName: String {
@@ -280,7 +308,7 @@ struct FirstSpaceView: View {
                 VStack(spacing: 8) {
                     Text("Create your first space")
                         .font(.system(size: 28, weight: .bold))
-                    Text("A space is a folder for one project: its papers, concepts, ideas and boards. Everything in Plec lives inside a space, and you can have as many as you like.")
+                    Text("A space is a folder for one project: its tabs, notes and boards. Everything in Plec lives inside a space, and you can have as many as you like.")
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -289,7 +317,9 @@ struct FirstSpaceView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     SpaceCreationForm(
                         name: $name,
+                        preset: $preset,
                         includesStarterData: $includesStarterData,
+                        projectRoot: $projectRoot,
                         nameIsFocused: $nameIsFocused,
                         onSubmit: create
                     )
@@ -365,8 +395,15 @@ struct FirstSpaceView: View {
         }
         let chosen = cleanedName
         let starter = includesStarterData
+        let preset = preset
+        let root = preset == .project ? projectRoot : nil
         Task {
-            await model.createSpace(named: chosen, withStarterData: starter)
+            await model.createSpace(
+                named: chosen,
+                preset: preset,
+                withStarterData: starter && preset == .research,
+                projectRoot: root
+            )
         }
     }
 }
