@@ -1,36 +1,39 @@
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 use plec_core::arxiv::HttpArxivSource;
 use plec_core::doi::HttpDoiSource;
 use plec_core::settings::{Space, find_space, load_settings, name_of_space, same_folder};
 use plec_core::{
-    BoardItemDraft, BoardMove, Language, ListQuery, ObjectDraft, ObjectPatch, ObjectType,
-    PlecError, PlecResult, Workspace,
+    BoardItemDraft, BoardMove, FieldDefinition, FieldFilter, Language, ListQuery, ObjectDraft,
+    ObjectPatch, ObjectType, PlecError, PlecResult, SpaceDescription, VaultChange, VaultObserver,
+    Workspace,
 };
 use rmcp::handler::server::router::prompt::PromptRouter;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
     CallToolResult, ContentBlock, Implementation, InitializeRequestParams, InitializeResult,
-    ServerCapabilities, ServerConfig,
+    ListToolsResult, PaginatedRequestParams, ProtocolVersion, ResultType, ServerCapabilities,
+    ServerConfig, Tool,
 };
-use rmcp::service::RequestContext;
+use rmcp::service::{Peer, RequestContext};
 use rmcp::{ErrorData, RoleServer, ServerHandler, prompt_handler, tool, tool_handler, tool_router};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::import::import_arxiv_answer;
-use crate::instructions::{SERVER_INSTRUCTIONS, SERVER_NAME};
+use crate::instructions::{SERVER_NAME, fields_description, instructions_for};
 use crate::params::{
     AddToBoardParameters, ConnectOnBoardParameters, CreateBoardParameters, CreateObjectParameters,
-    ExportBibtexParameters, GetBoardParameters, ImportArxivParameters, ImportBibtexParameters,
-    ImportDoiParameters, LinkObjectsParameters, ListObjectsParameters, MoveBoardItemsParameters,
-    ObjectIdParameters, PageParameters, RemoveFromBoardParameters, SearchParameters,
-    SwitchSpaceParameters, UnlinkObjectsParameters, UpdateObjectParameters,
+    ExportBibtexParameters, FIELDS_MARKER, GetBoardParameters, ImportArxivParameters,
+    ImportBibtexParameters, ImportDoiParameters, LinkObjectsParameters, ListObjectsParameters,
+    MoveBoardItemsParameters, ObjectIdParameters, PageParameters, RemoveFromBoardParameters,
+    SearchParameters, SwitchSpaceParameters, TYPE_ID_MARKER, UnlinkObjectsParameters,
+    UpdateObjectParameters,
 };
 use crate::render::{
-    LARGEST_PAGE, board_item_json, board_json, brief_json, error_json, field_map, field_patch,
-    page_limit, relations_json, saved_json, summary_json,
+    LARGEST_PAGE, board_item_json, board_json, brief_json, describe_space_json, error_json,
+    field_map, field_patch, filter_value, page_limit, relations_json, saved_json, summary_json,
 };
 
 const LARGEST_CREATE_BATCH: usize = 20;
@@ -102,9 +105,86 @@ impl ActiveSpace {
             if let Some(notice) = self.notice_about_the_app() {
                 fields.insert("notice".to_owned(), Value::from(notice));
             }
+            let problems = self.workspace.space().problems;
+            if !problems.is_empty() {
+                fields.insert("space_problems".to_owned(), json!(problems));
+            }
         }
         value
     }
+}
+
+struct ToolListNotifier {
+    peer: Mutex<Option<Peer<RoleServer>>>,
+    runtime: Option<tokio::runtime::Handle>,
+}
+
+impl ToolListNotifier {
+    fn notify(&self) {
+        let peer = self
+            .peer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let (Some(peer), Some(runtime)) = (peer, &self.runtime) {
+            runtime.spawn(async move {
+                let _ = peer.notify_tool_list_changed().await;
+            });
+        }
+    }
+}
+
+impl VaultObserver for ToolListNotifier {
+    fn vault_changed(&self, changes: &[VaultChange]) {
+        if changes.contains(&VaultChange::SpaceChanged) {
+            self.notify();
+        }
+    }
+}
+
+fn patch_schema(object: &mut Map<String, Value>, ids: &[Value], fields: Option<&str>) {
+    if object.remove(TYPE_ID_MARKER).is_some() {
+        let nullable = matches!(
+            object.get("type"),
+            Some(Value::Array(kinds)) if kinds.iter().any(|kind| kind == "null")
+        );
+        let mut allowed = ids.to_vec();
+        if nullable {
+            allowed.push(Value::Null);
+        }
+        object.insert("enum".to_owned(), Value::Array(allowed));
+    }
+    if object.remove(FIELDS_MARKER).is_some()
+        && let Some(text) = fields
+    {
+        object.insert("description".to_owned(), Value::from(text));
+    }
+    for value in object.values_mut() {
+        match value {
+            Value::Object(child) => patch_schema(child, ids, fields),
+            Value::Array(items) => {
+                for item in items {
+                    if let Value::Object(child) = item {
+                        patch_schema(child, ids, fields);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+pub fn described_tool(mut tool: Tool, space: &SpaceDescription) -> Tool {
+    let ids: Vec<Value> = space
+        .types
+        .iter()
+        .map(|definition| Value::from(definition.id.as_str()))
+        .collect();
+    let fields = fields_description(space);
+    let mut schema = (*tool.input_schema).clone();
+    patch_schema(&mut schema, &ids, fields.as_deref());
+    tool.input_schema = Arc::new(schema);
+    tool
 }
 
 #[derive(Clone)]
@@ -151,6 +231,7 @@ pub struct PlecServer {
     active: Arc<RwLock<ActiveSpace>>,
     arxiv: Arc<ArxivClient>,
     agent: Agent,
+    notifier: Arc<ToolListNotifier>,
     tool_router: ToolRouter<Self>,
     prompt_router: PromptRouter<Self>,
 }
@@ -184,13 +265,28 @@ impl PlecServer {
     pub fn new(space: ActiveSpace) -> Self {
         let agent = Agent::new();
         agent.sign(&space.workspace);
+        let notifier = Arc::new(ToolListNotifier {
+            peer: Mutex::new(None),
+            runtime: tokio::runtime::Handle::try_current().ok(),
+        });
+        space.workspace.subscribe(notifier.clone());
         Self {
             active: Arc::new(RwLock::new(space)),
             arxiv: Arc::new(ArxivClient::default()),
             agent,
+            notifier,
             tool_router: Self::tool_router(),
             prompt_router: Self::prompt_router(),
         }
+    }
+
+    fn described_tools(&self) -> Vec<Tool> {
+        let space = current(&self.active).workspace.space_description();
+        self.tool_router
+            .list_all()
+            .into_iter()
+            .map(|tool| described_tool(tool, &space))
+            .collect()
     }
 
     async fn answer(
@@ -263,11 +359,20 @@ fn switched_space(reference: &str) -> PlecResult<ActiveSpace> {
     ActiveSpace::open(space.path, false)
 }
 
+fn definitions_of(workspace: &Workspace, object_type: &ObjectType) -> Vec<FieldDefinition> {
+    workspace
+        .space_description()
+        .fields_of(object_type)
+        .to_vec()
+}
+
 fn create_one(workspace: &Workspace, object: crate::params::NewObject) -> PlecResult<Value> {
+    let object_type = workspace.resolve_type(&object.object_type.0)?;
+    let definitions = definitions_of(workspace, &object_type);
     let draft = ObjectDraft {
-        object_type: object.object_type.into(),
+        object_type,
         title: object.title,
-        fields: field_map(object.fields)?,
+        fields: field_map(object.fields, &definitions)?,
         tags: object.tags,
         body: object.body.unwrap_or_default(),
         relations: Vec::new(),
@@ -303,10 +408,13 @@ impl PlecServer {
     ) -> Result<CallToolResult, ErrorData> {
         let active = Arc::clone(&self.active);
         let agent = self.agent.clone();
+        let notifier = Arc::clone(&self.notifier);
         let (space, outcome) =
             tokio::task::spawn_blocking(move || match switched_space(&parameters.space) {
                 Ok(opened) => {
                     agent.sign(&opened.workspace);
+                    opened.workspace.subscribe(notifier.clone());
+                    notifier.notify();
                     let counts = opened.workspace.counts();
                     *active.write().unwrap_or_else(PoisonError::into_inner) = opened.clone();
                     let summary = counts.map(|counts| {
@@ -333,8 +441,11 @@ impl PlecServer {
         Parameters(parameters): Parameters<SearchParameters>,
     ) -> Result<CallToolResult, ErrorData> {
         self.answer(move |workspace, _| {
-            let object_types: Vec<ObjectType> =
-                parameters.types.into_iter().map(Into::into).collect();
+            let object_types: Vec<ObjectType> = parameters
+                .types
+                .iter()
+                .map(|kind| workspace.resolve_type(&kind.0))
+                .collect::<PlecResult<_>>()?;
             let limit = page_limit(parameters.limit, DEFAULT_SEARCH_LIMIT);
             let hits = workspace.search(&parameters.query, &object_types, limit)?;
             let results: Vec<Value> = hits
@@ -363,8 +474,22 @@ impl PlecServer {
         self.answer(move |workspace, _| {
             let limit = page_limit(parameters.limit, DEFAULT_LIST_LIMIT);
             let offset = parameters.offset.unwrap_or(0);
+            let object_type = parameters
+                .object_type
+                .map(|kind| workspace.resolve_type(&kind.0))
+                .transpose()?;
+            let field_filters = parameters
+                .filters
+                .into_iter()
+                .map(|(name, value)| {
+                    Ok(FieldFilter {
+                        value: filter_value(&name, value)?,
+                        name,
+                    })
+                })
+                .collect::<PlecResult<Vec<_>>>()?;
             let page = workspace.list_objects(&ListQuery {
-                object_type: parameters.object_type.map(Into::into),
+                object_type,
                 direction: parameters.direction,
                 tag: parameters.tag,
                 status: parameters.status,
@@ -373,6 +498,8 @@ impl PlecServer {
                 descending: parameters.descending,
                 limit,
                 offset,
+                field_filters,
+                sort_field: parameters.sort_field,
             })?;
             let items: Vec<Value> = page.items.iter().map(summary_json).collect();
             let shown = u64::from(offset) + items.len() as u64;
@@ -517,9 +644,13 @@ impl PlecServer {
         Parameters(parameters): Parameters<UpdateObjectParameters>,
     ) -> Result<CallToolResult, ErrorData> {
         self.answer(move |workspace, _| {
+            let definitions = workspace
+                .object_summary(&parameters.id)?
+                .map(|summary| definitions_of(workspace, &summary.object_type))
+                .unwrap_or_default();
             let patch = ObjectPatch {
                 title: parameters.title,
-                fields: field_patch(parameters.fields)?,
+                fields: field_patch(parameters.fields, &definitions)?,
                 tags: parameters.tags,
                 body: parameters.body,
             };
@@ -591,6 +722,18 @@ impl PlecServer {
                 parameters.relation.map(Into::into),
             )?;
             Ok(relations_json(&detail))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Describe this space: its object types in tab order with id, name, folder, icon, color, default view, field definitions and object counts, plus any problem in space.yaml. Use the type ids with the other tools."
+    )]
+    async fn describe_space(&self) -> Result<CallToolResult, ErrorData> {
+        self.answer(move |workspace, _| {
+            let state = workspace.space();
+            let counts = workspace.type_counts()?;
+            Ok(describe_space_json(&state, &counts))
         })
         .await
     }
@@ -784,14 +927,40 @@ impl PlecServer {
 #[prompt_handler(router = self.prompt_router)]
 impl ServerHandler for PlecServer {
     fn get_info(&self) -> ServerConfig {
+        let space = current(&self.active).workspace.space_description();
         ServerConfig::new(
             ServerCapabilities::builder()
                 .enable_tools()
+                .enable_tool_list_changed()
                 .enable_prompts()
                 .build(),
         )
         .with_server_info(Implementation::new(SERVER_NAME, env!("CARGO_PKG_VERSION")))
-        .with_instructions(SERVER_INSTRUCTIONS)
+        .with_instructions(instructions_for(&space))
+    }
+
+    async fn list_tools(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        let supports_cache_hints = context
+            .protocol_version()
+            .is_some_and(|version| version >= ProtocolVersion::V_2026_07_28);
+        Ok(ListToolsResult {
+            result_type: Some(ResultType::COMPLETE),
+            tools: self.described_tools(),
+            meta: None,
+            next_cursor: None,
+            ttl_ms: supports_cache_hints.then_some(0),
+            cache_scope: supports_cache_hints.then_some(rmcp::model::CacheScope::Public),
+        })
+    }
+
+    fn get_tool(&self, name: &str) -> Option<Tool> {
+        self.described_tools()
+            .into_iter()
+            .find(|tool| tool.name == name)
     }
 
     async fn initialize(
@@ -802,6 +971,11 @@ impl ServerHandler for PlecServer {
         self.agent.introduce(&request.client_info);
         self.agent.sign(&current(&self.active).workspace);
         context.peer.set_peer_info(request.clone());
+        *self
+            .notifier
+            .peer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(context.peer.clone());
         self.negotiate_initialize(&request)
     }
 }

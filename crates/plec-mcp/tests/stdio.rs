@@ -14,11 +14,12 @@ const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
 const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const CLIENT_NAME: &str = "plec-integration-test";
 const PROTOCOL_VERSION: &str = "2025-11-25";
-const EXPECTED_TOOLS: [&str; 23] = [
+const EXPECTED_TOOLS: [&str; 24] = [
     "add_to_board",
     "connect_on_board",
     "create_board",
     "create_object",
+    "describe_space",
     "export_bibtex",
     "get_board",
     "get_object",
@@ -164,6 +165,17 @@ impl McpSession {
         let (payload, is_error) = self.call(tool, arguments);
         assert!(is_error, "{tool} should have failed: {payload}");
         payload["error"].clone()
+    }
+
+    fn wait_for_notification(&self, method: &str) {
+        let deadline = Instant::now() + RESPONSE_TIMEOUT;
+        while Instant::now() < deadline {
+            let message = self.receive();
+            if message["method"] == method {
+                return;
+            }
+        }
+        panic!("no {method} notification arrived");
     }
 
     fn finish(mut self) -> String {
@@ -748,4 +760,192 @@ fn version_flag_prints_and_exits() {
         .expect("run");
     assert_eq!(rejected.status.code(), Some(2));
     assert!(rejected.stdout.is_empty());
+}
+
+const PROJECT_SPACE: &str = "\
+version: 1
+preset: project
+types:
+  - id: task
+    name: Tasks
+    singular: Task
+    folder: Tasks
+    view: kanban
+    fields:
+      - name: status
+        kind: choice
+        choices: [todo, doing, done]
+        default: todo
+      - name: due
+        kind: date
+      - name: done
+        kind: checkbox
+      - name: estimate
+        kind: number
+  - id: term
+    name: Terms
+    singular: Term
+    folder: Terms
+    fields:
+      - name: aliases
+        kind: list
+";
+
+fn schema_of<'a>(tools: &'a [Value], name: &str) -> &'a Value {
+    &tools
+        .iter()
+        .find(|tool| tool["name"] == name)
+        .unwrap_or_else(|| panic!("{name} is listed"))["inputSchema"]
+}
+
+#[test]
+fn a_space_with_its_own_types_is_described_and_used_through_the_server() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let vault = directory.path().join("Project");
+    std::fs::create_dir_all(&vault).expect("vault");
+    std::fs::write(vault.join("space.yaml"), PROJECT_SPACE).expect("space.yaml");
+    let (mut session, initialized) = McpSession::start(&vault);
+    let info = &initialized["result"];
+    assert_eq!(info["capabilities"]["tools"]["listChanged"], true);
+    let instructions = info["instructions"].as_str().expect("instructions");
+    for expected in [
+        "describe_space",
+        "- task (Tasks, folder Tasks)",
+        "due (date YYYY-MM-DD)",
+    ] {
+        assert!(instructions.contains(expected), "{instructions}");
+    }
+    assert!(!instructions.contains("Pipeline"), "{instructions}");
+
+    let listed = session.request("tools/list", json!({}));
+    let tools = listed["result"]["tools"].as_array().expect("tools");
+    let ids = json!(["task", "term"]);
+    let create = schema_of(tools, "create_object");
+    assert_eq!(
+        create["$defs"]["NewObject"]["properties"]["type"]["enum"],
+        ids
+    );
+    let fields = create["$defs"]["NewObject"]["properties"]["fields"]["description"]
+        .as_str()
+        .expect("fields description");
+    assert!(
+        fields.contains("task: status (todo | doing | done), due (date YYYY-MM-DD)"),
+        "{fields}"
+    );
+    assert_eq!(
+        schema_of(tools, "search")["properties"]["types"]["items"]["enum"],
+        ids
+    );
+    assert_eq!(
+        schema_of(tools, "list_objects")["properties"]["type"]["enum"],
+        json!(["task", "term", null])
+    );
+    for tool in tools {
+        assert!(
+            !tool["inputSchema"].to_string().contains("x-plec"),
+            "{tool}"
+        );
+    }
+
+    let described = session.succeed("describe_space", json!({}));
+    assert_eq!(described["preset"], "project");
+    assert_eq!(described["source"], "file");
+    assert_eq!(described["types"][0]["id"], "task");
+    assert_eq!(described["types"][0]["view"], "kanban");
+    assert_eq!(described["types"][0]["group_by"], "status");
+    assert_eq!(described["types"][0]["fields"][1]["kind"], "date");
+    assert_eq!(described["types"][0]["fields"][1]["label"], "Due");
+    assert_eq!(
+        described["types"][0]["fields"][0]["choices"],
+        json!(["todo", "doing", "done"])
+    );
+    assert!(described.get("problems").is_none(), "{described}");
+
+    let created = session.succeed(
+        "create_object",
+        json!({"objects": [
+            {"type": "task", "title": "Write the release notes", "fields": {"due": "2026-12-20", "done": false, "estimate": 1.5}},
+            {"type": "task", "title": "Tag the release", "fields": {"due": "2026-12-22", "done": true}},
+            {"type": "term", "title": "Space description", "fields": {"aliases": ["space.yaml"]}, "body": "See [[Write the release notes]]."}
+        ]}),
+    );
+    assert_eq!(created["created"].as_array().map(Vec::len), Some(3));
+    assert_eq!(created["created"][0]["type"], "task");
+    assert_eq!(
+        created["created"][0]["path"],
+        "Tasks/Write the release notes.md"
+    );
+    let task_id = created["created"][0]["id"].as_str().expect("id").to_owned();
+    let read = session.succeed("get_object", json!({"id": task_id}));
+    assert_eq!(read["fields"]["due"], "2026-12-20");
+    assert_eq!(read["fields"]["done"], false);
+    assert_eq!(read["fields"]["estimate"], 1.5);
+    assert_eq!(read["fields"]["status"], "todo");
+    assert_eq!(read["backlinks"][0]["type"], "term");
+
+    let open_tasks = session.succeed(
+        "list_objects",
+        json!({"type": "task", "filters": {"done": false}}),
+    );
+    assert_eq!(open_tasks["total"], 1);
+    assert_eq!(open_tasks["items"][0]["fields"]["done"], false);
+    let by_due = session.succeed(
+        "list_objects",
+        json!({"type": "task", "sort_field": "due", "descending": true}),
+    );
+    assert_eq!(by_due["items"][0]["title"], "Tag the release");
+    let found = session.succeed("search", json!({"query": "release", "types": ["term"]}));
+    assert_eq!(found["count"], 1);
+
+    let updated = session.succeed(
+        "update_object",
+        json!({"id": task_id, "expected_revision": read["revision"], "fields": {"done": true, "status": "done"}}),
+    );
+    assert_eq!(updated["fields"]["done"], true);
+    let wrong_kind = session.fail(
+        "update_object",
+        json!({"id": task_id, "expected_revision": updated["revision"], "fields": {"due": true}}),
+    );
+    assert_eq!(wrong_kind["code"], "invalid_argument");
+
+    let partial = session.succeed(
+        "create_object",
+        json!({"objects": [{"type": "paper", "title": "Not here"}]}),
+    );
+    assert_eq!(partial["failed_index"], 0);
+    let message = partial["error"]["message"].as_str().expect("message");
+    assert!(message.contains("task, term"), "{message}");
+    let no_type = session.fail("list_objects", json!({"type": "nonsense"}));
+    assert_eq!(no_type["code"], "invalid_argument");
+    let no_papers = session.fail("import_arxiv", json!({"reference": "1706.03762"}));
+    assert!(
+        no_papers["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("no papers")),
+        "{no_papers}"
+    );
+
+    let mut extended = PROJECT_SPACE.to_owned();
+    extended
+        .push_str("  - id: person\n    name: People\n    singular: Person\n    folder: People\n");
+    std::fs::write(vault.join("space.yaml"), extended).expect("edit");
+    session.wait_for_notification("notifications/tools/list_changed");
+    let relisted = session.request("tools/list", json!({}));
+    let tools = relisted["result"]["tools"].as_array().expect("tools");
+    assert_eq!(
+        schema_of(tools, "search")["properties"]["types"]["items"]["enum"],
+        json!(["task", "term", "person"])
+    );
+
+    std::fs::write(vault.join("space.yaml"), "types: [").expect("break");
+    session.wait_for_notification("notifications/tools/list_changed");
+    let flagged = session.succeed("list_objects", json!({"type": "task"}));
+    assert_eq!(flagged["total"], 2);
+    assert!(
+        flagged["space_problems"][0]
+            .as_str()
+            .is_some_and(|text| text.contains("not valid YAML")),
+        "{flagged}"
+    );
+    session.finish();
 }

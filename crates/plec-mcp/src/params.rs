@@ -1,26 +1,31 @@
-use plec_core::{ObjectType, RelationType, SortKey};
-use schemars::JsonSchema;
+use std::borrow::Cow;
+
+use plec_core::{RelationType, SortKey};
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-#[schemars(inline)]
-pub enum ObjectKind {
-    Paper,
-    Concept,
-    Idea,
-    Direction,
-}
+pub const TYPE_ID_MARKER: &str = "x-plec-type-id";
+pub const FIELDS_MARKER: &str = "x-plec-fields";
 
-impl From<ObjectKind> for ObjectType {
-    fn from(kind: ObjectKind) -> Self {
-        match kind {
-            ObjectKind::Paper => ObjectType::Paper,
-            ObjectKind::Concept => ObjectType::Concept,
-            ObjectKind::Idea => ObjectType::Idea,
-            ObjectKind::Direction => ObjectType::Direction,
-        }
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(transparent)]
+pub struct TypeId(pub String);
+
+impl JsonSchema for TypeId {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("TypeId")
+    }
+
+    fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "type": "string",
+            "x-plec-type-id": true,
+        })
     }
 }
 
@@ -82,7 +87,7 @@ pub struct SearchParameters {
     pub query: String,
     #[serde(default)]
     #[schemars(description = "Restrict results to these object types. Omit to search everything.")]
-    pub types: Vec<ObjectKind>,
+    pub types: Vec<TypeId>,
     #[serde(default)]
     #[schemars(description = "Maximum number of results, 1 to 100. Defaults to 20.")]
     pub limit: Option<u32>,
@@ -92,7 +97,7 @@ pub struct SearchParameters {
 pub struct ListObjectsParameters {
     #[serde(default, rename = "type")]
     #[schemars(description = "Only objects of this type.")]
-    pub object_type: Option<ObjectKind>,
+    pub object_type: Option<TypeId>,
     #[serde(default)]
     #[schemars(description = "Only objects filed under this direction, given as its title or id.")]
     pub direction: Option<String>,
@@ -112,6 +117,16 @@ pub struct ListObjectsParameters {
     #[serde(default)]
     #[schemars(description = "Field to sort by. Defaults to title.")]
     pub sort: Option<SortField>,
+    #[serde(default)]
+    #[schemars(
+        description = "Sort by this field of the type instead, for example due. Overrides sort. Objects without a value come last."
+    )]
+    pub sort_field: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "Only objects whose fields have these values, for example {\"status\": \"todo\", \"done\": false}. A list matches objects that carry every listed item."
+    )]
+    pub filters: Map<String, Value>,
     #[serde(default)]
     #[schemars(description = "Sort from largest to smallest. Defaults to false.")]
     pub descending: bool,
@@ -133,12 +148,13 @@ pub struct ObjectIdParameters {
 pub struct NewObject {
     #[serde(rename = "type")]
     #[schemars(description = "Type of the new object.")]
-    pub object_type: ObjectKind,
+    pub object_type: TypeId,
     #[schemars(description = "Title. It also becomes the file name.")]
     pub title: String,
     #[serde(default)]
     #[schemars(
-        description = "Type-specific fields. paper: authors (list), year (integer), venue, url, arxiv_id, abstract, pdf, directions (list of direction titles), method, metric, stance, status. concept: aliases (list), directions (list). idea: status, directions (list), pipeline_stage (optional, only for the Pipeline board). direction: description (older files only; write what a direction covers in the body instead)."
+        description = "Type-specific fields. paper: authors (list), year (integer), venue, url, arxiv_id, abstract, pdf, directions (list of direction titles), method, metric, stance, status. concept: aliases (list), directions (list). idea: status, directions (list), pipeline_stage (optional, only for the Pipeline board). direction: description (older files only; write what a direction covers in the body instead).",
+        extend("x-plec-fields" = true)
     )]
     pub fields: Map<String, Value>,
     #[serde(default)]
