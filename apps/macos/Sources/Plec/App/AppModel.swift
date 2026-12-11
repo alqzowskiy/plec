@@ -93,6 +93,7 @@ final class AppModel {
     let teams: TeamsModel
     let navigationMemory: NavigationMemory
     let agentActivity: AgentActivityModel
+    let listViews: ListViewMemory
 
     private var changeTask: Task<Void, Never>?
 
@@ -103,11 +104,13 @@ final class AppModel {
         pdfDownloads: PDFDownloadQueue = PDFDownloadQueue(),
         teams: TeamsModel? = nil,
         navigationMemory: NavigationMemory = .live(),
-        agentActivity: AgentActivityModel? = nil
+        agentActivity: AgentActivityModel? = nil,
+        listViews: ListViewMemory = .live()
     ) {
         let teamSpaces = teamSpaces ?? .live(account: account)
         self.account = account
         self.navigationMemory = navigationMemory
+        self.listViews = listViews
         self.agentActivity = agentActivity ?? AgentActivityModel()
         self.teamSpaces = teamSpaces
         self.pdfDownloads = pdfDownloads

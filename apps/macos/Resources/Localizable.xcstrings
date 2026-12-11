@@ -2039,6 +2039,16 @@
         }
       }
     },
+    "Kanban": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Канбан"
+          }
+        }
+      }
+    },
     "Keep Mine": {
       "localizations": {
         "ru": {
@@ -2185,6 +2195,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Связи"
+          }
+        }
+      }
+    },
+    "List": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список"
           }
         }
       }
@@ -2655,6 +2675,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Заметок о версиях пока нет"
+          }
+        }
+      }
+    },
+    "No value": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без значения"
           }
         }
       }
@@ -3939,6 +3969,16 @@
         }
       }
     },
+    "Table": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таблица"
+          }
+        }
+      }
+    },
     "Tags": {
       "localizations": {
         "ru": {
@@ -4459,6 +4499,16 @@
         }
       }
     },
+    "Updated": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменено"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ru": {
@@ -4805,6 +4855,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "«%@» не похоже на адрес электронной почты."
+          }
+        }
+      }
+    },
+    "“%@” was changed elsewhere, so this change was not saved. The list now shows the latest version.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» изменили в другом месте, поэтому это изменение не сохранено. Список уже показывает последнюю версию."
           }
         }
       }
