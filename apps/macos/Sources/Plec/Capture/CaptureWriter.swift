@@ -32,16 +32,9 @@ nonisolated enum CaptureWriter {
     ) throws -> CaptureResult {
         switch intent.kind {
         case .idea(let title, let body):
-            let target = noteType(in: workspace)
-            let draft = ObjectDraft(
-                objectType: target,
-                title: title,
-                fields: target == .idea ? [Field(name: "status", value: .text(value: "raw"))] : [],
-                tags: intent.tags,
-                body: body
-            )
-            let created = try workspace.createObject(draft: draft)
-            return CaptureResult(id: created.id, objectType: created.objectType, title: created.title, isNew: true)
+            return try saveNote(title: title, body: body, tags: intent.tags, in: workspace)
+        case .paper(let reference) where !hasPapers(in: workspace):
+            return try saveNote(title: reference, body: "", tags: intent.tags, in: workspace)
         case .paper(let reference):
             let outcome = try importer(workspace, reference)
             var detail = outcome.object
@@ -60,6 +53,28 @@ nonisolated enum CaptureWriter {
                 isNew: outcome.created
             )
         }
+    }
+
+    private static func saveNote(
+        title: String,
+        body: String,
+        tags: [String],
+        in workspace: Workspace
+    ) throws -> CaptureResult {
+        let target = noteType(in: workspace)
+        let draft = ObjectDraft(
+            objectType: target,
+            title: title,
+            fields: target == .idea ? [Field(name: "status", value: .text(value: "raw"))] : [],
+            tags: tags,
+            body: body
+        )
+        let created = try workspace.createObject(draft: draft)
+        return CaptureResult(id: created.id, objectType: created.objectType, title: created.title, isNew: true)
+    }
+
+    static func hasPapers(in workspace: Workspace) -> Bool {
+        workspace.typeDefinitions().contains { $0.id == .paper && !$0.hidden }
     }
 
     static func noteType(in workspace: Workspace) -> ObjectType {

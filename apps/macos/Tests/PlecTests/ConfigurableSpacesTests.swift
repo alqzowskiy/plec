@@ -637,10 +637,19 @@ struct SpaceCreationAndNavigationTests {
         let intent = try #require(CaptureIntent.parse("Buy stamps"))
         let saved = try CaptureWriter.save(intent, in: workspace)
         #expect(saved.objectType == ObjectType.note)
+        #expect(!CaptureWriter.hasPapers(in: workspace))
+        let link = try #require(CaptureIntent.parse("https://arxiv.org/abs/2401.00001"))
+        #expect(link.paperSource == .arxiv)
+        let kept = try CaptureWriter.save(link, in: workspace) { _, _ in
+            throw CaptureError(message: "nothing is imported into a space without papers")
+        }
+        #expect(kept.objectType == ObjectType.note)
+        #expect(kept.title.contains("2401.00001"))
         let research = try await PresetSpace.make(.research)
         defer {
             research.remove()
         }
         #expect(CaptureWriter.noteType(in: try research.client().workspace) == .idea)
+        #expect(CaptureWriter.hasPapers(in: try research.client().workspace))
     }
 }
