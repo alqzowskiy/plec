@@ -43,7 +43,10 @@ struct GraphView: View {
     let data: GraphData
     var highlightedID: String?
     var showsControls = true
+    var agentPulses = AgentPulses()
     let onOpen: (String) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     @State private var scene = GraphScene(data: GraphData(nodes: [], edges: [], totalNodes: 0))
     @State private var positions: [CGPoint] = []
@@ -69,8 +72,10 @@ struct GraphView: View {
                 pan: pan,
                 padding: Self.padding
             )
-            Canvas { context, _ in
-                draw(in: &context, placement: placement)
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: agentPulses.isEmpty)) { timeline in
+                Canvas { context, _ in
+                    draw(in: &context, placement: placement, date: timeline.date)
+                }
             }
             .contentShape(Rectangle())
             .gesture(
@@ -213,7 +218,7 @@ struct GraphView: View {
         hovered = nil
     }
 
-    private func draw(in context: inout GraphicsContext, placement: Placement) {
+    private func draw(in context: inout GraphicsContext, placement: Placement, date: Date) {
         guard positions.count == scene.nodes.count, !positions.isEmpty else {
             return
         }
@@ -279,6 +284,9 @@ struct GraphView: View {
                     )
                 )
                 context.stroke(ring, with: .color(Palette.textPrimary.opacity(0.9)), lineWidth: 1.5)
+            }
+            if let ring = agentPulses.ring(for: node.id, at: date, reduceMotion: reducesMotion) {
+                ring.stroke(around: center, radius: radius, tint: node.objectType.tint, in: &context)
             }
         }
 

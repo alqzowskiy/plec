@@ -26,7 +26,12 @@ struct LocalGraph: View {
     var body: some View {
         Group {
             if let data, data.nodes.count > 1 {
-                GraphView(data: data, highlightedID: objectID, showsControls: false) { target in
+                GraphView(
+                    data: data,
+                    highlightedID: objectID,
+                    showsControls: false,
+                    agentPulses: model.agentActivity.pulses
+                ) { target in
                     guard target != objectID else {
                         return
                     }

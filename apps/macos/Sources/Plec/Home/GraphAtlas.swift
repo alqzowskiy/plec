@@ -55,16 +55,21 @@ struct GraphAtlas: View {
         AppEnvironment.isRunningTests || activeState == .inactive
     }
 
+    private var showsAgentPulses: Bool {
+        !AppEnvironment.isRunningTests && !model.agentActivity.pulses.isEmpty
+    }
+
     private var isEmpty: Bool {
         data != nil && scene.nodes.isEmpty
     }
 
     var body: some View {
         GeometryReader { proxy in
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: isPaused)) { timeline in
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: isPaused && !showsAgentPulses)) { timeline in
                 let placement = advance(to: timeline.date, in: proxy.size)
                 let time = reducesMotion || isPaused ? 0 : timeline.date.timeIntervalSinceReferenceDate
                 let pulse = model.sync.pulse
+                let agentPulses = model.agentActivity.pulses
                 let viewers = model.sync.viewersByObject
                 Canvas { context, _ in
                     draw(
@@ -72,6 +77,7 @@ struct GraphAtlas: View {
                         placement: placement,
                         time: time,
                         pulse: pulse,
+                        agentPulses: agentPulses,
                         viewers: viewers,
                         date: timeline.date
                     )
@@ -329,6 +335,7 @@ struct GraphAtlas: View {
         placement: Placement,
         time: TimeInterval,
         pulse: GraphPulse?,
+        agentPulses: AgentPulses,
         viewers: [String: [ObjectViewer]],
         date: Date
     ) {
@@ -415,6 +422,9 @@ struct GraphAtlas: View {
                     )
                 )
                 context.stroke(ring, with: .color(tint.opacity((1 - progress) * 0.85)), lineWidth: 1.5)
+            }
+            if let ring = agentPulses.ring(for: scene.nodes[index].id, at: date, reduceMotion: reducesMotion) {
+                ring.stroke(around: center, radius: radius, tint: tint, in: &context)
             }
         }
 
