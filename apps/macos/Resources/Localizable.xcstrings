@@ -1759,6 +1759,16 @@
         }
       }
     },
+    "Group by": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Группировать по"
+          }
+        }
+      }
+    },
     "Hide Links": {
       "localizations": {
         "ru": {
@@ -2355,6 +2365,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Работайте быстро"
+          }
+        }
+      }
+    },
+    "Move to": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переместить в"
           }
         }
       }

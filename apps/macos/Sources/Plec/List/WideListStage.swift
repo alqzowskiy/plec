@@ -115,7 +115,9 @@ struct WideListContent: View {
             switch mode {
             case .table:
                 ObjectTableView(type: type, items: list.visibleItems, allItems: list.items)
-            case .kanban, .list:
+            case .kanban:
+                KanbanBoardView(type: type, items: list.visibleItems)
+            case .list:
                 ObjectListView(items: list.visibleItems)
             }
         }
