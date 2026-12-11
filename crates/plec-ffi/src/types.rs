@@ -253,7 +253,7 @@ impl From<core::ObjectRef> for ObjectRef {
     fn from(reference: core::ObjectRef) -> Self {
         Self {
             id: reference.id,
-            object_type: reference.object_type.into(),
+            object_type: reference.object_type,
             title: reference.title,
         }
     }
@@ -277,7 +277,7 @@ impl From<core::ObjectSummary> for ObjectSummary {
     fn from(summary: core::ObjectSummary) -> Self {
         Self {
             id: summary.id,
-            object_type: summary.object_type.into(),
+            object_type: summary.object_type,
             title: summary.title,
             path: summary.path,
             revision: summary.revision,
@@ -402,7 +402,7 @@ impl From<core::ObjectDetail> for ObjectDetail {
     fn from(detail: core::ObjectDetail) -> Self {
         Self {
             id: detail.id,
-            object_type: detail.object_type.into(),
+            object_type: detail.object_type,
             title: detail.title,
             path: detail.path,
             revision: detail.revision,
@@ -433,7 +433,7 @@ impl From<core::ObjectDetail> for ObjectDetail {
                 .into_iter()
                 .map(|backlink| Backlink {
                     id: backlink.id,
-                    object_type: backlink.object_type.into(),
+                    object_type: backlink.object_type,
                     title: backlink.title,
                     kind: backlink.kind,
                 })
@@ -462,7 +462,7 @@ pub struct ObjectDraft {
 impl From<ObjectDraft> for core::ObjectDraft {
     fn from(draft: ObjectDraft) -> Self {
         Self {
-            object_type: draft.object_type.into(),
+            object_type: draft.object_type,
             title: draft.title,
             fields: field_map_from(draft.fields),
             tags: draft.tags,
@@ -516,7 +516,7 @@ impl From<core::SearchHit> for SearchHit {
     fn from(hit: core::SearchHit) -> Self {
         Self {
             id: hit.id,
-            object_type: hit.object_type.into(),
+            object_type: hit.object_type,
             title: hit.title,
             path: hit.path,
             snippet: hit.snippet,
@@ -536,7 +536,7 @@ impl From<core::Suggestion> for Suggestion {
     fn from(suggestion: core::Suggestion) -> Self {
         Self {
             id: suggestion.id,
-            object_type: suggestion.object_type.into(),
+            object_type: suggestion.object_type,
             title: suggestion.title,
             link_target: suggestion.link_target,
         }
@@ -696,7 +696,7 @@ impl From<core::TrashEntry> for TrashEntry {
             trash_path: entry.trash_path,
             title: entry.title,
             id: entry.id,
-            object_type: entry.object_type.map(Into::into),
+            object_type: entry.object_type,
         }
     }
 }

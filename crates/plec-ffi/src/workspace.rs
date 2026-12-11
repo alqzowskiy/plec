@@ -41,7 +41,7 @@ fn graph_data_from(graph: core::GraphData) -> GraphData {
             .into_iter()
             .map(|node| GraphNode {
                 id: node.id,
-                object_type: node.object_type.into(),
+                object_type: node.object_type,
                 title: node.title,
                 degree: node.degree,
             })

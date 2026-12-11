@@ -116,7 +116,7 @@ fn card_for(workspace: &core::Workspace, node: &CanvasNode) -> Option<BoardCard>
     })?;
     Some(BoardCard {
         id: summary.id,
-        object_type: summary.object_type.into(),
+        object_type: summary.object_type,
         title: summary.title,
         preview: summary.preview,
     })
