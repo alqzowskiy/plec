@@ -40,11 +40,7 @@ final class ObjectListModel {
     }
 
     var visibleItems: [ObjectSummary] {
-        let needle = searchText.trimmingCharacters(in: .whitespaces)
-        guard !needle.isEmpty else {
-            return items
-        }
-        return items.filter { $0.matches(needle) }
+        ListFilter(searchText).apply(to: items)
     }
 }
 
