@@ -129,7 +129,7 @@ struct ListViewSnapshotTests {
     }
 
     @Test
-    func theKanbanDrawsALanePerChoiceAndMovesCards() async throws {
+    func theKanbanDrawsALanePerChoiceAndRegroups() async throws {
         let vault = try await SampleVault.make()
         defer {
             vault.remove()
