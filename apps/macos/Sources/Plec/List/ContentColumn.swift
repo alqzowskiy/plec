@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ContentColumn: View {
     @Environment(AppModel.self) private var model
-    @State private var list = ObjectListModel()
+    @Environment(ObjectListModel.self) private var list
     @FocusState private var searchIsFocused: Bool
 
     private struct ReloadKey: Hashable {
@@ -16,6 +16,10 @@ struct ContentColumn: View {
             switch model.selection {
             case .trash:
                 TrashListView()
+            case .objects(let type) where model.listViewMode(for: type) != .list:
+                listBody {
+                    WideListContent(type: type, mode: model.listViewMode(for: type), list: list)
+                }
             case .objects(.paper):
                 listBody {
                     PapersTable(items: list.visibleItems)
@@ -64,6 +68,9 @@ struct ContentColumn: View {
                         .foregroundStyle(Palette.textPrimary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
+                    if case .objects(let type) = model.selection {
+                        ListViewSwitcher(type: type)
+                    }
                     Button {
                         Task {
                             await model.createItemForCurrentSection()
@@ -94,7 +101,7 @@ struct ContentColumn: View {
     }
 
     private var showsPapers: Bool {
-        model.selection == .objects(.paper)
+        model.selection == .objects(.paper) && model.wideListMode == nil
     }
 
     private var title: String {

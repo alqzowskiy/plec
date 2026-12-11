@@ -2049,6 +2049,16 @@
         }
       }
     },
+    "Kanban needs a field with choices, such as a status, to group cards by.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для канбана нужно поле с вариантами, например статус, по которому группируются карточки."
+          }
+        }
+      }
+    },
     "Keep Mine": {
       "localizations": {
         "ru": {
@@ -3669,6 +3679,16 @@
         }
       }
     },
+    "Show All Columns": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать все столбцы"
+          }
+        }
+      }
+    },
     "Show Links": {
       "localizations": {
         "ru": {
@@ -3815,6 +3835,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сортировка"
+          }
+        }
+      }
+    },
+    "Sorted ascending": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По возрастанию"
+          }
+        }
+      }
+    },
+    "Sorted descending": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По убыванию"
           }
         }
       }
@@ -4595,6 +4635,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Версия %@ самая новая."
+          }
+        }
+      }
+    },
+    "View": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид"
           }
         }
       }

@@ -98,6 +98,7 @@ struct AtlasShell: View {
     @AppStorage("atlas.listCollapsed") private var listIsCollapsed = false
     @State private var isListDrawerOpen = false
     @State private var windowWidth: CGFloat = 1360
+    @State private var list = ObjectListModel()
 
     private var isHome: Bool {
         model.selection == .home || model.selection == nil
@@ -173,6 +174,7 @@ struct AtlasShell: View {
                     .atlasPanel(.glass)
                 stage
             }
+            .environment(list)
             .padding(AtlasMetrics.gap)
             .animation(Motion.gentle, value: model.selection)
             .animation(Motion.gentle, value: showsDetail)
@@ -222,6 +224,9 @@ struct AtlasShell: View {
             HomePanel()
                 .frame(width: AtlasMetrics.homePanelWidth)
                 .atlasPanel(.glass)
+                .transition(Self.arrival)
+        } else if model.wideListMode != nil {
+            WideListStage(windowWidth: windowWidth)
                 .transition(Self.arrival)
         } else {
             if listPlacement == .column {
