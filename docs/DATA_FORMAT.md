@@ -204,6 +204,35 @@ A new space starts from a preset. The names of the presets and of their tabs fol
 | Project | Memory about a code project. `overview` (Overview), `module` (Modules), `decision` (Decisions, `status`: `proposed`, `accepted` by default, `superseded`), `term` (Terms, `aliases` list) and `task` (Tasks, `status`: `todo` by default, `doing`, `done`, shown as a kanban board). Every type has `sources`, a list of paths relative to the code folder, and every type except `task` has `verified`, the commit the note was last checked against. `project.root` is the code folder, relative to the space folder when possible. |
 | Blank | One tab, `note` (Notes), in `Notes/`. |
 
+### Project memory
+
+A space with a `project` section in `space.yaml` keeps the memory of a code project, which agents read and update over MCP (see [MCP.md](MCP.md#project-memory)). The Project preset writes this section.
+
+```yaml
+project:
+  root: ../my-app
+```
+
+`root` is the code folder. Plec writes it relative to the space folder when that works, for example `../my-app`, and as an absolute path otherwise; both forms are read. A relative path uses `/` on every system. Choosing the folder in Settings, Spaces writes `root`. A `project` section without `root` is valid: the space is a project whose code folder is not chosen yet.
+
+The memory lives in two fields, in every type that has both. In the Project preset these are `overview`, `module`, `decision` and `term`.
+
+| Field | Meaning |
+|---|---|
+| `sources` | A list of paths relative to the code folder. A path names a file (`src/sync.rs`) or a folder (`src/sync` or `src/sync/`) and everything inside it. It can also be a simple glob: `*` and `?` match within one part of the path, `**` matches any number of parts, and a glob that matches a folder covers everything inside it, as in `src/**/*.rs` or `crates/*/Cargo.toml`. A path that leads out of the code folder is never followed. |
+| `verified` | The commit the note was last checked against, as a hash. Plec writes the full hash; a shortened one is read too. |
+
+Tasks have `sources` but no `verified`: they point at code without being a description of it, so they never go stale.
+
+Every note with both fields is fresh, stale or unknown:
+
+- With git, a note is stale when a file covered by its `sources` changed between the `verified` commit and the working tree. Committed changes always count. A change that is not committed yet, or a new file git does not ignore, counts when the file was modified after the note's `updated` time, so a note written after an edit is not stale because of that edit. A note that has `sources` but no `verified`, or whose `verified` commit the repository does not have, is stale as well.
+- Without git, when the code folder is not a repository, a note is stale when a file covered by its `sources` was modified after the note's `updated` time, compared in whole seconds.
+- A note is unknown when it has no `sources`, when the code folder is not set, cannot be found or is a file, when the repository has no commits yet, or when the folder is in a git repository but git is not installed or does not answer. None of these is an error.
+- Otherwise the note is fresh.
+
+Sources that match no file are reported as missing. That alone does not make a note stale. Plec only reads the repository, with `git status`, `git diff --name-only` and `git rev-parse`, and never changes it.
+
 ### Mistakes and changes
 
 When `space.yaml` cannot be used, because it is not valid YAML, an id is repeated, a kind is unknown, a custom type has no folder or two types share a folder, the space opens with the last valid description, kept in `.plec/space.cache.yaml`, or as a Research space if there has never been one. The app and the MCP server report what is wrong. Plec never overwrites a `space.yaml` that has a mistake on its own.

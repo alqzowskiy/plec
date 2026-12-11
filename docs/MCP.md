@@ -96,6 +96,8 @@ The `instructions` sent at start describe the object types and their fields, the
 - Nothing is deleted permanently through MCP.
 - If a `notice` says the app is showing another space, ask the user which one they mean before writing.
 
+A space whose `space.yaml` has a `project` section also gets a part about project memory: start every session with `project_brief` instead of reading the code, call `stale_notes` and re-read only the files that changed, call `mark_verified` on each note after checking it, use `recall` before reading code about a topic, keep notes small with `sources` on each, end with `record_session`, and fill an empty memory with the `map_project` prompt.
+
 ## Answers and errors
 
 Every answer is one text item with compact JSON. Each one has `space`, `notice` when the app is showing a different space, and `space_problems` when `space.yaml` has a mistake; the examples below leave them out. Lists are paged and never return more than 100 entries. Paged answers carry `total`, `offset` and `has_more`.
@@ -375,6 +377,78 @@ Up to 100 moves per call. Moving a section carries the cards inside it.
 
 Takes cards, notes, sections or arrows off the board. Arrows attached to a removed item go with it. The objects stay in the vault.
 
+### Project memory
+
+A space whose `space.yaml` has a `project` section, such as a space made from the Project preset, is the memory of a code project: an agent keeps a compact, current description of the code there and starts each session from it instead of re-reading the codebase. The tools below work only in such a space. Anywhere else they fail with `invalid_argument` and a message that the space keeps no project memory. How a note becomes stale is described in [DATA_FORMAT.md](DATA_FORMAT.md#project-memory).
+
+Every write goes through the activity journal like any other change, so the user sees it under Agent Activity and can undo it.
+
+#### `project_brief`
+
+```json
+{"max_tokens": 2000}
+```
+
+```json
+{"root":"../my-app","path":"/Users/you/Code/my-app","root_state":"ready","is_git":true,"head":"9d1e…","branch":"main","notes":24,"stale_notes":2,"unknown_notes":0,"open_tasks":3,"brief":"# Architecture\nThe app keeps notes as plain files…\n\nLast session, 2026-12-11 14:32 UTC: Moved retries into the sync module. Notes: [[Sync]]\n\n## Modules\n- Sync (stale): The sync module merges edits from teammates.\n…","truncated":false,"hint":"2 notes are stale. Call stale_notes, re-read only the changed files, update those notes and call mark_verified for each."}
+```
+
+The brief starts with the bodies of the Overview notes and the last entry of the Session log. Then comes one line per note of every other type except tasks, in tab order: the title, the `status` in brackets when it differs from the default, `(stale)` for a stale note, and the first sentence of the body. The text stays within `max_tokens` × 4 characters; `max_tokens` is 200 to 20000 and defaults to 2000. The Overview notes take at most three fifths of the room when there are other notes. What does not fit is left out, `truncated` is `true`, and the last line says how many notes were left out.
+
+`root_state` is `ready`, `not_set`, `missing` or `not_a_folder`. `head` and `branch` are `null` outside a git repository. `notes` counts the notes that have `sources` and `verified` fields, and `stale_notes` and `unknown_notes` how many of them are stale or cannot be judged. `open_tasks` counts tasks whose `status` is not `done`, and is `null` in a space without a `task` type. `hint` tells the agent what to do next: ask for the code folder, fill an empty memory with `map_project`, or refresh stale notes.
+
+#### `recall`
+
+```json
+{"topic": "sync retries", "limit": 5}
+```
+
+```json
+{"topic":"sync retries","count":1,"notes":[{"id":"6f0c…","type":"module","title":"Sync","path":"Modules/Sync.md","revision":"41ab…","excerpt":"The sync module merges edits from teammates…","trimmed":false,"sources":["src/sync.rs"],"state":"stale","reason":"sources_changed","changed":["src/sync.rs"],"verified":"c99c96f…"}]}
+```
+
+Finds notes with the same search as `search`: notes that contain every word come first, then notes with any of them. `limit` is 1 to 20 and defaults to 5. Each body is cut to about 700 characters at a word, and `trimmed` says whether it was. `fields` holds the other fields of the note, and `missing` lists sources that match no file.
+
+#### `stale_notes`
+
+```json
+{}
+```
+
+```json
+{"count":1,"notes":[{"id":"6f0c…","type":"module","title":"Sync","path":"Modules/Sync.md","sources":["src/sync.rs"],"reason":"sources_changed","changed":["src/sync.rs"],"verified":"c99c96f…"}],"unknown":0,"root_state":"ready","is_git":true,"head":"9d1e…"}
+```
+
+`reason` is `sources_changed`, `never_verified` for a note with `sources` but no `verified`, or `unknown_commit` when the commit in `verified` is not in the repository. `changed` lists the changed files relative to the code folder. It is left out for the other two reasons, when the agent should re-read all the sources, and `missing` lists sources that match no file. `unknown` counts the notes that cannot be judged, for example because the code folder is missing.
+
+#### `mark_verified`
+
+```json
+{"id": "6f0c…"}
+```
+
+```json
+{"id":"6f0c…","title":"Sync","path":"Modules/Sync.md","revision":"77e2…","verified":"9d1e…","state":"fresh"}
+```
+
+Sets `verified` to the full hash of the current commit of the code folder. Call it after comparing the note with its sources. It fails with `invalid_argument` when the code folder is not set, missing or not a git repository, when the repository has no commits yet, when git is not installed, and for a note whose type has no `verified` field, such as a task. When a source was changed after the note was last saved, `state` stays `stale`, and the answer lists the files in `changed`.
+
+#### `record_session`
+
+```json
+{"summary": "Moved retries into the sync module and updated its note.", "notes": ["6f0c…", "Architecture"]}
+```
+
+```json
+{"id":"b7d1…","title":"Session log","path":"Overview/Session log.md","revision":"c0de…","created":false,"entry":"## 2026-12-11 14:32 UTC\n\nMoved retries into the sync module and updated its note.\n\nNotes: [[Sync]], [[Architecture]]\n"}
+```
+
+Appends a dated entry to the overview note titled "Session log" and creates that note on the first call. `notes` takes ids or titles and becomes a list of links. A note that cannot be found fails the call before anything is written.
+
+#### Git
+
+The server uses the `git` program it finds on the `PATH` or in `/opt/homebrew/bin`, `/usr/local/bin` or `/usr/bin`. On macOS, `/usr/bin/git` is used only when the developer tools are installed, so Plec never asks to install them. `PLEC_GIT` in the environment names another git program, and an empty value turns git off. Plec only reads the repository: it runs `git status` once per call, and each commit it compares against is diffed once and remembered. A git command that does not answer within ten seconds counts as no git.
+
 ## Prompts
 
 The server also offers ready-made requests through the prompts part of the protocol. Clients that support it show them in their own menu, for example after typing `/` in Claude Desktop.
@@ -389,6 +463,7 @@ The server also offers ready-made requests through the prompts part of the proto
 | `arrange_pipeline` | none | Put ideas on the Pipeline board by their stage. |
 | `find_connections` | optional `topic` | Find objects that belong together but are not linked. |
 | `literature_table` | `direction` | A comparison table of the papers in one direction. Read-only. |
+| `map_project` | optional `focus` | In a project space: read the code once and fill Overview, Modules, Decisions and Terms with small notes, one per module or decision, each with `sources`, then call `mark_verified` on each checked note and `record_session`. Proposes the notes before creating them. |
 
 Every prompt repeats the working rules: name the space, do not write the body of a concept or an idea, and ask before changing anything unless the step says otherwise.
 
