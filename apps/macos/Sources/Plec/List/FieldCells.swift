@@ -17,7 +17,7 @@ struct FieldCell: View {
 
     var body: some View {
         switch field.traits.editor {
-        case .text, .integer:
+        case .text, .integer, .number, .date:
             TextValueCell(
                 field: field,
                 value: value,
@@ -46,9 +46,38 @@ struct FieldCell: View {
                     }
                 }
             )
+        case .checkbox:
+            CheckboxValueCell(field: field, value: value, onCommit: onCommit)
         case .readOnly:
             CellText(text: FieldDisplay.text(of: value, in: field))
         }
+    }
+}
+
+struct CheckboxValueCell: View {
+    let field: TypeField
+    let value: FieldValue?
+    let onCommit: (FieldValue?) -> Void
+
+    private var isOn: Bool {
+        if case .bool(let isOn) = value {
+            return isOn
+        }
+        return false
+    }
+
+    var body: some View {
+        Toggle(
+            field.label,
+            isOn: Binding(
+                get: { isOn },
+                set: { onCommit(.bool(value: $0)) }
+            )
+        )
+        .toggleStyle(.checkbox)
+        .labelsHidden()
+        .padding(.horizontal, TableLayout.cellPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 

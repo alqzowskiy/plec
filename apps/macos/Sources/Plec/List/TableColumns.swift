@@ -153,6 +153,9 @@ nonisolated enum TableSorting {
             if case .integer(let number) = value {
                 return .number(Double(number))
             }
+            if case .number(let number) = value {
+                return .number(number)
+            }
             if let number = Double(shown) {
                 return .number(number)
             }

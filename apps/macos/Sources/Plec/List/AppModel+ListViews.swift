@@ -2,16 +2,33 @@ import Foundation
 import PlecCore
 
 extension AppModel {
+    func typeDefinition(for type: ObjectType) -> TypeDefinition? {
+        spaceTypes.first { $0.id == type }
+    }
+
     func fields(for type: ObjectType) -> [TypeField] {
-        fieldSpecs(objectType: type).map(TypeField.init(builtIn:))
+        guard let definition = typeDefinition(for: type) else {
+            return fieldSpecs(objectType: type).map(TypeField.init(builtIn:))
+        }
+        return definition.fields.map(TypeField.init(definition:))
     }
 
     func defaultListView(for type: ObjectType) -> ListViewMode {
-        .list
+        switch typeDefinition(for: type)?.view {
+        case .table: .table
+        case .kanban: .kanban
+        default: .list
+        }
     }
 
     func groupingField(for type: ObjectType) -> TypeField? {
-        fields(for: type).first(where: KanbanGrouping.canGroup(by:))
+        let groupable = fields(for: type).filter(KanbanGrouping.canGroup(by:))
+        if let named = typeDefinition(for: type)?.kanbanField,
+            let field = groupable.first(where: { $0.name == named })
+        {
+            return field
+        }
+        return groupable.first
     }
 
     func groupableFields(for type: ObjectType) -> [TypeField] {
@@ -114,6 +131,23 @@ nonisolated extension TypeField {
             defaultChoice: spec.defaultChoice,
             placement: spec.placement,
             isAttachment: Self.attachmentNames.contains(spec.name)
+        )
+    }
+
+    init(definition: FieldDefinition) {
+        let label = definition.builtin ? DisplayText.fieldName(definition.name) : definition.displayLabel
+        let choiceLabels = Dictionary(
+            definition.choices.map { ($0, definition.builtin ? DisplayText.choice($0) : $0) }
+        ) { first, _ in first }
+        self.init(
+            name: definition.name,
+            label: label,
+            kind: definition.kind,
+            choices: definition.choices,
+            choiceLabels: choiceLabels,
+            defaultChoice: definition.defaultChoice,
+            placement: definition.placement,
+            isAttachment: definition.builtin && Self.attachmentNames.contains(definition.name)
         )
     }
 }

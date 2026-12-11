@@ -28,6 +28,7 @@ final class AppModel {
     )
     private(set) var boards: [BoardSummary] = []
     private(set) var tags: [TagCount] = []
+    private(set) var spaceTypes: [TypeDefinition] = []
     private(set) var spaces: [Space] = []
     private(set) var objectsVersion = 0
     private(set) var boardsVersion = 0
@@ -470,11 +471,17 @@ final class AppModel {
         }
         do {
             let snapshot = try await client.perform { workspace in
-                (try workspace.counts(), try workspace.listBoards(), try workspace.listTags())
+                (
+                    try workspace.counts(), try workspace.listBoards(), try workspace.listTags(),
+                    workspace.typeDefinitions()
+                )
             }
             counts = snapshot.0
             boards = snapshot.1
             tags = snapshot.2
+            if spaceTypes != snapshot.3 {
+                spaceTypes = snapshot.3
+            }
             if case .tag(let tag) = selection, !tags.contains(where: { $0.tag == tag }) {
                 selection = .objects(.paper)
             }

@@ -30,6 +30,9 @@ nonisolated enum CellEditorStyle: Sendable {
     case integer
     case choice
     case list
+    case number
+    case date
+    case checkbox
     case readOnly
 }
 
@@ -58,6 +61,14 @@ nonisolated struct FieldKindTraits: Sendable {
         .choice: FieldKindTraits(
             editor: .choice, sorting: .choiceOrder, showsInTable: true, groupsKanban: true, columnWidth: 132
         ),
+        .number: FieldKindTraits(
+            editor: .number, sorting: .number, showsInTable: true, groupsKanban: false, columnWidth: 90
+        ),
+        .date: FieldKindTraits(editor: .date, sorting: .text, showsInTable: true, groupsKanban: false, columnWidth: 110),
+        .checkbox: FieldKindTraits(
+            editor: .checkbox, sorting: .text, showsInTable: true, groupsKanban: false, columnWidth: 76
+        ),
+        .url: FieldKindTraits(editor: .text, sorting: .text, showsInTable: true, groupsKanban: false, columnWidth: 180),
     ]
 
     static let unknown = FieldKindTraits(
@@ -82,6 +93,15 @@ nonisolated enum FieldDisplay {
         }
         if case .list(let values) = value {
             return values.joined(separator: ", ")
+        }
+        if case .number(let number) = value {
+            return FieldInput.formatted(number)
+        }
+        if case .date(let date) = value {
+            return date
+        }
+        if case .bool(let isOn) = value {
+            return isOn ? "\u{2713}" : ""
         }
         return reflected(value)
     }
@@ -142,9 +162,45 @@ nonisolated enum FieldInput {
             return match.map { .set(.text(value: $0)) } ?? .invalid
         case .list:
             return list(trimmed.split(separator: ",").map(String.init))
-        case .readOnly:
+        case .number:
+            guard !trimmed.isEmpty else {
+                return .clear
+            }
+            return Double(trimmed.replacingOccurrences(of: ",", with: ".")).map { .set(.number(value: $0)) } ?? .invalid
+        case .date:
+            guard !trimmed.isEmpty else {
+                return .clear
+            }
+            return isoDate(trimmed).map { .set(.date(value: $0)) } ?? .invalid
+        case .checkbox, .readOnly:
             return .invalid
         }
+    }
+
+    static func formatted(_ number: Double) -> String {
+        if number.rounded() == number, abs(number) < 1e15 {
+            return String(Int64(number))
+        }
+        return String(number)
+    }
+
+    static func isoDate(_ typed: String) -> String? {
+        let parts = typed.prefix(10).split(separator: "-")
+        guard parts.count == 3, let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]) else {
+            return nil
+        }
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = day
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        guard let date = calendar.date(from: components),
+            calendar.dateComponents([.year, .month, .day], from: date) == components
+        else {
+            return nil
+        }
+        return String(format: "%04d-%02d-%02d", year, month, day)
     }
 
     static func list(_ values: [String]) -> TypedValue {
