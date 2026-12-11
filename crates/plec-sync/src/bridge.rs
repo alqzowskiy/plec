@@ -4,9 +4,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use plec_core::board::{Canvas, render_canvas};
-use plec_core::frontmatter::{parse_object, render_object};
+use plec_core::frontmatter::{parse_object_in, render_object_in};
 use plec_core::vault::{
-    ATTACHMENTS_FOLDER, FileStamp, VaultFileKind, classify, extension_of, folder_of, relative_to,
+    ATTACHMENTS_FOLDER, FileStamp, VaultFileKind, extension_of, folder_of, relative_to,
     revision_of, stamp_of, stem_of, unique_relative_path, visible_files_under,
 };
 use plec_core::{ListQuery, ObjectDocument, SyncActor, VaultChange, Workspace};
@@ -19,8 +19,8 @@ use crate::doc::{
     AttachmentEntry, DocKind, SPACE_DOC, SpaceEntry, attachments, board_doc_id, board_entries,
     board_entry, board_id_for_path, canonical_doc_id, is_valid_doc_id, new_doc, object_doc_id,
     object_entries, object_entry, object_head_id, object_key, parse_doc_id, read_board,
-    read_object, set_attachment, set_board_entry, set_object_entry, set_space_name, space_name,
-    write_board, write_object,
+    read_object_in, set_attachment, set_board_entry, set_object_entry, set_space_file,
+    set_space_name, space_file, space_name, write_board, write_object,
 };
 use crate::store::SyncStore;
 
@@ -44,6 +44,7 @@ enum PlanKind {
     Space {
         objects: HashMap<String, SpaceEntry>,
         boards: HashMap<String, SpaceEntry>,
+        file: Option<String>,
     },
     Object {
         base: Vec<u8>,
@@ -95,10 +96,6 @@ fn full_state(doc: &Doc) -> Vec<u8> {
         .encode_state_as_update_v1(&StateVector::default())
 }
 
-fn rendered_object(doc: &Doc) -> Option<String> {
-    read_object(doc).and_then(|object| render_object(&object).ok())
-}
-
 fn rendered_board(doc: &Doc) -> Option<String> {
     read_board(doc).and_then(|canvas| render_canvas(&canvas).ok())
 }
@@ -109,14 +106,6 @@ fn is_safe_attachment_path(relative: &str) -> bool {
         && relative.split('/').count() > 1
         && segments.all(|segment| !segment.is_empty() && !segment.starts_with('.'))
         && !relative.contains('\\')
-}
-
-fn is_object_path(relative: &str) -> bool {
-    matches!(classify(relative), Some(VaultFileKind::Object(_)))
-}
-
-fn is_board_path(relative: &str) -> bool {
-    matches!(classify(relative), Some(VaultFileKind::Board))
 }
 
 fn coalesce(updates: Vec<LocalUpdate>) -> Vec<LocalUpdate> {
@@ -227,9 +216,88 @@ impl Bridge {
         &self.workspace
     }
 
+    fn is_object_path(&self, relative: &str) -> bool {
+        matches!(
+            self.workspace.classify_path(relative),
+            Some(VaultFileKind::Object(_))
+        )
+    }
+
+    fn is_board_path(&self, relative: &str) -> bool {
+        matches!(
+            self.workspace.classify_path(relative),
+            Some(VaultFileKind::Board)
+        )
+    }
+
+    fn read_document(&self, doc: &Doc) -> Option<ObjectDocument> {
+        read_object_in(&self.workspace.space_description(), doc)
+    }
+
+    fn rendered_object(&self, doc: &Doc) -> Option<String> {
+        let space = self.workspace.space_description();
+        read_object_in(&space, doc).and_then(|object| render_object_in(&space, &object).ok())
+    }
+
+    fn space_file_in_doc(&self) -> Option<String> {
+        self.docs.get(SPACE_DOC).and_then(space_file)
+    }
+
+    fn push_space_file(&mut self) -> Result<Vec<LocalUpdate>, SyncError> {
+        let local = self.workspace.space_file_text()?;
+        if self.space_file_in_doc() == local {
+            return Ok(Vec::new());
+        }
+        Ok(self
+            .local_change(SPACE_DOC, |txn, doc| {
+                set_space_file(txn, doc, local.as_deref());
+            })
+            .into_iter()
+            .collect())
+    }
+
+    fn seed_space_file(&mut self, actor: &SyncActor) -> Result<Vec<LocalUpdate>, SyncError> {
+        let local = self.workspace.space_file_text()?;
+        let shared = self.space_file_in_doc();
+        match (&local, &shared) {
+            (Some(local), shared) if shared.as_ref() != Some(local) => self.push_space_file(),
+            (None, Some(shared)) => {
+                self.workspace
+                    .write_synced_space_file(Some(shared), actor)?;
+                Ok(Vec::new())
+            }
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    fn render_space_file(
+        &mut self,
+        before: &Option<String>,
+        actor: &SyncActor,
+    ) -> Result<(Vec<LocalUpdate>, bool), SyncError> {
+        let after = self.space_file_in_doc();
+        if after == *before {
+            return Ok((Vec::new(), false));
+        }
+        let local = self.workspace.space_file_text()?;
+        if local == after {
+            return Ok((Vec::new(), false));
+        }
+        if local != *before {
+            return Ok((self.push_space_file()?, false));
+        }
+        self.workspace
+            .write_synced_space_file(after.as_deref(), actor)?;
+        Ok((Vec::new(), true))
+    }
+
     pub fn seed_from_files(&mut self) -> Result<Vec<LocalUpdate>, SyncError> {
         let mut updates = Vec::new();
         let local_actor = self.local_actor.clone();
+        match self.seed_space_file(&local_actor) {
+            Ok(produced) => updates.extend(produced),
+            Err(error) => self.problem(plec_core::space::SPACE_FILE, &error),
+        }
         for summary in self.workspace.list_objects(&ListQuery::default())?.items {
             match self.workspace.object_document(&summary.id) {
                 Ok(Some((path, document))) => {
@@ -281,6 +349,7 @@ impl Bridge {
             }
             VaultChange::TrashChanged | VaultChange::ActivityChanged => Ok(Vec::new()),
             VaultChange::IndexRebuilt => self.seed_from_files(),
+            VaultChange::SpaceChanged => self.push_space_file(),
         }
     }
 
@@ -314,10 +383,11 @@ impl Bridge {
                     DocKind::Space => PlanKind::Space {
                         objects: object_entries(&doc).into_iter().collect(),
                         boards: board_entries(&doc).into_iter().collect(),
+                        file: space_file(&doc),
                     },
                     DocKind::Object(_) => PlanKind::Object {
                         base: full_state(&doc),
-                        rendered: rendered_object(&doc),
+                        rendered: self.rendered_object(&doc),
                     },
                     DocKind::Board(id) => PlanKind::Board {
                         id,
@@ -413,9 +483,11 @@ impl Bridge {
         for (doc_id, plan) in spaces.into_iter().chain(others) {
             let actor = plan.actor;
             let result = match plan.kind {
-                PlanKind::Space { objects, boards } => {
-                    self.render_space(&objects, &boards, &actor, &planned)
-                }
+                PlanKind::Space {
+                    objects,
+                    boards,
+                    file,
+                } => self.render_space(&objects, &boards, &file, &actor, &planned),
                 PlanKind::Object { base, rendered } => {
                     self.render_object_plan(&doc_id, base, rendered, &actor)
                 }
@@ -527,10 +599,14 @@ impl Bridge {
         let Some(text) = self.read_text(relative) else {
             return true;
         };
-        match classify(relative) {
-            Some(VaultFileKind::Object(object_type)) => {
-                parse_object(&text, object_type, stem_of(relative)).is_ok()
-            }
+        match self.workspace.classify_path(relative) {
+            Some(VaultFileKind::Object(object_type)) => parse_object_in(
+                &self.workspace.space_description(),
+                &text,
+                object_type,
+                stem_of(relative),
+            )
+            .is_ok(),
             _ => false,
         }
     }
@@ -851,11 +927,16 @@ impl Bridge {
             return Ok(Vec::new());
         }
         if let Some(text) = self.read_text(&entry.path) {
-            let fallback = match classify(&entry.path) {
+            let fallback = match self.workspace.classify_path(&entry.path) {
                 Some(VaultFileKind::Object(object_type)) => object_type,
                 _ => return Ok(Vec::new()),
             };
-            parse_object(&text, fallback, stem_of(&entry.path))?;
+            parse_object_in(
+                &self.workspace.space_description(),
+                &text,
+                fallback,
+                stem_of(&entry.path),
+            )?;
             return Ok(Vec::new());
         }
         let trashed = SpaceEntry {
@@ -875,13 +956,18 @@ impl Bridge {
         path: &str,
         document: &ObjectDocument,
     ) -> Result<(), SyncError> {
-        let Some(VaultFileKind::Object(object_type)) = classify(path) else {
+        let Some(VaultFileKind::Object(object_type)) = self.workspace.classify_path(path) else {
             return Ok(());
         };
         let Some(text) = self.read_text(path) else {
             return Ok(());
         };
-        let parsed = parse_object(&text, object_type, stem_of(path))?;
+        let parsed = parse_object_in(
+            &self.workspace.space_description(),
+            &text,
+            object_type,
+            stem_of(path),
+        )?;
         if parsed.complete && parsed.document.id == document.id {
             return Ok(());
         }
@@ -1004,17 +1090,18 @@ impl Bridge {
         let Some(entry) = object_entry(&space, id) else {
             return Ok(Vec::new());
         };
-        if entry.trashed || !is_object_path(&entry.path) {
+        if entry.trashed || !self.is_object_path(&entry.path) {
             return Ok(Vec::new());
         }
         let Some(doc) = self.docs.get(&object_doc_id(id)).cloned() else {
             return Ok(Vec::new());
         };
-        let Some(mut object) = read_object(&doc) else {
+        let Some(mut object) = self.read_document(&doc) else {
             return Ok(Vec::new());
         };
         object.id = id.to_owned();
-        let text = render_object(&object)?;
+        let space = self.workspace.space_description();
+        let text = render_object_in(&space, &object)?;
         let local = self
             .workspace
             .object_summary(id)?
@@ -1025,11 +1112,11 @@ impl Bridge {
                 if self.workspace.object_summary_at(&entry.path)?.is_none()
                     && let Some(existing) = self.read_text(&entry.path)
                 {
-                    let fallback = match classify(&entry.path) {
+                    let fallback = match space.classify(&entry.path) {
                         Some(VaultFileKind::Object(object_type)) => object_type,
                         _ => return Ok(Vec::new()),
                     };
-                    match parse_object(&existing, fallback, stem_of(&entry.path)) {
+                    match parse_object_in(&space, &existing, fallback, stem_of(&entry.path)) {
                         Ok(parsed) if parsed.has_id && parsed.document.id != id => {}
                         _ => return Ok(Vec::new()),
                     }
@@ -1059,12 +1146,24 @@ impl Bridge {
         &mut self,
         objects_before: &HashMap<String, SpaceEntry>,
         boards_before: &HashMap<String, SpaceEntry>,
+        file_before: &Option<String>,
         actor: &SyncActor,
         planned: &HashSet<String>,
     ) -> Result<Vec<LocalUpdate>, SyncError> {
-        let space = self.doc(SPACE_DOC);
         let mut updates = Vec::new();
         let mut failure = None;
+        let mut described = false;
+        match self.render_space_file(file_before, actor) {
+            Ok((produced, changed)) => {
+                updates.extend(produced);
+                described = changed;
+            }
+            Err(error) => {
+                self.problem(plec_core::space::SPACE_FILE, &error);
+                failure = Some(error);
+            }
+        }
+        let space = self.doc(SPACE_DOC);
         for (id, entry) in object_entries(&space) {
             if objects_before.get(&id) == Some(&entry) {
                 continue;
@@ -1090,6 +1189,12 @@ impl Bridge {
                 }
             }
         }
+        if described {
+            match self.reconcile_space(actor) {
+                Ok(produced) => updates.extend(produced),
+                Err(error) => failure = Some(error),
+            }
+        }
         if let Some(error) = failure {
             self.render_failed(SPACE_DOC, None, &error, actor);
         }
@@ -1097,6 +1202,12 @@ impl Bridge {
     }
 
     fn reconcile_space(&mut self, actor: &SyncActor) -> Result<Vec<LocalUpdate>, SyncError> {
+        if let Some(shared) = self.space_file_in_doc()
+            && self.workspace.space_file_text()?.as_ref() != Some(&shared)
+        {
+            self.workspace
+                .write_synced_space_file(Some(&shared), actor)?;
+        }
         let space = self.doc(SPACE_DOC);
         let mut updates = Vec::new();
         for (id, entry) in object_entries(&space) {
@@ -1106,7 +1217,7 @@ impl Bridge {
             }
         }
         for (id, entry) in board_entries(&space) {
-            if !is_board_path(&entry.path) {
+            if !self.is_board_path(&entry.path) {
                 continue;
             }
             if entry.trashed {
@@ -1127,7 +1238,7 @@ impl Bridge {
         actor: &SyncActor,
         render: bool,
     ) -> Result<Vec<LocalUpdate>, SyncError> {
-        if !is_object_path(&entry.path) {
+        if !self.is_object_path(&entry.path) {
             return Ok(Vec::new());
         }
         if entry.trashed {
@@ -1187,7 +1298,10 @@ impl Bridge {
         if !self.parses(&path) {
             return Ok(Vec::new());
         }
-        let expected = self.docs.get(&object_doc_id(id)).and_then(rendered_object);
+        let expected = self
+            .docs
+            .get(&object_doc_id(id))
+            .and_then(|doc| self.rendered_object(doc));
         let file = self.read_text(&path);
         if restored || expected.is_none() || file.is_none() || file == expected {
             return self.render_object(id, actor);
@@ -1223,7 +1337,7 @@ impl Bridge {
                 }
             };
         }
-        if file == rendered_object(&doc) {
+        if file == self.rendered_object(&doc) {
             return Ok(Vec::new());
         }
         self.stale.entry(doc_id.to_owned()).or_insert(base);
@@ -1391,7 +1505,7 @@ impl Bridge {
         entry: &SpaceEntry,
         actor: &SyncActor,
     ) -> Result<Vec<LocalUpdate>, SyncError> {
-        if !is_board_path(&entry.path) {
+        if !self.is_board_path(&entry.path) {
             return Ok(Vec::new());
         }
         let previous = before
@@ -1428,7 +1542,7 @@ impl Bridge {
         let Some(entry) = board_entry(&space, id) else {
             return Ok(Vec::new());
         };
-        if entry.trashed || !is_board_path(&entry.path) {
+        if entry.trashed || !self.is_board_path(&entry.path) {
             return Ok(Vec::new());
         }
         let existing = self.read_text(&entry.path);

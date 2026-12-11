@@ -156,7 +156,7 @@ fn note_body() -> String {
 }
 
 fn shared_note(first: &mut Space, second: &mut Space) -> String {
-    let mut draft = ObjectDraft::titled(ObjectType::Idea, "Shared idea");
+    let mut draft = ObjectDraft::titled(ObjectType::IDEA, "Shared idea");
     draft.body = note_body();
     let created = first.workspace.create_object(draft).expect("create");
     let updates = first.pump();
@@ -398,7 +398,7 @@ fn an_outside_edit_becomes_an_update() {
 #[test]
 fn remote_writes_do_not_echo_back() {
     let (mut first, mut second) = joined_pair();
-    let mut draft = ObjectDraft::titled(ObjectType::Concept, "Echo");
+    let mut draft = ObjectDraft::titled(ObjectType::CONCEPT, "Echo");
     draft.body = "Body".to_owned();
     let created = first.workspace.create_object(draft).expect("create");
     let updates = first.pump();
@@ -474,11 +474,11 @@ fn objects_created_with_the_same_name_on_both_sides_are_both_kept() {
     let (mut first, mut second) = joined_pair();
     let ann = first
         .workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "Twin"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "Twin"))
         .expect("ann's twin");
     let bob = second
         .workspace
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "Twin"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "Twin"))
         .expect("bob's twin");
     assert_eq!(ann.path, bob.path);
     let from_first = first.pump();

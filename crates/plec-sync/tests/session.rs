@@ -227,7 +227,7 @@ impl Member {
     }
 
     fn create(&self, title: &str, body: &str) -> String {
-        let mut draft = ObjectDraft::titled(ObjectType::Idea, title);
+        let mut draft = ObjectDraft::titled(ObjectType::IDEA, title);
         draft.body = body.to_owned();
         self.workspace.create_object(draft).expect("create").id
     }

@@ -1,7 +1,10 @@
 use std::collections::{BTreeMap, HashSet};
 
 use plec_core::board::{Canvas, CanvasEdge, CanvasNode};
-use plec_core::{FieldMap, FieldValue, ObjectDocument, ObjectType, Relation, RelationType};
+use plec_core::schema::{apply_defaults, field_spec, lenient_value, value_to_yaml};
+use plec_core::{
+    FieldMap, FieldValue, ObjectDocument, ObjectType, Relation, RelationType, SpaceDescription,
+};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 use serde_yaml::{Mapping, Value as YamlValue};
 use sha1::{Digest, Sha1};
@@ -48,6 +51,7 @@ const KEY_TRASHED: &str = "trashed";
 const KEY_SHA256: &str = "sha256";
 const KEY_SIZE: &str = "size";
 const KEY_NAME: &str = "name";
+const KEY_SPACE_FILE: &str = "space_yaml";
 const BOARD_KIND: &str = "board";
 const LARGEST_DOC_ID_BYTES: usize = 512;
 const URL_NAMESPACE: [u8; 16] = [
@@ -168,6 +172,24 @@ pub fn parse_doc_id(doc_id: &str) -> Option<DocKind> {
     None
 }
 
+fn split_fields(object: &ObjectDocument) -> (FieldMap, Mapping) {
+    let mut fields = FieldMap::new();
+    let mut extra = Mapping::new();
+    for (name, value) in &object.fields {
+        if field_spec(&object.object_type, name).is_some() {
+            fields.insert(name.clone(), value.clone());
+        } else {
+            extra.insert(YamlValue::from(name.as_str()), value_to_yaml(value));
+        }
+    }
+    for (key, value) in &object.extra {
+        if !extra.contains_key(key) {
+            extra.insert(key.clone(), value.clone());
+        }
+    }
+    (fields, extra)
+}
+
 pub fn write_object(txn: &mut TransactionMut, _doc: &Doc, object: &ObjectDocument) {
     let head = txn.get_or_insert_map(HEAD);
     head.try_update(txn, KEY_ID, object.id.as_str());
@@ -175,13 +197,40 @@ pub fn write_object(txn: &mut TransactionMut, _doc: &Doc, object: &ObjectDocumen
     head.try_update(txn, KEY_TITLE, object.title.as_str());
     head.try_update(txn, KEY_CREATED, object.created.as_str());
     head.try_update(txn, KEY_UPDATED, object.updated.as_str());
-    write_fields(txn, &object.fields);
+    let (fields, extra) = split_fields(object);
+    write_fields(txn, &fields);
     let tags = txn.get_or_insert_array(TAGS);
     write_strings(txn, &tags, &object.tags);
     write_relations(txn, &object.relations);
-    write_extra(txn, &object.extra);
+    write_extra(txn, &extra);
     let body = txn.get_or_insert_text(BODY);
     write_text(txn, &body, &object.body);
+}
+
+pub fn adopt_fields(space: &SpaceDescription, object: &mut ObjectDocument) {
+    let definitions = space.fields_of(&object.object_type);
+    for definition in definitions {
+        if object.fields.contains_key(&definition.name) {
+            continue;
+        }
+        if let Some(value) = object.extra.shift_remove(definition.name.as_str())
+            && let Some(value) = lenient_value(definition, &value)
+        {
+            object.fields.insert(definition.name.clone(), value);
+        }
+    }
+    let added: Vec<_> = definitions
+        .iter()
+        .filter(|definition| !definition.builtin)
+        .cloned()
+        .collect();
+    apply_defaults(&added, &mut object.fields);
+}
+
+pub fn read_object_in(space: &SpaceDescription, doc: &Doc) -> Option<ObjectDocument> {
+    let mut object = read_object(doc)?;
+    adopt_fields(space, &mut object);
+    Some(object)
 }
 
 pub fn object_head_id(doc: &Doc) -> Option<String> {
@@ -300,6 +349,24 @@ pub fn space_name(doc: &Doc) -> Option<String> {
     let txn = doc.transact();
     let meta = txn.get_map(META)?;
     string_at(&txn, &meta, KEY_NAME)
+}
+
+pub fn set_space_file(txn: &mut TransactionMut, _doc: &Doc, text: Option<&str>) {
+    let meta = txn.get_or_insert_map(META);
+    match text {
+        Some(text) => {
+            meta.try_update(txn, KEY_SPACE_FILE, text);
+        }
+        None => {
+            meta.remove(txn, KEY_SPACE_FILE);
+        }
+    }
+}
+
+pub fn space_file(doc: &Doc) -> Option<String> {
+    let txn = doc.transact();
+    let meta = txn.get_map(META)?;
+    string_at(&txn, &meta, KEY_SPACE_FILE)
 }
 
 fn space_child<T: ReadTxn>(txn: &T, root: &str, key: &str) -> Option<MapRef> {
@@ -499,8 +566,18 @@ fn write_fields(txn: &mut TransactionMut, fields: &FieldMap) {
     }
     for (name, value) in fields {
         match value {
-            FieldValue::Text(text) => {
+            FieldValue::Text(text) | FieldValue::Date(text) => {
                 map.try_update(txn, name.as_str(), text.as_str());
+            }
+            FieldValue::Bool(flag) => {
+                map.try_update(txn, name.as_str(), *flag);
+            }
+            FieldValue::Number(number) => {
+                if read_field(txn, &map, name).and_then(|current| current.as_number())
+                    != Some(*number)
+                {
+                    map.insert(txn, name.as_str(), Any::Number(Number::Float(*number)));
+                }
             }
             FieldValue::Integer(number) => {
                 if read_field(txn, &map, name) != Some(value.clone()) {
@@ -524,7 +601,12 @@ fn write_fields(txn: &mut TransactionMut, fields: &FieldMap) {
 fn read_field<T: ReadTxn>(txn: &T, map: &MapRef, name: &str) -> Option<FieldValue> {
     match map.get(txn, name)? {
         Out::Any(Any::String(text)) => Some(FieldValue::Text(text.to_string())),
-        Out::Any(Any::Number(number)) => integer_of(number).map(FieldValue::Integer),
+        Out::Any(Any::Number(number)) => Some(match (integer_of(number), number) {
+            (Some(integer), _) => FieldValue::Integer(integer),
+            (None, Number::Float(float)) => FieldValue::Number(float),
+            (None, Number::Int(integer)) => FieldValue::Integer(integer),
+        }),
+        Out::Any(Any::Bool(flag)) => Some(FieldValue::Bool(flag)),
         Out::Any(other) => Some(FieldValue::Text(any_text(&other))),
         Out::YArray(array) => Some(FieldValue::List(strings_of(txn, &array))),
         _ => None,
