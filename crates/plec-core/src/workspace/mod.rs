@@ -2,6 +2,7 @@ mod boards;
 mod import;
 mod journal;
 mod objects;
+mod project;
 mod space;
 mod sync;
 mod synced;
@@ -26,6 +27,7 @@ use crate::index::{
     TagCount, VaultCounts,
 };
 use crate::model::{ObjectRef, ObjectType, RelationType};
+use crate::project::ProjectCache;
 use crate::seed::{
     HYPOTHESIS_BOARD, Language, PIPELINE_BOARD, direction_seeds, hypothesis_canvas,
     hypothesis_seed, pipeline_canvas,
@@ -43,6 +45,7 @@ use objects::draft_from_seed;
 use space::load_space_state;
 use sync::Inner;
 
+pub use project::NOT_A_PROJECT;
 pub use space::{FieldDraft, FieldPatch, SpaceSetup, TypeDraft, TypePatch, identifier_from};
 pub use synced::SyncActor;
 pub use views::{
@@ -58,6 +61,7 @@ pub struct Workspace {
     observers: Mutex<Vec<Arc<dyn VaultObserver>>>,
     watcher: Mutex<Option<WatchHandle>>,
     actor: Mutex<Option<Actor>>,
+    project: Mutex<ProjectCache>,
 }
 
 #[derive(Clone)]
@@ -128,6 +132,7 @@ impl Workspace {
             observers: Mutex::new(Vec::new()),
             watcher: Mutex::new(None),
             actor: Mutex::new(None),
+            project: Mutex::new(ProjectCache::default()),
         }))
     }
 

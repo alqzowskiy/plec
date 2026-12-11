@@ -12,6 +12,7 @@ pub mod frontmatter;
 pub mod index;
 pub mod links;
 pub mod model;
+pub mod project;
 pub mod schema;
 pub mod seed;
 pub mod settings;
@@ -31,6 +32,9 @@ pub use index::{
 pub use model::{
     BuiltinKind, FieldMap, FieldValue, ObjectDocument, ObjectRef, ObjectType, Relation,
     RelationType,
+};
+pub use project::{
+    Freshness, NoteStaleness, ProjectReport, ProjectStatus, RootState, SourceState, StaleReason,
 };
 pub use schema::{FieldDefinition, FieldKind, FieldPlacement};
 pub use seed::Language;
