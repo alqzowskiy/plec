@@ -85,6 +85,7 @@ struct ActivityScreen: View {
         let objects: Int
         let boards: Int
         let trash: Int
+        let journal: Int
         let vault: String
     }
 
@@ -133,6 +134,7 @@ struct ActivityScreen: View {
                 objects: model.objectsVersion,
                 boards: model.boardsVersion,
                 trash: model.trashVersion,
+                journal: model.agentActivity.journalVersion,
                 vault: model.vaultPath
             )
         ) {

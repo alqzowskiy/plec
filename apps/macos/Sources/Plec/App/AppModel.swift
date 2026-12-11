@@ -40,6 +40,7 @@ final class AppModel {
         didSet {
             reportViewing()
             locationMayHaveChanged()
+            agentActivity.isActivityOpen = selection == .activity
         }
     }
     var selectedObjectID: String? {
@@ -91,6 +92,7 @@ final class AppModel {
     let pdfDownloads: PDFDownloadQueue
     let teams: TeamsModel
     let navigationMemory: NavigationMemory
+    let agentActivity: AgentActivityModel
 
     private var changeTask: Task<Void, Never>?
 
@@ -100,11 +102,13 @@ final class AppModel {
         sync: SyncSessionModel? = nil,
         pdfDownloads: PDFDownloadQueue = PDFDownloadQueue(),
         teams: TeamsModel? = nil,
-        navigationMemory: NavigationMemory = .live()
+        navigationMemory: NavigationMemory = .live(),
+        agentActivity: AgentActivityModel? = nil
     ) {
         let teamSpaces = teamSpaces ?? .live(account: account)
         self.account = account
         self.navigationMemory = navigationMemory
+        self.agentActivity = agentActivity ?? AgentActivityModel()
         self.teamSpaces = teamSpaces
         self.pdfDownloads = pdfDownloads
         self.sync = sync ?? SyncSessionModel(account: account, teamSpaces: teamSpaces)
@@ -155,6 +159,7 @@ final class AppModel {
 
     private func showFirstSpaceScreen() {
         changeTask?.cancel()
+        agentActivity.close()
         sync.close()
         if let previous = client?.workspace {
             previous.stopWatching()
@@ -243,6 +248,7 @@ final class AppModel {
         commitPendingLocation()
         phase = .loading
         changeTask?.cancel()
+        agentActivity.close()
         sync.close()
         if let previous = client?.workspace {
             previous.stopWatching()
@@ -267,6 +273,7 @@ final class AppModel {
             spaceLink = syncLink(spacePath: vaultPath)
             refreshSpaces()
             await refreshSidebar()
+            await agentActivity.open(space: vaultPath, journal: AgentActivityModel.journal(of: opened))
             await restoreLastLocation()
             phase = .ready
             await sync.open(workspace: workspace, path: vaultPath)
@@ -404,6 +411,7 @@ final class AppModel {
         var objectsChanged = false
         var boardsChanged = false
         var trashChanged = false
+        var activityChanged = false
         for change in batch {
             switch change {
             case .objectChanged(let id):
@@ -429,6 +437,8 @@ final class AppModel {
                 objectsChanged = true
                 boardsChanged = true
                 trashChanged = true
+            case .activityChanged:
+                activityChanged = true
             }
         }
         changedObjectIDs = changedObjects
@@ -440,6 +450,11 @@ final class AppModel {
         }
         if trashChanged {
             trashVersion += 1
+        }
+        if activityChanged {
+            Task {
+                await agentActivity.refresh()
+            }
         }
         Task {
             await refreshSidebar()
