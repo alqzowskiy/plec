@@ -14,7 +14,9 @@ There is no AI inside the app. Plec ships an MCP server instead, so Claude or an
 
 ## What it does
 
-- **Four kinds of objects.** Papers, concepts, ideas and directions, each with the fields that matter for it, plus tags and typed relations: relates to, supports, contradicts, builds on, part of.
+- **Tabs that fit the work.** A space has its own tabs, each a kind of note with its fields, icon and color, described in a plain `space.yaml`. A new space starts from a preset: Research with papers, concepts, ideas and directions, Project, or Blank. Add, rename, reorder and hide tabs and their fields in Settings. Every note has tags and typed relations: relates to, supports, contradicts, builds on, part of.
+- **List, table or kanban.** Show any tab as a list, as a table you sort and edit in place, or as a kanban with a column for each choice, where dragging a card changes its value.
+- **Project memory.** A Project space keeps what an agent learns about a code project: an overview, modules, decisions, terms and tasks, each pointing to the source files it describes. The agent fills it over MCP and reads it back next time instead of reading the whole codebase again.
 - **Links that work everywhere.** Type `[[` to link to anything. Backlinks appear on their own, and renaming an object rewrites the links that point to it.
 - **Spaces.** Keep each project in its own space, a separate folder with its own objects and boards, and switch between them from the sidebar.
 - **Team mode.** Share a space with your team and edit it together at the same time. Everyone keeps plain files on their own Mac, edits to the same note are merged, and the home page shows who is online. It is optional and free for now; see [docs/TEAM.md](docs/TEAM.md).
@@ -83,7 +85,7 @@ Every object is a Markdown file with YAML frontmatter, named after its title. Bo
 | ⇧⌘N | New board |
 | ⇧⌘A | Import a paper |
 | ⌥Space | Quick capture, from any app |
-| ⌘1 to ⌘4 | Papers, Concepts, Ideas, Directions |
+| ⌘1 to ⌘9 | The tabs of the space, in order |
 | ⌘F | Filter the current list |
 | ⌘⌫ | Move to trash; on a board, delete the selected cards |
 
