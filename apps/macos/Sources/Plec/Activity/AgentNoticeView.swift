@@ -48,9 +48,20 @@ struct AgentMark: View {
 struct AgentNoticeView: View {
     let notice: AgentNotice
     let onShow: () -> Void
-    @State private var isShowHovered = false
 
     static let maximumWidth: CGFloat = 520
+
+    var body: some View {
+        AgentNoticeContent(notice: notice, onShow: onShow)
+            .glassSurface(in: Capsule(), tint: Palette.sidebar.opacity(0.5))
+            .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
+    }
+}
+
+struct AgentNoticeContent: View {
+    let notice: AgentNotice
+    let onShow: () -> Void
+    @State private var isShowHovered = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -76,8 +87,6 @@ struct AgentNoticeView: View {
         .padding(.leading, 12)
         .padding(.trailing, 6)
         .frame(height: 36)
-        .glassSurface(in: Capsule(), tint: Palette.sidebar.opacity(0.5))
-        .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
         .accessibilityElement(children: .contain)
     }
 }

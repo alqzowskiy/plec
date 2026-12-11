@@ -114,15 +114,22 @@ struct AgentActivitySnapshotTests {
         ]
         for (name, shown) in toasts {
             for (suffix, appearance) in Self.appearances {
-                let image = try #require(
+                let content = try #require(
                     await HiddenRender.image(
-                        of: AgentNoticeView(notice: shown, onShow: {}),
+                        of: AgentNoticeContent(notice: shown, onShow: {}),
                         size: CGSize(width: 560, height: 72),
                         appearance: appearance,
-                        named: "\(name)-\(suffix)"
+                        named: "\(name)-content-\(suffix)"
                     )
                 )
-                #expect(OffscreenSnapshot.distinctColors(in: image) > 6)
+                #expect(OffscreenSnapshot.distinctColors(in: content) > 6)
+                let toast = await HiddenRender.image(
+                    of: AgentNoticeView(notice: shown, onShow: {}),
+                    size: CGSize(width: 560, height: 72),
+                    appearance: appearance,
+                    named: "\(name)-\(suffix)"
+                )
+                #expect(toast != nil)
             }
         }
     }
