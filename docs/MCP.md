@@ -74,9 +74,21 @@ The app keeps each project in its own space. The server works in one space at a 
 
 Ids and revisions belong to one space and mean nothing in another.
 
+## Types of a space
+
+A space describes its tabs in `space.yaml` (see [DATA_FORMAT.md](DATA_FORMAT.md#space-description)). Without that file it is a Research space with the types `paper`, `concept`, `idea` and `direction`. Every tool that takes or returns a type uses the type ids of the current space:
+
+- The tool schemas list the type ids of the space in `enum`, and the description of `fields` in `create_object` lists the fields of each type. They are built from the description every time the tools are listed.
+- When `space.yaml` changes, or `switch_space` moves to another space, the server sends `notifications/tools/list_changed`, so a client that listens lists the tools again.
+- An id the space does not have is rejected with `invalid_argument`, and the message lists the ids it has.
+- `describe_space` returns the types with their folders and fields.
+- When `space.yaml` has a mistake, the space keeps its last valid description and every answer carries `space_problems`, a list of what is wrong.
+
+The import tools, `import_arxiv`, `import_doi` and `import_bibtex`, only create papers. In a space without the `paper` type they fail with `invalid_argument`.
+
 ## What the server tells the model
 
-The `instructions` sent at start describe the object types and their fields, the two starter boards, and the working rules:
+The `instructions` sent at start describe the object types and their fields, the two starter boards, and the working rules. A space with a `space.yaml` gets instructions written from its description: its own types and fields, a pointer to `describe_space`, and only the rules that apply to the types it has.
 
 - Do not write the body of a concept or an idea unless the user explicitly asks. Importing, fields, tags, relations and board layout are fine.
 - `update_object` needs the revision from the latest read.
@@ -86,7 +98,7 @@ The `instructions` sent at start describe the object types and their fields, the
 
 ## Answers and errors
 
-Every answer is one text item with compact JSON. Each one has `space`, and `notice` when the app is showing a different space; the examples below leave both out. Lists are paged and never return more than 100 entries. Paged answers carry `total`, `offset` and `has_more`.
+Every answer is one text item with compact JSON. Each one has `space`, `notice` when the app is showing a different space, and `space_problems` when `space.yaml` has a mistake; the examples below leave them out. Lists are paged and never return more than 100 entries. Paged answers carry `total`, `offset` and `has_more`.
 
 A failed call returns `isError: true` and this shape:
 
@@ -130,6 +142,18 @@ Takes the name from `list_spaces`, in any letter case, or the folder path. Retur
 {"switched":true,"path":"/Users/you/Documents/Plec Spaces/Side project","counts":{"papers":12,"concepts":4,"ideas":3,"directions":7,"boards":2},"space":"Side project"}
 ```
 
+#### `describe_space`
+
+```json
+{}
+```
+
+```json
+{"preset":"project","source":"file","types":[{"id":"task","name":"Tasks","singular":"Task","folder":"Tasks","builtin":null,"icon":"checklist","color":"green","view":"kanban","group_by":"status","hidden":false,"count":3,"fields":[{"name":"status","label":"Status","kind":"choice","choices":["todo","doing","done"],"default":"todo","builtin":false},{"name":"due","label":"Due date","kind":"date","builtin":false}]}],"project":{"root":"../my-app"}}
+```
+
+Types come in tab order. `builtin` names the built-in kind of a type or is `null` for a type of the space's own. `name` and `singular` are the English names for built-in types that do not set their own. `group_by` is the choice field a kanban board groups by, `count` the number of objects. `source` says where the description comes from: `builtin` for a space without `space.yaml`, `file`, `cache` when `space.yaml` has a mistake and the last valid copy is used, or `fallback` when there is no valid copy either. Then `problems` lists what is wrong.
+
 ### Reading
 
 #### `search`
@@ -146,7 +170,7 @@ Full-text search across titles, bodies, fields and tags. Word prefixes match.
 
 #### `list_objects`
 
-Filters: `type`, `direction` (title or id), `tag`, `status`, `stance`. Sorting: `sort` is one of `title`, `year`, `created`, `updated`, `status`, `stance`, `directions`, and `descending` reverses it. Paging: `limit` up to 100, default 50, and `offset`.
+Filters: `type`, `direction` (title or id), `tag`, `status`, `stance`, and `filters`, an object of field names and values such as `{"status": "todo", "done": false}`, where a list value matches objects that carry every listed item. Sorting: `sort` is one of `title`, `year`, `created`, `updated`, `status`, `stance`, `directions`; `sort_field` sorts by any field of the type instead, with empty values last; `descending` reverses either. Paging: `limit` up to 100, default 50, and `offset`.
 
 ```json
 {"type": "paper", "direction": "Mode Collapse", "status": "to_read", "sort": "year", "descending": true}
@@ -197,7 +221,7 @@ Creates one to twenty objects in order.
 
 If an object in the batch is rejected, the ones before it stay created and the answer adds `failed_index` and `error`.
 
-Field values are text, an integer or a list of strings. The field names of each type are listed in [DATA_FORMAT.md](DATA_FORMAT.md). Papers, concepts and ideas are filed under directions with the `directions` list. A direction says what it covers in its body; `description` is still accepted for files written by earlier versions.
+Field values are text, an integer or a list of strings. A checkbox field also takes `true` and `false`, a number field takes fractions, and a date field takes `YYYY-MM-DD`. The field names of each built-in type are listed in [DATA_FORMAT.md](DATA_FORMAT.md), and `describe_space` lists the fields of every type of the space. Each value is checked against its field, and a field the type does not have is rejected. Papers, concepts and ideas are filed under directions with the `directions` list. A direction says what it covers in its body; `description` is still accepted for files written by earlier versions.
 
 #### `import_arxiv`
 

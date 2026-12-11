@@ -48,7 +48,8 @@ Plec is a small Rust core with thin shells around it. The core owns every rule a
 
 | Module | Responsibility |
 |---|---|
-| `model`, `schema` | Object types, relations, field values, and the table of fields each type has. The interface builds its property editor from this table. |
+| `model`, `schema` | Type ids, relations, field values, field kinds, and the fields of the four built-in types. A type id is a string; `paper`, `concept`, `idea` and `direction` are constants, and behaviour that belongs to one of them (paper import, the PDF reader, `directions`, the pipeline stage) is keyed by its `BuiltinKind`. |
+| `space` | The space description: reading and checking `space.yaml`, writing it back with unknown keys kept, the Research, Project and Blank presets, and classifying a path by the folder of its type. Without `space.yaml` the description is the Research one. |
 | `frontmatter` | Splitting a file into YAML and body, lenient reading, canonical writing that keeps unknown keys. |
 | `vault` | Folder layout, file names from titles, atomic writes, content revisions, scanning. |
 | `links` | Finding `[[wikilinks]]` with a real Markdown parser, rewriting them on rename, plain-text previews. |
@@ -61,7 +62,7 @@ Plec is a small Rust core with thin shells around it. The core owns every rule a
 | `export` | One self-contained HTML page for a whole space, with boards drawn as SVG. |
 | `activity` | The journal of changes made through an agent: what changed, by whom, and the file contents before and after, so a change can be undone exactly. |
 | `watch` | File watching with batching. |
-| `workspace` | The facade. Opens a vault and exposes every operation. |
+| `workspace` | The facade. Opens a vault, loads its description, and exposes every operation, including reading and changing the tabs. |
 | `settings` | Location of the chosen vault, shared by the app and the server. |
 | `agents` | Where each supported agent keeps its MCP settings and in which format, planning a change as a diff, applying it with a backup. |
 | `update` | Asking GitHub for the latest release, comparing versions, downloading the package and verifying its checksum. |
@@ -69,7 +70,9 @@ Plec is a small Rust core with thin shells around it. The core owns every rule a
 
 ### Workspace
 
-`Workspace` is what callers hold. It keeps one mutex around the index and an in-memory map of every file it has seen, with its revision. All operations go through that lock, so a multi-step change such as a rename can not interleave with a reindex.
+`Workspace` is what callers hold. It keeps one mutex around the index, the loaded space description and an in-memory map of every file it has seen, with its revision. All operations go through that lock, so a multi-step change such as a rename can not interleave with a reindex.
+
+Folder lookup, field validation, the index, export, the activity journal, trash and sync all ask the loaded description which folder belongs to which type and which fields a type has. When `space.yaml` changes, by hand, through the app or through sync, the workspace reloads it under the lock, creates the folders of new types and rebuilds the index from the files. A `space.yaml` with a mistake leaves the last valid description, cached in `.plec/space.cache.yaml`, in place and is reported instead.
 
 A write goes like this:
 
@@ -106,6 +109,8 @@ With 10 000 objects on an Apple silicon laptop, a cold index takes about 1.3 sec
 
 A thin adapter built on the official Rust MCP SDK. Each tool parses its arguments, runs one core call on a blocking thread and renders the result as compact JSON. Core errors become tool errors with a stable `code`. The server holds a `Workspace` with its own watcher, so it sees edits made by the app or by other programs while a session is open.
 
+Type ids in the tool schemas come from the space description: every time the tools are listed, the schemas are filled with the ids and fields of the current space, and the server sends `notifications/tools/list_changed` when `space.yaml` changes. A Research space gets the same instructions and schemas as before.
+
 ## plec-ffi
 
 The core is exposed to native interfaces through [UniFFI](https://mozilla.github.io/uniffi-rs/) with procedural macros, without an interface definition file.
@@ -114,6 +119,7 @@ The core is exposed to native interfaces through [UniFFI](https://mozilla.github
 - Calls are synchronous. The interface runs them off its main thread.
 - Change notifications arrive through one foreign-implemented trait, `VaultObserver`, called from a background thread.
 - Boards cross the boundary as plain lists of nodes and edges. On save the layer merges them into the existing file so that keys written by other applications survive.
+- `ObjectType` is a custom type over a string. In Swift it is `struct ObjectType: Hashable, Sendable { let id: String }` with `.paper`, `.concept`, `.idea` and `.direction` as static members, defined in `apps/macos/Sources/PlecCore` and wired up in `crates/plec-ffi/uniffi.toml`.
 - UniFFI is pinned to the newest version that the C# generator supports.
 
 ## plec-sync
@@ -121,6 +127,7 @@ The core is exposed to native interfaces through [UniFFI](https://mozilla.github
 The client side of team mode, described for users in [TEAM.md](TEAM.md). The server it talks to is a separate service run by Plec.
 
 - Every object, every board and the space itself (the list of objects and boards with their paths) is a [Yjs](https://yjs.dev) document, kept through [Yrs](https://github.com/y-crdt/y-crdt). Edits from several people merge without conflicts.
+- The text of `space.yaml` lives in the space document under its own key, `space_yaml` in the `meta` map, and is replaced as a whole, never merged. A remote change rewrites the file and reloads the description before any object is placed; a local change replaces the key. Objects in the folders of custom types sync like the built-in ones. Fields that version 0.5.0 does not know, the added fields of built-in types and all fields of custom types, are stored with the unknown frontmatter keys of the object document, so older clients keep them. Older clients skip entries whose folders they do not know and ignore the new key.
 - The files stay the source of truth. The bridge turns a changed file into a document update by diffing it against the document, and writes a merged document back to its file. Files edited while the app was closed are diffed in the same way when the session starts.
 - State lives in `.plec/sync/` inside the space: `link.json` says which shared space and account the folder belongs to, `docs/` holds the documents, `pending.log` keeps updates that have not reached the server, and `cursor.json` records how far the folder has caught up. A folder without `link.json` never starts a session.
 - The session runs on background threads over one WebSocket connection. It sends local updates, applies remote ones, shares presence, reconnects with backoff, and falls back to fetching whole documents when it is too far behind.

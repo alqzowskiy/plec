@@ -8,6 +8,7 @@ This document is the specification of that folder. The reference implementation 
 
 ```
 Plec/
+├── space.yaml     optional, see "Space description" below
 ├── Papers/        *.md
 ├── Concepts/      *.md
 ├── Ideas/         *.md
@@ -17,18 +18,21 @@ Plec/
 └── .plec/
     ├── config.json
     ├── index.sqlite
+    ├── space.cache.yaml
     ├── activity/
     ├── backups/
     └── trash/
 ```
 
+This is the layout of a Research space, the default. A space with a `space.yaml` has one folder per type it describes instead, for example `Overview/`, `Modules/`, `Decisions/`, `Terms/` and `Tasks/` in a Project space. `Boards/` and `Attachments/` are always there.
+
 A vault can be any folder. The app creates new ones under `~/Documents/Plec Spaces` on macOS and `%USERPROFILE%\Documents\Plec Spaces` on Windows. If only the `Plura Spaces` folder made by an earlier version exists there, new spaces keep going into it.
 
-Subfolders inside the four object folders are allowed. The type of a file without a `type` key comes from its top-level folder. Files and folders whose name starts with a dot are ignored.
+Subfolders inside the object folders are allowed. The type of a file without a `type` key comes from its top-level folder. Files and folders whose name starts with a dot are ignored.
 
 You can have several vaults. The app calls them spaces and lets you switch between them; each one is an independent folder with this layout, and nothing is shared between them.
 
-Everything under `.plec/` is owned by Plec. `index.sqlite` is a cache that can be deleted at any time and is rebuilt from the files. `config.json` holds the format version. `activity/` is the journal of changes made by agents, with the earlier contents of the files they touched; deleting it only loses the ability to undo those changes. `backups/` keeps the original of a PDF from before Plec first wrote highlights into it, under the same relative path, for example `.plec/backups/Attachments/1706.03762.pdf`. Backups are never indexed or searched, and they can be deleted at any time. `sync/` exists only in a space shared through team mode and holds its sync state, described in [ARCHITECTURE.md](ARCHITECTURE.md#plec-sync); deleting it turns the folder back into an ordinary space.
+Everything under `.plec/` is owned by Plec. `index.sqlite` is a cache that can be deleted at any time and is rebuilt from the files. `config.json` holds the format version. `activity/` is the journal of changes made by agents, with the earlier contents of the files they touched; deleting it only loses the ability to undo those changes. `backups/` keeps the original of a PDF from before Plec first wrote highlights into it, under the same relative path, for example `.plec/backups/Attachments/1706.03762.pdf`. Backups are never indexed or searched, and they can be deleted at any time. `sync/` exists only in a space shared through team mode and holds its sync state, described in [ARCHITECTURE.md](ARCHITECTURE.md#plec-sync); deleting it turns the folder back into an ordinary space. `space.cache.yaml` is a copy of the last valid `space.yaml`, used when the file has a mistake; it exists only in spaces that have a `space.yaml`.
 
 Versions before 0.3.0, when the app was called Plura, kept this folder as `.plura/`. The first time Plec opens such a vault, it renames `.plura/` to `.plec/`, so the index, the trash and the activity journal carry over, and changes recorded before the rename can still be undone. If both folders exist, `.plec/` is used and `.plura/` is left as it is.
 
@@ -65,13 +69,15 @@ Free Markdown written by you. See [[Entropy]].
 | Key | Meaning |
 |---|---|
 | `id` | Stable identifier, a UUID. Relations and board cards point to it, so renaming a file never breaks them. |
-| `type` | `paper`, `concept`, `idea` or `direction`. |
+| `type` | The type id: `paper`, `concept`, `idea`, `direction`, or a type id from `space.yaml`. |
 | `title` | Display title. May contain characters that are not allowed in file names. |
 | `tags` | List of tags without the leading `#`. |
 | `relations` | List of `{type, target_id}`. Types: `relates_to`, `supports`, `contradicts`, `builds_on`, `part_of`. |
 | `created`, `updated` | RFC 3339 timestamps in UTC. `updated` changes when Plec writes the file. |
 
 ### Keys by type
+
+These are the built-in types. A space can give them extra fields and add types of its own in `space.yaml`, see below.
 
 | Type | Keys |
 |---|---|
@@ -84,23 +90,25 @@ A direction says what it covers in its Markdown body. Files from earlier version
 
 Empty values are left out of the file. Choice keys with a default (`stance`, both `status` keys) are always written.
 
-Plec writes keys in a fixed order: `id`, `type`, `title`, the type keys in the order above, `tags`, `relations`, `created`, `updated`, then every key it does not know. Unknown keys are preserved exactly, in their original order, so properties added by Obsidian or by plugins survive.
+Plec writes keys in a fixed order: `id`, `type`, `title`, the type keys in the order above followed by the fields the space adds in the order of `space.yaml`, `tags`, `relations`, `created`, `updated`, then every key it does not know. Unknown keys are preserved exactly, in their original order, so properties added by Obsidian or by plugins survive. A field removed from `space.yaml` becomes such an unknown key: its values stay in the files.
 
 ### Reading is lenient
 
 Files are edited by people and by other tools, so reading accepts more than writing produces:
 
-- a number where text is expected, and numeric text where an integer is expected;
+- a number where text is expected, and numeric text where an integer or a number is expected;
 - a single value where a list is expected;
 - `tags` as a comma separated string, with or without `#`;
 - an unknown choice value, which falls back to the default;
+- `yes`, `no`, `true`, `false`, `on`, `off`, `1` and `0` for a checkbox;
+- a date with a time part, such as `2026-12-11T09:30:00Z`, which keeps only the date;
 - Windows line endings and a byte order mark.
 
 A file whose frontmatter is not valid YAML is skipped and left untouched.
 
 ### Files created elsewhere
 
-A Markdown file dropped into an object folder by another tool shows up in Plec immediately, even without frontmatter. Its title is the file name, its type comes from the folder, and it gets a temporary identifier derived from its path.
+A Markdown file dropped into an object folder by another tool shows up in Plec immediately, even without frontmatter. Its title is the file name, its type comes from the folder, and it gets a temporary identifier derived from its path. A file whose `type` names a type the space does not have is read with the type of its folder.
 
 Plec does not rewrite such a file on sight. The frontmatter is added the first time Plec itself changes the object or needs a stable identifier for it: when you edit it in Plec, link another object to it, put it on a board or move it to the trash.
 
@@ -113,6 +121,96 @@ The file name is the title with only the problematic characters removed, so `Mod
 Removed characters: `\ / : * ? " < > |`, control characters, and `# ^ [ ]` because they break wikilinks. Whitespace is collapsed, leading and trailing dots and spaces are dropped, the name is limited to 120 characters, and names reserved on Windows get a trailing underscore. An empty result becomes `Untitled`. When a name is taken, ` 2`, ` 3` and so on are appended. The check ignores letter case.
 
 Changing the title in Plec renames the file.
+
+## Space description
+
+`space.yaml` in the root of the vault describes the tabs of the space: its object types, their fields, icon, color and default view. The file is optional. Without it the space is a Research space with the four built-in types above, and Plec never writes `space.yaml` into such a space unless you change its tabs or create the space from another preset.
+
+```yaml
+version: 1
+preset: project
+types:
+  - id: paper
+    builtin: paper
+  - id: task
+    name: Tasks
+    singular: Task
+    folder: Tasks
+    icon: checkmark.circle
+    color: green
+    view: kanban
+    group_by: status
+    fields:
+      - name: status
+        kind: choice
+        choices: [todo, doing, done]
+        default: todo
+      - name: due
+        label: Due date
+        kind: date
+      - name: done
+        kind: checkbox
+project:
+  root: ../my-app
+```
+
+The order of `types` is the order of the tabs.
+
+### Types
+
+| Key | Meaning |
+|---|---|
+| `id` | Lowercase letters, digits and underscores, starting with a letter. Unique. It is the value of `type` in the files of this type. |
+| `builtin` | `paper`, `concept`, `idea` or `direction` for a built-in type. It must match the id and can be left out, since those four ids are always built in. |
+| `name`, `singular` | Tab name and the name of one object, for example `Tasks` and `Task`. Required for a custom type. A built-in type keeps its translated names unless they are given. |
+| `folder` | Folder of the type's files, a single folder name. Required for a custom type. Two types cannot share a folder. `Boards` and `Attachments` are taken, and so are `Papers`, `Concepts`, `Ideas` and `Directions`, which always belong to the built-in types, even in a space that does not use them, so that clients from before 0.6.0 never mistake a custom type for a built-in one. |
+| `icon` | An SF Symbol name. The app shows `doc.text` for a name it does not know. |
+| `color` | `blue`, `green`, `orange`, `purple`, `pink`, `red`, `yellow`, `teal`, `gray` or `brown`. Anything else becomes the default: gray, or the usual color of a built-in type. |
+| `view` | `list` (default), `table` or `kanban`. |
+| `group_by` | The choice field whose values become the kanban columns. Defaults to the first choice field; without one there is no kanban. |
+| `hidden` | `true` hides the tab from the sidebar and the lists. The files stay where they are. |
+| `fields` | The fields of the type, below. A built-in type always has its built-in fields; `fields` can only add more, and a built-in field cannot be listed again. |
+
+Keys Plec does not know are kept when Plec rewrites the file.
+
+### Fields
+
+| Key | Meaning |
+|---|---|
+| `name` | The frontmatter key, lowercase letters, digits and underscores, starting with a letter. `id`, `type`, `title`, `tags`, `relations`, `created` and `updated` are taken. |
+| `label` | Text shown in the app. Without it the app shows the name with underscores as spaces, so `due_date` becomes "Due date". |
+| `kind` | One of the kinds below. |
+| `choices`, `default` | For a `choice` field: the allowed values, written in lowercase, and the optional value a new object starts with. |
+
+| Kind | Written as |
+|---|---|
+| `text` | A string on one line. |
+| `long_text` | A string that may span lines. |
+| `integer` | A whole number. |
+| `number` | A number, written without `.0` when it is whole. |
+| `list` | A list of strings. |
+| `choice` | One of the `choices`. |
+| `date` | `YYYY-MM-DD`, for example `2026-12-31`. |
+| `checkbox` | `true` or `false`. |
+| `url` | A link as a string. |
+
+### Presets
+
+A new space starts from a preset. The names of the presets and of their tabs follow the language of the space, English or Russian, while folder names stay English so links and tools are predictable.
+
+| Preset | Tabs |
+|---|---|
+| Research | The four built-in types. Nothing is written to `space.yaml`, and the example notes can be added. |
+| Project | Memory about a code project. `overview` (Overview), `module` (Modules), `decision` (Decisions, `status`: `proposed`, `accepted` by default, `superseded`), `term` (Terms, `aliases` list) and `task` (Tasks, `status`: `todo` by default, `doing`, `done`, shown as a kanban board). Every type has `sources`, a list of paths relative to the code folder, and every type except `task` has `verified`, the commit the note was last checked against. `project.root` is the code folder, relative to the space folder when possible. |
+| Blank | One tab, `note` (Notes), in `Notes/`. |
+
+### Mistakes and changes
+
+When `space.yaml` cannot be used, because it is not valid YAML, an id is repeated, a kind is unknown, a custom type has no folder or two types share a folder, the space opens with the last valid description, kept in `.plec/space.cache.yaml`, or as a Research space if there has never been one. The app and the MCP server report what is wrong. Plec never overwrites a `space.yaml` that has a mistake on its own.
+
+The file is watched like every other file, so editing it by hand, or a teammate changing it, updates the open app and the MCP server right away. When the types change, the index is rebuilt from the files. Changes made in the app are written with a revision check, like objects: the revision of `space.yaml` is the SHA-256 of its content.
+
+In a shared space, `space.yaml` travels with the space as a whole: the last change wins, it is never merged line by line.
 
 ## Links
 
@@ -174,6 +272,6 @@ The Plec app, the MCP server and any other editor may change the vault at the sa
 
 ## Starter data
 
-A new space is empty unless you ask for the example research notes when creating it. Opening an existing folder in the app never adds them, even when the folder is empty. The example consists of seven direction files, each describing itself in its text, the idea with the main hypothesis, and the boards `Pipeline` and `Hypothesis`. Texts and section labels follow the system language, English or Russian.
+A new Research space is empty unless you ask for the example research notes when creating it. Spaces made from the other presets never get them. Opening an existing folder in the app never adds them, even when the folder is empty. The example consists of seven direction files, each describing itself in its text, the idea with the main hypothesis, and the boards `Pipeline` and `Hypothesis`. Texts and section labels follow the system language, English or Russian.
 
 The MCP server adds the same example when it is pointed with `--vault` at a folder that is completely empty. A folder that already contains anything visible is never seeded.
