@@ -259,7 +259,7 @@ fn a_change_recorded_by_another_process_is_announced() {
     let agent = Workspace::open(app.root(), Language::English).expect("agent");
     agent.set_actor("Claude Code", "session-5");
     agent
-        .create_object(ObjectDraft::titled(ObjectType::Idea, "From elsewhere"))
+        .create_object(ObjectDraft::titled(ObjectType::IDEA, "From elsewhere"))
         .expect("create");
     let activity = app.root().join(".plec").join("activity");
 
