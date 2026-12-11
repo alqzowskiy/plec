@@ -4,6 +4,7 @@ import SwiftUI
 enum SettingsTab: Hashable {
     case general
     case spaces
+    case tabs
     case agents
     case account
     case capture
@@ -20,6 +21,9 @@ struct SettingsView: View {
             }
             Tab("Spaces", systemImage: "square.stack.3d.up", value: SettingsTab.spaces) {
                 VaultSettingsView()
+            }
+            Tab("Tabs", systemImage: "sidebar.squares.left", value: SettingsTab.tabs) {
+                TabsSettingsView()
             }
             Tab("Agents", systemImage: "cable.connector", value: SettingsTab.agents) {
                 AgentSettingsView()
@@ -170,8 +174,8 @@ struct VaultSettingsView: View {
         isRebuilding = true
         Task {
             do {
-                let counts = try await client.perform { try $0.rebuildIndex() }
-                let objects = counts.papers + counts.concepts + counts.ideas + counts.directions
+                let (counts, typeCounts) = try await client.perform { (try $0.rebuildIndex(), try $0.typeCounts()) }
+                let objects = typeCounts.reduce(0) { $0 + $1.count }
                 rebuildSummary = String(localized: "Objects: \(Int(objects)), boards: \(Int(counts.boards))")
             } catch {
                 rebuildSummary = describe(error)

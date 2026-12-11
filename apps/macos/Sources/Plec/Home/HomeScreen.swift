@@ -58,6 +58,7 @@ struct HomePanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 InvitationsPanel()
+                SpaceProblemBanner()
                 ProjectRootBanner()
                 if !opened.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {

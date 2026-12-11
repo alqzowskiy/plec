@@ -451,6 +451,16 @@
         }
       }
     },
+    "A built-in tab. Leave the names empty to use the standard ones.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенная вкладка. Оставьте названия пустыми, чтобы использовать стандартные."
+          }
+        }
+      }
+    },
     "A concept is a term you want to pin down in your own words. Link to it from anywhere with [[double brackets]].": {
       "localizations": {
         "ru": {
@@ -487,6 +497,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Пространство: отдельная папка со своими вкладками, заметками и досками. Заведите по одному на каждый проект."
+          }
+        }
+      }
+    },
+    "A tab can be removed only when it is empty. Move its %lld notes to the Trash first, or hide the tab instead.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить можно только пустую вкладку. Заметок в ней: %lld. Сначала переместите их в корзину или просто скройте вкладку."
+          }
+        }
+      }
+    },
+    "A tab needs a name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У вкладки должно быть название."
           }
         }
       }
@@ -561,12 +591,52 @@
         }
       }
     },
+    "Add Field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить поле"
+          }
+        }
+      }
+    },
+    "Add Field…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить поле…"
+          }
+        }
+      }
+    },
     "Add Relation": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Добавить связь"
+          }
+        }
+      }
+    },
+    "Add Tab": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить вкладку"
+          }
+        }
+      }
+    },
+    "Add Tab…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить вкладку…"
           }
         }
       }
@@ -851,6 +921,36 @@
         }
       }
     },
+    "Built-in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенное"
+          }
+        }
+      }
+    },
+    "Built-in fields are fixed. Removing a field keeps its values in the files.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенные поля изменить нельзя. Если удалить поле, его значения останутся в файлах."
+          }
+        }
+      }
+    },
+    "Built-in fields cannot be changed or removed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенные поля нельзя изменить или удалить."
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "ru": {
@@ -951,6 +1051,16 @@
         }
       }
     },
+    "Checkbox": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Флажок"
+          }
+        }
+      }
+    },
     "Checked at %@": {
       "localizations": {
         "ru": {
@@ -977,6 +1087,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Проверка обновлений…"
+          }
+        }
+      }
+    },
+    "Choice": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбор из вариантов"
+          }
+        }
+      }
+    },
+    "Choice value": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вариант"
+          }
+        }
+      }
+    },
+    "Choices": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Варианты"
+          }
+        }
+      }
+    },
+    "Choices for “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Варианты для «%@»"
           }
         }
       }
@@ -1097,6 +1247,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Папка с кодом"
+          }
+        }
+      }
+    },
+    "Color": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цвет"
           }
         }
       }
@@ -1441,6 +1601,16 @@
         }
       }
     },
+    "Date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дата"
+          }
+        }
+      }
+    },
     "Decline": {
       "localizations": {
         "ru": {
@@ -1611,6 +1781,16 @@
         }
       }
     },
+    "Drag to change the order.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перетащите, чтобы изменить порядок."
+          }
+        }
+      }
+    },
     "Dropped": {
       "localizations": {
         "ru": {
@@ -1637,6 +1817,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Каждый получит письмо и присоединится в Plec, когда войдёт с этим адресом."
+          }
+        }
+      }
+    },
+    "Edit %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить: %@"
+          }
+        }
+      }
+    },
+    "Edit Choices…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить варианты…"
           }
         }
       }
@@ -1737,6 +1937,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Экспорт"
+          }
+        }
+      }
+    },
+    "Fields": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поля"
           }
         }
       }
@@ -1911,6 +2121,16 @@
         }
       }
     },
+    "For example Due date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Например, Срок"
+          }
+        }
+      }
+    },
     "Forward": {
       "localizations": {
         "ru": {
@@ -2081,6 +2301,16 @@
         }
       }
     },
+    "Hidden from the sidebar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыта из боковой панели"
+          }
+        }
+      }
+    },
     "Hide Links": {
       "localizations": {
         "ru": {
@@ -2141,12 +2371,32 @@
         }
       }
     },
+    "Hide from Sidebar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть из боковой панели"
+          }
+        }
+      }
+    },
     "Home": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Главная"
+          }
+        }
+      }
+    },
+    "Icon": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значок"
           }
         }
       }
@@ -2381,6 +2631,26 @@
         }
       }
     },
+    "Kanban columns": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Колонки канбана"
+          }
+        }
+      }
+    },
+    "Kanban needs a choice field to make its columns.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для канбана нужно поле с вариантами: из них получаются колонки."
+          }
+        }
+      }
+    },
     "Kanban needs a field with choices, such as a status, to group cards by.": {
       "localizations": {
         "ru": {
@@ -2397,6 +2667,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Оставить мою"
+          }
+        }
+      }
+    },
+    "Kind": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тип"
+          }
+        }
+      }
+    },
+    "Label": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название"
           }
         }
       }
@@ -2557,6 +2847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Локальный граф"
+          }
+        }
+      }
+    },
+    "Long text": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Длинный текст"
           }
         }
       }
@@ -2811,6 +3111,16 @@
         }
       }
     },
+    "Name, for example Tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название, например Задачи"
+          }
+        }
+      }
+    },
     "Name, for example Thesis": {
       "localizations": {
         "ru": {
@@ -2937,6 +3247,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Новая команда"
+          }
+        }
+      }
+    },
+    "New choice": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый вариант"
           }
         }
       }
@@ -3097,6 +3417,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Заметок о версиях пока нет"
+          }
+        }
+      }
+    },
+    "No space is open.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространство не открыто."
           }
         }
       }
@@ -3271,6 +3601,16 @@
         }
       }
     },
+    "Number": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Число"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "ru": {
@@ -3327,6 +3667,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "На досках"
+          }
+        }
+      }
+    },
+    "One item": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В единственном числе"
+          }
+        }
+      }
+    },
+    "One item, for example Task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В единственном числе, например Задача"
           }
         }
       }
@@ -3411,6 +3771,16 @@
         }
       }
     },
+    "Open a space to change its tabs.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте пространство, чтобы настроить его вкладки."
+          }
+        }
+      }
+    },
     "Open “%@”": {
       "localizations": {
         "ru": {
@@ -3427,6 +3797,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Открыть «%@»…"
+          }
+        }
+      }
+    },
+    "Opens as": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывается как"
           }
         }
       }
@@ -3921,6 +4301,16 @@
         }
       }
     },
+    "Reload": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
+          }
+        }
+      }
+    },
     "Remove": {
       "localizations": {
         "ru": {
@@ -3961,12 +4351,42 @@
         }
       }
     },
+    "Remove Tab…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить вкладку…"
+          }
+        }
+      }
+    },
     "Remove from List": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Убрать из списка"
+          }
+        }
+      }
+    },
+    "Remove the field “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить поле «%@»?"
+          }
+        }
+      }
+    },
+    "Remove the tab “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить вкладку «%@»?"
           }
         }
       }
@@ -4007,6 +4427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Переименовать доску"
+          }
+        }
+      }
+    },
+    "Rename Field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать поле"
           }
         }
       }
@@ -4097,6 +4527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Роль"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         }
       }
@@ -4347,6 +4787,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Показать на графе"
+          }
+        }
+      }
+    },
+    "Show in Sidebar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать в боковой панели"
+          }
+        }
+      }
+    },
+    "Show in sidebar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывать в боковой панели"
           }
         }
       }
@@ -4651,6 +5111,16 @@
         }
       }
     },
+    "Tabs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вкладки"
+          }
+        }
+      }
+    },
     "Tabs in this space": {
       "localizations": {
         "ru": {
@@ -4721,6 +5191,16 @@
         }
       }
     },
+    "Text": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст"
+          }
+        }
+      }
+    },
     "The PDF file could not be written.": {
       "localizations": {
         "ru": {
@@ -4771,6 +5251,16 @@
         }
       }
     },
+    "The field leaves this tab. Values already written stay in the files, so nothing is lost and adding the field again brings them back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поле исчезнет из вкладки. Уже записанные значения останутся в файлах: ничего не потеряется, а если вернуть поле, вернутся и они."
+          }
+        }
+      }
+    },
     "The file is removed from the vault and cannot be restored.": {
       "localizations": {
         "ru": {
@@ -4811,6 +5301,16 @@
         }
       }
     },
+    "The order here is the order of kanban columns. Notes that use a removed or renamed choice keep it in their files.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом порядке идут колонки канбана. Заметки с удалённым или переименованным вариантом сохраняют прежнее значение в своих файлах."
+          }
+        }
+      }
+    },
     "The report could not be prepared for PDF.": {
       "localizations": {
         "ru": {
@@ -4847,6 +5347,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Содержимое пространства будет храниться на серверах Plec."
+          }
+        }
+      }
+    },
+    "The tab leaves the sidebar and space.yaml. Its folder stays where it is.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вкладка исчезнет из боковой панели и из space.yaml. Её папка останется на месте."
           }
         }
       }
@@ -5271,6 +5781,16 @@
         }
       }
     },
+    "Until it is fixed, the space keeps the tabs it had before. Plec does not change the file.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока файл не исправлен, у пространства остаются прежние вкладки. Сам Plec файл не меняет."
+          }
+        }
+      }
+    },
     "Untitled": {
       "localizations": {
         "ru": {
@@ -5481,6 +6001,16 @@
         }
       }
     },
+    "Whole number": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Целое число"
+          }
+        }
+      }
+    },
     "Write anything here. Type [[ to link another note.": {
       "localizations": {
         "ru": {
@@ -5671,12 +6201,32 @@
         }
       }
     },
+    "space.yaml has a problem": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В space.yaml ошибка"
+          }
+        }
+      }
+    },
     "“%@” is not an email address.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "«%@» не похоже на адрес электронной почты."
+          }
+        }
+      }
+    },
+    "“%@” still has notes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Во вкладке «%@» ещё есть заметки"
           }
         }
       }
