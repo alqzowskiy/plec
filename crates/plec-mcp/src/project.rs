@@ -236,10 +236,14 @@ fn hints(report: &ProjectReport, memory_is_empty: bool) -> Vec<String> {
         );
     }
     if status.stale > 0 {
+        let count = if status.stale == 1 {
+            "1 note is stale".to_owned()
+        } else {
+            format!("{} notes are stale", status.stale)
+        };
         hints.push(format!(
-            "{} notes are stale. Call stale_notes, re-read only the changed files, update those \
-             notes and call mark_verified for each.",
-            status.stale
+            "{count}. Call stale_notes, re-read only the changed files, update those notes and \
+             call mark_verified for each."
         ));
     }
     hints
