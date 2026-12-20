@@ -16,7 +16,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 serde_yaml = "0.9"
 sha1 = "0.11"
 sha2 = "0.11"
-similar = "=3.2.1"
+similar = "=3.3.0"
 thiserror = "2"
 tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake", "rustls-tls-native-roots"] }
 yrs = { version = "=0.28.2", features = ["small-client"] }
